@@ -1,7 +1,7 @@
 // The sound of the car, made on the spot: the engine itself (motor.ts), plus wind, tyres, kerbs and knocks. No recordings.
 // `hear` takes what the car is doing, once per picture. If nobody calls it for a moment, it falls silent by itself.
-import { GRID, IDLE, SHIFT, revs } from '../race/gears';
-import { Motor, VOICES, told, type Word } from './motor';
+import { GRID, IDLE, revs } from '../race/gears';
+import { Motor, tell, type Word } from './motor';
 import address from './motor.worklet.ts?worker&url';
 import { hiss } from './noise';
 
@@ -12,16 +12,16 @@ export interface Heard {
 }
 
 /** The engine as part of the sound graph, and a way to talk to it. */
-async function motor(ctx: BaseAudioContext, voice: string): Promise<[AudioNode, (w: Word) => void]> {
+async function motor(ctx: BaseAudioContext): Promise<[AudioNode, (w: Word) => void]> {
   // the sound thread is only there on https and on this computer; elsewhere the page itself does the work
-  if (ctx.audioWorklet) { await ctx.audioWorklet.addModule(address); const n = new AudioWorkletNode(ctx, 'motor', { numberOfInputs: 0, outputChannelCount: [2] }), say = (w: Word) => n.port.postMessage(w); say({ voice }); return [n, say]; }
-  let m = told(new Motor(ctx.sampleRate, VOICES[0]!), { voice }, ctx.sampleRate); const n = ctx.createScriptProcessor(2048, 0, 2);
-  n.onaudioprocess = ({ outputBuffer: o }) => { const l = o.getChannelData(0), r = o.getChannelData(1); l.fill(0); r.fill(0); for (let i = 0; i < l.length; i += 128) m.run(l.subarray(i, i + 128), r.subarray(i, i + 128)); }; return [n, (w) => { m = told(m, w, ctx.sampleRate); }];
+  if (ctx.audioWorklet) { await ctx.audioWorklet.addModule(address); const n = new AudioWorkletNode(ctx, 'motor', { numberOfInputs: 0, outputChannelCount: [2] }); return [n, (w) => n.port.postMessage(w)]; }
+  const m = new Motor(ctx.sampleRate), n = ctx.createScriptProcessor(2048, 0, 2);
+  n.onaudioprocess = ({ outputBuffer: o }) => { const l = o.getChannelData(0), r = o.getChannelData(1); l.fill(0); r.fill(0); for (let i = 0; i < l.length; i += 128) m.run(l.subarray(i, i + 128), r.subarray(i, i + 128)); }; return [n, (w) => tell(m, w)];
 }
 
 export class Engine {
-  private rpm = IDLE; private last = -1; private gear = 1; private hit = 0; private knock = 0; private bumps: OscillatorNode; private g: Record<'wind' | 'road' | 'slide' | 'kerb' | 'all', GainNode>; private air: BiquadFilterNode; private squeal: BiquadFilterNode; private noise: AudioBuffer; private v = VOICES[0]!;
-  static async start(ctx: BaseAudioContext, out: AudioNode, voice: string) { const [node, say] = await motor(ctx, voice), e = new Engine(ctx, out, node, say); e.voice(voice); return e; }
+  private rpm = IDLE; private last = -1; private gear = 1; private hit = 0; private knock = 0; private bumps: OscillatorNode; private g: Record<'wind' | 'road' | 'slide' | 'kerb' | 'all', GainNode>; private air: BiquadFilterNode; private squeal: BiquadFilterNode; private noise: AudioBuffer;
+  static async start(ctx: BaseAudioContext, out: AudioNode) { const [node, say] = await motor(ctx); return new Engine(ctx, out, node, say); }
 
   private constructor(private ctx: BaseAudioContext, out: AudioNode, node: AudioNode, private say: (w: Word) => void) {
     const gain = (v: number, to: AudioNode) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -36,7 +36,6 @@ export class Engine {
     this.bumps = ctx.createOscillator(); this.bumps.type = 'sawtooth'; this.bumps.connect(filter('lowpass', 200, .8, kerb)); this.bumps.start();
     this.g = { wind, road, slide, kerb, all };
   }
-  voice(id: string) { this.v = VOICES.find((v) => v.id === id) ?? this.v; this.say({ voice: this.v.id }); }
 
   /** A knock against a wall. */
   private thud(at: number, long: number, f: number, q: number, v: number) {
@@ -47,8 +46,8 @@ export class Engine {
   hear(h: Heard, at = this.ctx.currentTime) {
     const dt = this.last < 0 ? .03 : Math.min(.1, Math.max(0, at - this.last)), G = this.g, to = (p: AudioParam, v: number, t: number) => { p.setTargetAtTime(v, at, t); }, waiting = h.phase === 'lights'; this.last = at;
     const want = waiting ? (h.gas ? GRID : IDLE) : revs(h.kmh, h.gear, h.gas), shifted = h.gear !== this.gear && h.gear > 0 && this.gear > 0 && !waiting && h.kmh > 20, quick = waiting ? (h.gas ? .22 : .38) : .075;
-    this.rpm += (want - this.rpm) * (1 - Math.exp(-dt / quick)); const { idle, top } = this.v, fast = Math.min(1, Math.abs(h.kmh) / 300);
-    this.say({ rpm: idle + (top - idle) * (this.rpm - IDLE) / (SHIFT - IDLE), load: Number(h.gas), limiter: h.limiter && h.gas, ...(shifted && { shift: h.gear > this.gear ? 'up' as const : 'down' as const }) });
+    this.rpm += (want - this.rpm) * (1 - Math.exp(-dt / quick)); const fast = Math.min(1, Math.abs(h.kmh) / 300);
+    this.say({ rpm: this.rpm, load: Number(h.gas), limiter: h.limiter && h.gas, ...(shifted && { shift: h.gear > this.gear ? 'up' as const : 'down' as const }) });
     to(G.wind.gain, .13 * fast * fast, .12); to(this.air.frequency, 300 + 500 * fast, .12); to(G.road.gain, .40 * fast, .12); to(G.slide.gain, .30 * h.slide, .05); to(this.squeal.frequency, 620 + 260 * h.slide, .08); to(G.kerb.gain, .26 * h.kerb, .02); to(this.bumps.frequency, Math.max(12, Math.abs(h.kmh) / 3.6 / 1.3), .03);
     if (h.hit > this.hit + 1.5 && at > this.knock) { this.knock = at + .14; const v = Math.min(1, h.hit / 14); this.thud(at, .16, 130, .7, 1.5 * v); this.thud(at, .09, 900, .8, .4 * v); }
     this.hit = h.hit; this.gear = h.gear;

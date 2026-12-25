@@ -1,38 +1,32 @@
-// A V8 or V10 worked out sample by sample: every cylinder lets out its own puff, and each side of the engine blows through its own pipe.
+// The engine of a 2018 to 2021 Formula 1 car, worked out sample by sample: a V6 whose cylinders fire in uneven pairs, 90 and then
+// 150 degrees apart, all into one pipe through the turbo. Tuned against measurements of Honda's 2019 and 2020 engines and of a 2019 pole lap.
 // No page or sound-card code in here, so it runs in the browser's sound thread, and in the tools and tests.
 import { seeded } from '../dots/random';
 
 export interface Voice {
-  id: string; name: string;
-  /** When each cylinder fires, in degrees of two turns, and which side of the engine it is on. */
-  fires: number[]; side: number[];
-  /** Turns a minute, ticking over and flat out. Low numbers are what keep it deep. */
+  /** When each cylinder fires, in degrees of two turns, which side of the engine it is on, and how strong it is: no two are quite alike. */
+  fires: number[]; side: number[]; each: number[];
+  /** Turns a minute, ticking over and flat out. */
   idle: number; top: number;
-  /** How long a puff takes down each exhaust pipe and back, in milliseconds, and how much of it comes back. */
+  /** How long a puff takes down the pipe and back, for each side, in milliseconds, and how much of it comes back. */
   pipes: [number, number]; ring: number;
-  /** How much of one side is heard through the other. Less makes the beat between the sides plainer. */
+  /** How much of one side is heard through the other: a half is all of it, as with one shared pipe. */
   cross: number;
-  /** Weight at the bottom and in the throat (Hz, amount), and where the top end stops with the throttle shut and open (Hz). */
-  low: [number, number]; throat: [number, number]; dull: number; bright: number;
+  /** Weight at the bottom and in the throat (Hz, amount), how much the upper part is lifted, and where the top end stops with the throttle shut and open (Hz). */
+  low: [number, number]; throat: [number, number]; lift: number; dull: number; bright: number;
   /** Roughness: how uneven the puffs are, how much air rushes along, how hard it is driven. */
   uneven: number; air: number; drive: number;
+  /** How much the engine is heard drawing in air. */
+  draw: number;
   /** Chance of a pop per puff just after the throttle shuts at speed. */
   pops: number;
 }
 
 const TURN = 720;
-/** Even spacing, in firing order, sides taking turns; `odd` makes every second one late. */
-const taking = (n: number, odd = 0) => ({ fires: Array.from({ length: n }, (_, i) => i * TURN / n + (i % 2) * odd), side: Array.from({ length: n }, (_, i) => i % 2) });
-/** The big V8: in every round each side fires twice in a row once, which makes the lope. */
-const loping = { fires: [0, 90, 180, 270, 360, 450, 540, 630], side: [0, 1, 0, 0, 1, 0, 1, 1] };
-
-export const VOICES: Voice[] = [
-  // a wide V10: the puffs come 90 and 54 degrees apart in turn
-  { id: 'v10-low', name: 'V10 low', ...taking(10, 18), idle: 900, top: 5200, pipes: [8.2, 7.7], ring: .62, cross: .20, low: [78, 2.6], throat: [600, .3], dull: 900, bright: 6400, uneven: .10, air: .30, drive: 1.5, pops: .010 },
-  { id: 'v10-race', name: 'V10 racing', ...taking(10), idle: 1300, top: 6600, pipes: [5.5, 5.2], ring: .60, cross: .34, low: [80, 5], throat: [478, .2], dull: 1100, bright: 6800, uneven: .07, air: .34, drive: 1.6, pops: .012 },
-  { id: 'v8-rumble', name: 'V8 rumble', ...loping, idle: 750, top: 5400, pipes: [8.7, 10.3], ring: .43, cross: .08, low: [76, 2], throat: [478, .1], dull: 900, bright: 6400, uneven: .13, air: .26, drive: 1.8, pops: .018 },
-  { id: 'v8-race', name: 'V8 racing', ...loping, idle: 1100, top: 6800, pipes: [6.4, 6.6], ring: .32, cross: .28, low: [80, 4], throat: [650, .15], dull: 1000, bright: 6800, uneven: .09, air: .32, drive: 1.5, pops: .012 },
-];
+export const ENGINE: Voice = {
+  fires: [0, 90, 240, 330, 480, 570], side: [0, 1, 0, 1, 0, 1], each: [1.2, .88, 1.01, .8, 1.28, 1.04], idle: 4200, top: 11800, pipes: [8.53, 5.95], ring: .53, cross: .5,
+  low: [90, 3.1], throat: [679, .73], lift: 3.2, dull: 1800, bright: 5500, uneven: .22, air: 1.53, drive: 1.7, draw: .02, pops: .012,
+};
 
 /** One bell-shaped ring at a pitch. */
 class Ring {
@@ -52,7 +46,7 @@ class Side {
     this.slow += (y - this.slow) * (420 / this.rate); const z = y - this.slow, w = z + v.low[1] * (.35 + .65 * open) * this.low.go(z) + v.throat[1] * this.throat.go(z);
     this.a += (w - this.a) * cut; this.b += (this.a - this.b) * cut; this.dark += (this.b - this.dark) * this.edge;
     // an open pipe throws the upper part of the sound out better than the lower
-    return this.b + 2.4 * (this.b - this.dark);
+    return this.b + v.lift * (this.b - this.dark);
   }
 }
 /** The metal and the walls around it: four short echoes that feed each other, so no two moments are quite the same. */
@@ -75,7 +69,7 @@ export class Motor {
   private gap = 0; private blip = 0; private heat = 0;
   private now: number; private open = 0; private gate = 1; private phase = 0; private chop = 0; private drift = 0; private want = 0; private hush = 0; private hiss = 0;
   private r = seeded(9); private sides: [Side, Side]; private room: Room; private draw: Ring; private late: Float64Array; private from: Float64Array; private prev: Float64Array;
-  constructor(private rate: number, readonly v: Voice) {
+  constructor(private rate: number, readonly v: Voice = ENGINE) {
     this.rpm = this.now = v.idle; const n = v.fires.length; this.from = Float64Array.from(v.fires, (f) => f / TURN); this.prev = new Float64Array(n).fill(1);
     // the way from each cylinder to the pipe is not equally long
     this.late = Float64Array.from({ length: n }, (_, i) => .0002 + .0010 * ((i * .618) % 1));
@@ -84,7 +78,7 @@ export class Motor {
   shift(up: boolean) { if (up) this.gap = .09; else this.blip = .16; }
   /** Adds the next stretch of sound to the left and right. */
   run(left: Float32Array, right: Float32Array) {
-    const { v, rate, from, late, prev, r, sides: [A, B], room } = this, n = from.length, slowly = (s: number) => 1 - Math.exp(-1 / (rate * s)), near = slowly(.018), opens = slowly(.05), shuts = slowly(.10), snap = slowly(.016), cools = slowly(.45), wander = slowly(.05), each = Math.sqrt(8 / n);
+    const { v, rate, from, late, prev, r, sides: [A, B], room } = this, n = from.length, slowly = (s: number) => 1 - Math.exp(-1 / (rate * s)), near = slowly(.018), opens = slowly(.05), shuts = slowly(.10), snap = slowly(.016), cools = slowly(.45), wander = slowly(.05), each = Math.sqrt(8 / n) * .85;
     const cycle = 120 / Math.max(300, this.now), open0 = this.open, keep = (s: number) => Math.exp(-1 / (rate * s));
     // how long the crack, the push and the breath last: the first in time, the others in turns of the engine
     const kCrack = keep(.00016 + .00034 * (1 - open0)), kPush = keep(.0004 + .030 * cycle), kBreath = keep(.075 * cycle);
@@ -98,7 +92,7 @@ export class Motor {
       for (let k = 0; k < n; k++) {
         let p = this.phase - from[k]! - late[k]! * turn; p -= Math.floor(p);
         if (p < prev[k]!) {
-          const S = v.side[k] ? B : A, pop = open < .3 && fast > .42 && r() < v.pops * this.heat ? 1.2 + 1.4 * r() : 0, a = each * (1 + (r() - .5) * 2 * v.uneven * (1 + 2.6 * (1 - open))) * (.70 * (1 - open) + pull * open) * this.gate + pop;
+          const S = v.side[k] ? B : A, pop = open < .3 && fast > .42 && r() < v.pops * this.heat ? 1.2 + 1.4 * r() : 0, a = each * v.each[k]! * (1 + (r() - .5) * 2 * v.uneven * (1 + 2.6 * (1 - open))) * (.85 * (1 - open) + pull * open) * this.gate + pop;
           S.crack += a; S.push += a; S.breath += .55 * a;
         }
         prev[k] = p; if (p > .5 && p < .75) suck += Math.sin(Math.PI * (p - .5) * 4);
@@ -106,17 +100,14 @@ export class Motor {
       let a = A.push - A.crack + A.breath, b = B.push - B.crack + B.breath;
       // air rushing past, only while something flows
       const w = r() * 2 - 1; this.hush += (w - this.hush) * .30; this.hiss += (this.hush - this.hiss) * .04; const rush = v.air * (.3 + .7 * open) * (.4 + .6 * fast) * (this.hush - this.hiss) * 1.6; a += rush * a; b += rush * b;
-      const cut = 1 - Math.exp(-2 * Math.PI * (v.dull * 1.6 + (v.bright - v.dull * 1.6) * open * (.4 + .6 * fast)) / rate), one = A.go(a, cut, open), two = B.go(b, cut, open), intake = this.draw.go(suck * each) * open * (.15 + .65 * fast * fast);
-      room.go(one, two); let l = one * (1 - v.cross) + two * v.cross, q = two * (1 - v.cross) + one * v.cross; const L = l * .70 + q * .30 + intake + room.left * .34, R = q * .70 + l * .30 + intake + room.right * .34, d = v.drive * (.24 + .06 * open);
+      const cut = 1 - Math.exp(-2 * Math.PI * (v.dull * 1.6 + (v.bright - v.dull * 1.6) * open * (.4 + .6 * fast)) / rate), one = A.go(a, cut, open), two = B.go(b, cut, open), intake = this.draw.go(suck * each) * open * v.draw * (.2 + .8 * fast * fast);
+      room.go(one, two); let l = one * (1 - v.cross) + two * v.cross, q = two * (1 - v.cross) + one * v.cross; const L = l * .70 + q * .30 + intake + room.left * .34, R = q * .70 + l * .30 + intake + room.right * .34, d = v.drive * (.24 + .06 * open), level = .6 * Math.min(1, .4 + .6 * fast);
       // driven hard, pressure pushes one way more than the other
-      l = L * d; q = R * d; left[i]! += Math.tanh(l + .22 * l * l) * .85; right[i]! += Math.tanh(q + .22 * q * q) * .85;
+      l = L * d; q = R * d; left[i]! += Math.tanh(l + .22 * l * l) * level; right[i]! += Math.tanh(q + .22 * q * q) * level;
     }
   }
 }
 
-export interface Word { voice?: string; rpm?: number; load?: number; limiter?: boolean; shift?: 'up' | 'down' }
-/** Does what a message says, and gives back the engine that runs from now on. */
-export function told(m: Motor, w: Word, rate: number) {
-  if (w.voice && w.voice !== m.v.id) m = new Motor(rate, VOICES.find((v) => v.id === w.voice) ?? VOICES[0]!);
-  if (w.rpm) m.rpm = w.rpm; if (w.load !== undefined) m.load = w.load; if (w.limiter !== undefined) m.limiter = w.limiter; if (w.shift) m.shift(w.shift === 'up'); return m;
-}
+export interface Word { rpm?: number; load?: number; limiter?: boolean; shift?: 'up' | 'down' }
+/** Does what a message says. */
+export function tell(m: Motor, w: Word) { if (w.rpm) m.rpm = w.rpm; if (w.load !== undefined) m.load = w.load; if (w.limiter !== undefined) m.limiter = w.limiter; if (w.shift) m.shift(w.shift === 'up'); }

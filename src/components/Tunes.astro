@@ -1,0 +1,14 @@
+---
+// The list under the record in the header: change the song from anywhere on the lap. The music garage has the same songs.
+import { SONGS } from '../data/songs';
+---
+<section class="tunes" id="tunes" aria-label="Music" hidden>
+  <div class="tunes-top">
+    <div><h2>Music</h2><p></p></div>
+    <button type="button" data-tune="back" aria-label="Song before"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 3.5v13L7 10zM3.6 3.5H6v13H3.6z" /></svg></button>
+    <button type="button" data-tune="play" class="big"></button>
+    <button type="button" data-tune="next" aria-label="Next song"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5v13l9-6.5zM14 3.5h2.4v13H14z" /></svg></button>
+  </div>
+  <p class="said" role="status" data-music></p>
+  <ol>{SONGS.map((m) => <li><button type="button" data-song={m.id}><i></i><b>{m.name}</b>{' '}<span>{m.by}</span></button></li>)}</ol>
+</section>

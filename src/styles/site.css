@@ -44,6 +44,27 @@ html[data-motion='off'] .if-lap, html[data-motion='on'] .if-still { display: non
 .bar a:hover { text-decoration: underline 1px; text-underline-offset: 6px; }
 .name { font-weight: 500; margin-right: auto; }
 nav { display: flex; gap: 38px; }
+/* The record: opens the songs, and turns at 33 rounds a minute while one plays */
+.disc { width: 48px; height: 48px; margin: 0 auto 0 -26px; display: grid; place-items: center; color: var(--soft); border-radius: 50%; }
+.name:has(+ .disc:not([hidden])) { margin-right: 0; }
+.disc svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; animation: spin 1.8s linear infinite paused; } .disc .hub { fill: currentColor; stroke: none; }
+.disc:is(:hover, [aria-expanded='true']), html[data-playing] .disc { color: var(--ink); } html[data-playing] .disc svg { animation-play-state: running; }
+@keyframes spin { to { rotate: 1turn; } }
+.offstage { position: fixed; left: -9999px; top: 0; width: 200px; height: 112px; opacity: 0; pointer-events: none; }
+.tunes { position: fixed; z-index: 26; left: var(--edge); top: 78px; width: min(330px, 100vw - 24px); max-height: min(520px, 100svh - 96px); display: flex; flex-direction: column; background: #070707f5; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; animation: appear .2s; }
+.project .tunes { left: max(var(--edge), (100vw - 1240px) / 2); }
+.tunes-top { display: flex; align-items: center; padding: 14px 10px 14px 20px; border-bottom: 1px solid var(--line); } .tunes-top > div { flex: 1; min-width: 0; margin-right: 8px; }
+.tunes h2 { font: inherit; font-weight: 500; letter-spacing: 0; color: var(--ink); } .tunes :is(h2, h2 + p, b, li span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tunes :is(h2 + p, li span) { font-size: 14px; color: var(--soft); }
+.tunes svg { display: block; fill: currentColor; }
+.tunes-top button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink); border-radius: 50%; } .tunes-top .big { border: 1px solid var(--ink); }
+.tunes-top button:hover { background: var(--ink); color: #000; }
+.tunes .said { padding: 12px 20px; font-size: 14px; border-bottom: 1px solid var(--line); }
+.tunes ol { list-style: none; margin: 0; padding: 6px 0; overflow: auto; overscroll-behavior: contain; }
+.tunes li button { width: 100%; min-height: 52px; padding: 5px 20px; display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 0 14px; text-align: left; line-height: 1.35; color: var(--soft); }
+.tunes li i { grid-row: span 2; } .tunes li svg { width: 15px; height: 15px; } .tunes li b { font-weight: 500; color: var(--lead); }
+.tunes li button:hover { background: #ffffff12; } .tunes li:is(.on, :hover) :is(b, i) { color: var(--ink); } .tunes li.on button { background: #ffffff0d; }
+.tunes li button:focus-visible { outline-offset: -3px; border-radius: 10px; }
 nav a { min-width: 44px; justify-content: center; }
 .menu-open { display: none; }
 
@@ -144,8 +165,6 @@ html[data-lap='live'] .until-live, html:not([data-lap='live']) .when-live { disp
 @media (hover: none) { .hud .btn:not(.full):hover { background: #000b; color: var(--ink); } }
 .btn kbd { margin: 0; color: inherit; border-color: currentColor; opacity: .75; }
 .acts { position: absolute; right: var(--edge); top: 12px; display: flex; gap: 12px; }
-/* Only while choosing an engine on this computer */
-.engines { position: absolute; left: var(--edge); top: 78px; display: none; gap: 8px; } html[data-drive='free'] .engines { display: flex; } .engines .btn { height: 40px; padding: 0 14px; font-size: 14px; } .engines [aria-pressed='true'] { background: var(--ink); color: #000; }
 .ear svg { margin-right: 2px; } .ear[aria-pressed='true'] .cross, .ear[aria-pressed='false'] .waves { display: none; }
 html:not([data-drive='free']) .if-free, html[data-drive='free'] .if-timed { display: none; }
 .clock-box { position: absolute; left: 50%; top: 92px; translate: -50%; display: grid; justify-items: center; gap: 12px; text-align: center; }
@@ -196,7 +215,7 @@ html:is([data-map], [data-panel], [data-board]) { overflow: hidden; }
 html:is([data-map], [data-panel], [data-board]):not([data-drive]) :is(body, .bar) { margin-right: var(--scrollbar, 0); }
 html[data-map] .bar { z-index: 40; background: none; pointer-events: none; }
 html[data-map] .bar a { pointer-events: auto; }
-html[data-map] .menu-open { visibility: hidden; }
+html[data-map] :is(.menu-open, .disc) { visibility: hidden; }
 .map { position: fixed; z-index: 30; inset: 0; background: #000000f2; display: flex; flex-direction: column; align-items: center; overflow: auto; overscroll-behavior: contain; animation: appear .25s; }
 html[data-motion='on'] .map { background: #000c; backdrop-filter: blur(3px); }
 .map-close { position: absolute; right: var(--edge); top: 112px; }
@@ -260,27 +279,15 @@ th:first-child { text-align: left; padding-left: 0; }
 .photos img { width: 100%; aspect-ratio: 6 / 5; object-fit: cover; filter: grayscale(1); display: block; }
 .photos figcaption { margin-top: 8px; font-size: 15px; color: var(--soft); }
 .panel .pits { padding-bottom: 34svh; }
-.songs { list-style: none; margin: 14px 0 0; padding: 0; } .songs + .row { margin-top: 14px; }
-.songs li { display: grid; grid-template-columns: 48px 8.5em 1fr auto; align-items: center; gap: 0 18px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--soft); }
+.songs { list-style: none; margin: 14px 0 0; padding: 0; } .songs ~ .row { margin-top: 14px; }
+.songs li { display: grid; grid-template-columns: 48px 1.3fr 1fr auto; align-items: center; gap: 0 18px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--soft); }
 .songs b { color: var(--ink); font-weight: 500; }
 .songs time { font-variant-numeric: tabular-nums; }
 .songs button { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--ink); border-radius: 50%; color: var(--ink); }
 .songs button:hover, .songs .on button { background: var(--ink); color: #000; }
-:is(.songs, .dock) svg { fill: currentColor; } .dock .thin { fill: none; stroke: currentColor; stroke-width: 1.7; }
-.songs + .said { margin-top: 12px; } #music .row + p { margin-top: 30px; }
-.songs ~ p:not(.said) { margin-top: 20px; }
-.dock { position: fixed; z-index: 26; right: var(--edge); top: 78px; background: #070707e6; border: 1px solid var(--line); border-radius: 26px; }
-.dock .knobs { display: flex; align-items: center; padding: 0 4px; }
-.dock button { width: 44px; height: 48px; display: grid; place-items: center; color: var(--ink); }
-.dock button:hover { color: #fff; background: #ffffff1c; border-radius: 24px; }
-.dock p { color: var(--ink); padding: 0 8px 0 4px; white-space: nowrap; }
+.songs svg { fill: currentColor; }
+.songs + .said { margin-top: 12px; }
 /* With YouTube's picture in it, which has to stay in view: never smaller than 200 by 200, and nothing over it */
-.dock.film { width: 320px; border-radius: 18px; overflow: hidden; }
-.dock .screen { height: 200px; background: #000; } .dock .screen > * { display: block; width: 100%; height: 100%; border: 0; }
-.dock.film p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.project .dock.film { top: auto; bottom: 24px; }
-html[data-panel] .dock { right: auto; left: var(--edge); top: auto; bottom: 24px; }
-html[data-panel] .dock.film { width: clamp(240px, 100vw - max(61.25vw, 620px) - var(--edge) - 28px, 420px); } html[data-panel] .dock .screen { height: auto; min-height: 200px; aspect-ratio: 16 / 9; }
 
 .project main { padding: 90px 0 48px; }
 .banner { position: relative; margin: 0; }
@@ -348,11 +355,6 @@ html[data-panel] .dock.film { width: clamp(240px, 100vw - max(61.25vw, 620px) - 
   .map-foot .btn:hover { background: none; color: var(--ink); }
   .keys { display: none; }
 
-  html[data-panel] .dock { left: auto; right: 12px; top: 74px; bottom: auto; }
-  /* a sheet along the bottom: picture on the left, name and buttons beside it */
-  :is(html[data-panel], .project) .dock.film { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; display: flex; }
-  :is(html[data-panel], .project) .dock .screen { flex: 1 1 200px; min-width: 200px; max-width: 356px; height: 200px; aspect-ratio: auto; }
-  :is(html[data-panel], .project) .film .knobs { flex: 1 1 90px; flex-wrap: wrap; align-content: center; justify-content: center; } :is(html[data-panel], .project) .film p { flex: 0 0 100%; order: -1; padding: 0 6px 8px; text-align: center; white-space: normal; }
   .panel { inset: 132px 0 0; width: auto; border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; }
   @keyframes slide { from { transform: translateY(100%); } }
   .panel .write-up { padding: 0 20px 28px; max-width: 720px; margin: 0 auto; }
@@ -369,7 +371,9 @@ html[data-panel] .dock.film { width: clamp(240px, 100vw - max(61.25vw, 620px) - 
 @media (max-width: 699px) {
   body { font-size: 16px; }
   .bar { height: 76px; }
-  .bar, html[data-motion='on'] .bar { padding: 0 20px; }
+  .bar, html[data-motion='on'] .bar { padding: 0 20px; } .disc { margin-left: -12px; } .tunes { left: 12px; top: 72px; }
+  /* that page has the songs on it, and no room for the record */
+  .project .disc, .project .tunes { display: none; } .project .name { margin-right: auto !important; }
   html[data-motion='on'] .bar { height: 76px; }
   html[data-js] .home nav { display: none; }
   .menu-open { display: inline-flex; padding-left: 20px; }
@@ -441,15 +445,13 @@ html[data-panel] .dock.film { width: clamp(240px, 100vw - max(61.25vw, 620px) - 
   .pads svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   html[data-drive] { overscroll-behavior: none; }
   .speed { bottom: 116px; }
-  html[data-drive]:not([data-panel]) .dock { top: auto; bottom: 122px; right: 14px; } html[data-drive]:not([data-panel]) .dock p { display: none; }
-  html[data-drive]:not([data-panel]) .dock.film { width: 200px; top: 72px; right: 12px; bottom: auto; } html[data-drive]:not([data-panel]) .film .knobs { justify-content: space-around; }
   .nearby { left: 50%; translate: -50%; bottom: 204px; }
   html[data-drive='done'] .pads { visibility: hidden; }
 }
 @media (max-width: 899px) {
   html[data-drive] .bar .name { visibility: hidden; }
+  html[data-drive]:not([data-panel]) { .disc { position: fixed; left: 12px; top: 68px; margin: 0; background: #000b; } .tunes { left: 12px; top: 124px; max-height: min(520px, 100svh - 140px); } }
   .acts { left: 12px; right: 12px; justify-content: space-between; gap: 6px; }
-  .engines { left: 12px; top: 72px; width: 230px; flex-wrap: wrap; gap: 6px; } .engines .btn { padding: 0 11px; }
   .acts .btn { padding: 0 clamp(9px, 3.4vw, 14px); font-size: 15px; }
   .clock-box { top: 80px; }
   .result { left: 50%; translate: -50%; top: 76px; max-height: calc(100svh - 96px); padding: 22px 22px 24px; }
@@ -460,6 +462,10 @@ html[data-panel] .dock.film { width: clamp(240px, 100vw - max(61.25vw, 620px) - 
   html[data-drive] .clock-box { left: 20px; translate: none; justify-items: start; text-align: left; }
 }
 @media (max-width: 1199px) { html[data-motion='on'] #pit-lane .wide-only { display: none; } }
+/* Above the pedals */
+@media (pointer: coarse), (max-width: 899px) and (orientation: portrait) {
+  html[data-drive]:not([data-panel]) { .disc { position: fixed; left: auto; top: auto; right: 14px; bottom: 122px; margin: 0; background: #000b; } .tunes { left: auto; top: auto; right: 12px; bottom: 176px; max-height: min(420px, 100svh - 188px); } }
+}
 /* A phone on its side */
 @media (max-height: 500px) and (orientation: landscape) {
   html[data-motion='on'] {
@@ -474,16 +480,4 @@ html[data-panel] .dock.film { width: clamp(240px, 100vw - max(61.25vw, 620px) - 
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
-}
-/* Phones, driving with YouTube's picture on: the lap outline makes room for it */
-@media (pointer: coarse) { html[data-drive]:has(.dock.film) .engines { display: none; } }
-@media (pointer: coarse) and (orientation: portrait) { html[data-drive]:has(.dock.film) .mini { right: auto; left: 6px; top: 72px; width: min(118px, 100vw - 218px); } html[data-drive='timed']:has(.dock.film) .mini { top: 176px; } }
-@media (pointer: coarse) and (orientation: portrait) and (max-height: 640px) { html[data-drive]:not([data-panel]) .dock.film { top: 64px; } html[data-drive]:has(.dock.film) .nearby { bottom: 200px; } }
-@media (max-width: 480px) { :is(html[data-panel], .project) .dock .screen { flex: 0 0 200px; } :is(html[data-panel], .project) .film .knobs { padding: 0; } }
-@media (max-height: 500px) and (orientation: landscape) {
-  html[data-drive]:not([data-panel]) .dock.film { top: 62px; width: auto; display: flex; flex-direction: row-reverse; } html[data-drive]:not([data-panel]) .film .screen { width: 200px; } html[data-drive]:not([data-panel]) .film .knobs { flex-direction: column; justify-content: center; padding: 0; }
-  html[data-drive]:has(.dock.film) .mini { right: auto; left: 8px; width: 130px; }
-  /* and beside the open garage it stands on the right */
-  :is(html[data-panel], .project) .dock.film { left: auto; display: block; width: 200px; } :is(html[data-panel], .project) .film p { display: none; }
-  html[data-panel]:has(.dock.film) .panel, .project:has(.dock.film) main { padding-right: 224px; }
 }

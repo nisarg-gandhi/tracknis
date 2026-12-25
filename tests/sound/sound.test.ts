@@ -1,12 +1,8 @@
-/// <reference types="node" />
-import { existsSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MUSIC } from '../../src/data/music';
 import { GEARS, IDLE, SHIFT, pick, revs } from '../../src/race/gears';
 import { REST, STEP_S, park, step } from '../../src/race/car';
 import { Wheel } from '../../src/race/wheel';
-import { Motor, VOICES } from '../../src/sound/motor';
-import { ROUND, TRACKS, lengthOf, notesIn, rounds } from '../../tools/music/tracks';
+import { ENGINE as v, Motor } from '../../src/sound/motor';
 import { pilot } from '../race/pilot';
 
 describe('the engine', () => {
@@ -36,12 +32,16 @@ describe('the engine', () => {
 const at = (d: Float32Array, hz: number, rate: number) => { let a = 0, b = 0; for (let i = 0; i < d.length; i++) { const w = .5 - .5 * Math.cos(2 * Math.PI * i / d.length); a += w * d[i]! * Math.cos(2 * Math.PI * hz * i / rate); b += w * d[i]! * Math.sin(2 * Math.PI * hz * i / rate); } return Math.hypot(a, b) / d.length; };
 /** In short stretches, as the browser asks for it. */
 const run = (m: Motor, l: Float32Array, r = l.slice()) => { for (let i = 0; i < l.length; i += 128) m.run(l.subarray(i, i + 128), r.subarray(i, i + 128)); return l; };
-describe.each(VOICES)('$name', (v) => {
+describe('the sound of a 2018 to 2021 car', () => {
   const RATE = 44100, play = (k: number, load: number, seconds = 1.2) => { const m = new Motor(RATE, v), n = Math.round(RATE * seconds); m.rpm = v.idle + (v.top - v.idle) * k; m.load = load; return run(m, new Float32Array(n)).slice(-RATE / 4); };
   const loud = (d: Float32Array) => Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length);
-  it('is a V8 or a V10 with half its cylinders on each side', () => { expect([8, 10]).toContain(v.fires.length); expect(v.side.filter((s) => s === 1)).toHaveLength(v.fires.length / 2); expect(new Set(v.fires).size).toBe(v.fires.length); expect(Math.max(...v.fires)).toBeLessThan(720); });
-  it('stays deep: flat out it fires less than 600 times a second, and little lies above 2 kHz', () => {
-    expect(v.top / 120 * v.fires.length).toBeLessThan(600); const d = play(1, 1); let low = 0, high = 0; for (let f = 30; f < 12000; f += 9) { const p = at(d, f, RATE) ** 2; if (f < 2000) low += p; else high += p; } expect(high / (low + high)).toBeLessThan(.12); });
+  it('is a V6 that fires in pairs, 90 and then 150 degrees apart, from one side and the other', () => { expect(v.fires.map((f, i) => (v.fires[(i + 1) % 6]! - f + 720) % 720)).toEqual([90, 150, 90, 150, 90, 150]); expect(v.side).toEqual([0, 1, 0, 1, 0, 1]); });
+  it('has the notes measured from real cars: near the gear change the six puffs lead, and the three of one side follow', () => {
+    const d = play(.96, 1), one = (v.idle + (v.top - v.idle) * .96) / 40, note = (k: number) => 20 * Math.log10(Math.max(...[-6, -3, 0, 3, 6].map((x) => at(d, one * k + x, RATE)))); const six = note(2), three = note(1);
+    expect(six).toBeGreaterThan(three); expect(three).toBeGreaterThan(six - 8); for (const k of [1 / 3, 2 / 3, 4 / 3, 5 / 3, 4, 5, 6, 7, 8]) expect(note(k)).toBeLessThan(six - 5);
+  });
+  it('stays deep: flat out it fires less than 600 times a second, and it is no shriller than the real cars', () => {
+    expect(v.top / 120 * v.fires.length).toBeLessThan(600); const d = play(1, 1); let low = 0, high = 0; for (let f = 30; f < 12000; f += 9) { const p = at(d, f, RATE) ** 2; if (f < 2000) low += p; else high += p; } expect(high / (low + high)).toBeLessThan(.135); });
   it('is louder with the throttle open, never clips, and sounds the same every time', () => { const open = play(.8, 1), shut = play(.8, 0); expect(loud(open)).toBeGreaterThan(loud(shut) * 1.3); for (const d of [open, shut, play(0, 0)]) { expect(loud(d)).toBeGreaterThan(.01); expect(d.every((x) => Math.abs(x) < .9)).toBe(true); } expect(play(.8, 1)).toEqual(open); });
   it('swells as it climbs, and lifting off is not a burst', () => {
     const m = new Motor(RATE, v), at = (k: number, load: number, s: number) => { m.rpm = v.idle + (v.top - v.idle) * k; m.load = load; run(m, new Float32Array(Math.round(RATE * s))); return loud(run(m, new Float32Array(Math.round(RATE * .2)))); };
@@ -49,17 +49,4 @@ describe.each(VOICES)('$name', (v) => {
     const levels: number[] = []; m.load = 0; m.rpm = v.idle + (v.top - v.idle) * .8; for (let i = 0; i < 40; i++) levels.push(loud(run(m, new Float32Array(Math.round(RATE * .05))))); const jumps = levels.slice(1).filter((x, i) => Math.abs(20 * Math.log10(x / levels[i]!)) > 5).length; expect(jumps).toBeLessThan(5);
   });
   it('dips for a moment when a higher gear goes in, without falling silent', () => { const m = new Motor(RATE, v), next = (s: number) => loud(run(m, new Float32Array(Math.round(RATE * s)))); m.rpm = v.top * .9; m.load = 1; next(1); const before = next(.05); m.shift(true); next(.06); const gap = next(.03); next(.15); expect(gap).toBeLessThan(before * .8); expect(gap).toBeGreaterThan(before * .2); expect(next(.05)).toBeGreaterThan(before * .6); });
-});
-
-describe('the songs', () => {
-  it.each(TRACKS)('$id: notes are in key, in order, and the same every time', (t) => {
-    // every note has to belong to one major scale, and the scale is found from the notes
-    const all = Array.from({ length: rounds(t) }, (_, r) => notesIn(t, r)), tones = new Set(all.flat().filter((n) => !['kick', 'snare', 'hat'].includes(n.voice)).map((n) => n.pitch % 12));
-    expect([...Array(12).keys()].some((k) => [...tones].every((p) => [0, 2, 4, 5, 7, 9, 11].includes((p - k + 12) % 12)))).toBe(true);
-    all.forEach((notes, r) => { expect(notes.length).toBeGreaterThan(20); expect(notesIn(t, r)).toEqual(notes); notes.forEach((n, i) => { expect(n.t).toBeGreaterThanOrEqual(r * ROUND); expect(n.t).toBeLessThan((r + 1) * ROUND); expect(n.v).toBeGreaterThan(0); expect(n.v).toBeLessThan(1.2); if (i) expect(n.t).toBeGreaterThanOrEqual(notes[i - 1]!.t); }); });
-  });
-  it('are all there, named with their real length, and small', () => {
-    expect(MUSIC.map((m) => m.id)).toEqual(TRACKS.map((t) => t.id));
-    for (const m of MUSIC) { const s = Math.round(lengthOf(TRACKS.find((t) => t.id === m.id)!) + 4.5), file = `public/music/${m.id}.mp3`; expect(m.time).toBe(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); expect(existsSync(file)).toBe(true); expect(statSync(file).size).toBeLessThan(2.6e6); }
-  });
 });

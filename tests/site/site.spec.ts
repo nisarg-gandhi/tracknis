@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { SCREENS } from '../../src/world/drive';
+import { quiet } from './youtube';
 
 const PAGES = ['/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/pit-lane/', '/404.html'];
 const OUT = 'node_modules/.site-test';
@@ -239,59 +240,42 @@ test('on a phone, About me is in the menu', async ({ browser }) => {
 
 test.describe('pit lane', () => {
   // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
-  /** Stands in for YouTube: its script, and a player that does what it is told. `refuse` are songs it will not play. */
-  const quiet = (page: Page, refuse = '') => page.route(/youtube(-nocookie)?\.com/, (r) => r.request().url().endsWith('/iframe_api') ? r.fulfill({ contentType: 'text/javascript', body: `
-    window.YT = { Player: function (at, o) { const f = document.createElement('iframe'); f.src = o.host + '/embed/' + o.videoId; f.title = o.videoId; at.replaceWith(f); let id = o.videoId; const say = (data) => setTimeout(() => o.events.onStateChange({ data }), 5);
-      const start = () => '${refuse}'.includes(id) ? setTimeout(() => o.events.onError({ data: 150 }), 5) : say(1);
-      Object.assign(this, { playVideo: start, pauseVideo: () => say(2), loadVideoById: (x) => { id = f.title = x; start(); }, destroy: () => f.remove(), getIframe: () => f, end: () => say(0) }); window.film = this; setTimeout(() => o.events.onReady({}), 30); } }; setTimeout(() => onYouTubeIframeAPIReady(), 5);` }) : r.fulfill({ contentType: 'text/html', body: '<title>player</title><button>Pause</button>' }));
-  test('opens over the lap, and songs play only when asked and keep going', async ({ page }) => {
-    const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1') || r.url().endsWith('.mp3')) asked.push(r.url()); });
-    await quiet(page); await lapMode(page); await page.goto('/#pit-lane');
-    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).click();
-    const pit = page.getByRole('dialog', { name: 'Pit lane' }), dock = page.getByRole('complementary', { name: 'Music' }), html = page.locator('html');
-    await expect(page).toHaveURL('/pit-lane/#music'); await expect(pit.getByRole('heading', { name: 'Music' })).toBeFocused();
-    expect(asked).toEqual([]); await expect(dock).toHaveCount(0);
-    await pit.getByRole('button', { name: 'Play Out lap' }).click();
-    await expect(pit.getByRole('button', { name: 'Pause Out lap' })).toBeVisible(); await expect(dock).toContainText('Out lap'); await expect(html).toHaveAttribute('data-playing', ''); await expect.poll(() => asked.length).toBeGreaterThan(0); expect(asked.every((u) => u.endsWith('/music/out-lap.mp3'))).toBe(true);
-    expect(await axe(page)).toEqual([]);
-    await page.keyboard.press('Escape'); await expect(page).toHaveURL('/#pit-lane'); await page.keyboard.press('ArrowRight'); await expect(dock).toBeVisible();
-    await dock.getByRole('button', { name: 'Pause music' }).click(); await expect(html).not.toHaveAttribute('data-playing', ''); await dock.getByRole('button', { name: 'Play music' }).click(); await expect(html).toHaveAttribute('data-playing', '');
-    await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Night stint'); await expect(html).toHaveAttribute('data-playing', '');
-    // opening the garage again shows what is playing
-    await page.goto('/pit-lane/').catch(() => {}); await expect(page.getByRole('button', { name: 'Play Night stint' })).toBeVisible(); await expect(dock).toHaveCount(0);
-    await page.getByRole('button', { name: 'Play Cool down' }).click(); await expect(dock).toContainText('Cool down'); await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Out lap');
-    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeFocused();
-  });
-  test('YouTube loads only when asked, plays while driving, and goes on to the next song', async ({ page }) => {
+  const parts = (page: Page) => ({ html: page.locator('html'), film: page.locator('.offstage iframe'), disc: page.getByRole('button', { name: /^Music/ }), tunes: page.getByRole('region', { name: 'Music' }), play: (name: string) => page.locator('#music').getByRole('button', { name: `Play ${name},` }), pause: (name: string) => page.locator('#music').getByRole('button', { name: `Pause ${name},` }), said: page.locator('#music .said') });
+  const volume = (page: Page) => page.evaluate(() => (window as any).film.at as number);
+  test('opens over the lap, and songs play only when asked, out of sight, and keep going', async ({ page }) => {
     const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1')) asked.push(r.url()); });
-    await quiet(page); await lapMode(page); await page.goto('/pit-lane/#music'); const dock = page.getByRole('complementary', { name: 'Music' }), html = page.locator('html'), film = dock.locator('iframe'), play = (name: string) => page.getByRole('button', { name: `Play ${name}` });
-    await expect(play('Sunshine')).toBeVisible(); await expect(page.getByRole('link', { name: 'The playlist on Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/test123'); expect(asked).toEqual([]);
-    await play('Sunshine').click(); await expect(film).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/5f3sMmdG2sg'); await expect(html).toHaveAttribute('data-playing', ''); await expect(dock).toContainText('Sunshine'); expect(await axe(page)).toEqual([]);
-    // YouTube asks for a picture of at least 200 by 200 that nothing covers
-    for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [844, 390]] as const) { await page.setViewportSize({ width, height }); const b = (await film.boundingBox())!; expect(b.width).toBeGreaterThanOrEqual(200); expect(b.height).toBeGreaterThanOrEqual(200); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height); expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [b.x + b.width / 2, b.y + b.height / 2])).toBe('IFRAME'); }
-    // what is pressed inside the player counts too
-    await page.evaluate(() => (window as any).film.pauseVideo()); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Sunshine')).toBeVisible(); await dock.getByRole('button', { name: 'Play music' }).click(); await expect(html).toHaveAttribute('data-playing', '');
-    await page.evaluate(() => (window as any).film.end()); await expect(film).toHaveAttribute('title', 'Y9oQFpblqzM'); await expect(dock).toContainText('Mother Never Told You'); await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Marianne'); await expect(html).toHaveAttribute('data-playing', '');
-    // one of the site's own pieces takes over, and the other way round
-    await play('Out lap').click(); await expect(film).toHaveCount(0); await expect(dock).toContainText('Out lap'); await play('Housewife').click(); await expect(dock).toHaveCount(1); await expect(film).toHaveAttribute('title', 'DPEodkHzH-s');
-    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Housewife')).toBeFocused();
-    // closed again, or changed, before it had come
-    await play('Sunshine').click(); await dock.getByRole('button', { name: 'Stop music' }).click(); await page.waitForTimeout(200); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', '');
-    await play('Sunshine').click(); await play('Raindance').click(); await expect(film).toHaveAttribute('title', 'SOJpE1KMUbo'); await expect(dock).toContainText('Raindance'); await expect(html).toHaveAttribute('data-playing', '');
+    await quiet(page); await lapMode(page); await page.goto('/#pit-lane'); const { html, film, disc, tunes, play, pause } = parts(page);
+    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).click();
+    await expect(page).toHaveURL('/pit-lane/#music'); await expect(page.getByRole('dialog', { name: 'Pit lane' }).getByRole('heading', { name: 'Music' })).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Formula 1’s playlist on Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/test123'); expect(asked).toEqual([]); await expect(film).toHaveCount(0);
+    await play('7').click(); await expect(pause('7')).toBeVisible(); await expect(html).toHaveAttribute('data-playing', ''); await expect(film).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/hmoKkjG7gmw'); await expect.poll(() => volume(page)).toBe(100);
+    // nothing pops up: the player is off the screen, and neither the keyboard nor a screen reader comes across it
+    await expect(tunes).toBeHidden(); const b = (await film.boundingBox())!; expect(b.x + b.width).toBeLessThan(0); expect(await film.evaluate((f) => !!f.closest('[aria-hidden="true"][inert]'))).toBe(true); expect(await axe(page)).toEqual([]);
+    await page.keyboard.press('Escape'); await expect(page).toHaveURL('/#pit-lane'); await page.keyboard.press('ArrowRight'); await expect(html).toHaveAttribute('data-playing', ''); await expect(disc).toHaveAccessibleName('Music. Now playing 7, Arctic Monkeys');
   });
-  test('a song YouTube won’t show is passed over, and without YouTube the garage says so', async ({ page }) => {
-    await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const dock = page.getByRole('complementary', { name: 'Music' }), said = page.locator('#music .said');
-    await page.getByRole('button', { name: 'Play Mother Never Told You' }).click(); await expect(dock).toContainText('Marianne'); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.');
+  test('the record in the header opens the songs, and a song fades before it changes or rests', async ({ page }) => {
+    await quiet(page); await lapMode(page); await page.goto('/'); const { html, film, disc, tunes } = parts(page), song = (name: string) => tunes.getByRole('button', { name });
+    await expect(tunes).toBeHidden(); await disc.click(); await expect(tunes).toContainText('14 songs'); await expect(song('Play music')).toBeFocused(); await expect(tunes.getByRole('listitem')).toHaveCount(14); await expect(tunes.getByRole('listitem').nth(4)).toHaveText('Back In Black AC/DC'); expect(await axe(page)).toEqual([]);
+    await song('Play music').click(); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(html).toHaveAttribute('data-playing', ''); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect.poll(() => volume(page)).toBe(100);
+    await song('Next song').click(); await expect(tunes.getByRole('heading')).toHaveText('Reflections'); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(film).toHaveAttribute('title', 'x47TgeRJtH0'); await expect.poll(() => volume(page)).toBe(100);
+    await song('Song before').click(); await song('Song before').click(); await expect(film).toHaveAttribute('title', 'IXA6bQsVNjs'); await expect(tunes.getByRole('heading')).toHaveText('Nicole Kidman');
+    await song('Pause music').click(); await expect(html).not.toHaveAttribute('data-playing', ''); await expect.poll(() => volume(page)).toBe(0); await song('Play Nicole Kidman').click(); await expect(html).toHaveAttribute('data-playing', ''); await expect.poll(() => volume(page)).toBe(100);
+    // paused with the keyboard's own music key, a change of mind on the way down, and the end of a song
+    await page.evaluate(() => (window as any).film.pauseVideo()); await expect(song('Play music')).toBeVisible(); await song('Play music').click(); await expect(html).toHaveAttribute('data-playing', ''); await song('Pause music').click(); await song('Play music').click(); await page.waitForTimeout(700); await expect(html).toHaveAttribute('data-playing', ''); expect(await volume(page)).toBe(100);
+    await page.evaluate(() => (window as any).film.end()); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(html).toHaveAttribute('data-playing', '');
+    await page.keyboard.press('Escape'); await expect(tunes).toBeHidden(); await expect(disc).toBeFocused(); await disc.click(); await page.mouse.click(900, 500); await expect(tunes).toBeHidden();
+    for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [844, 390]] as const) { await page.setViewportSize({ width, height }); await disc.click(); const b = (await tunes.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height); await disc.click(); await expect(tunes).toBeHidden(); }
+  });
+  test('a song stopped or changed before it had come does as it was last told', async ({ page }) => {
+    await quiet(page); await page.goto('/pit-lane/'); const { html, film, play, pause } = parts(page);
+    await play('Sunshine').click(); await pause('Sunshine').click(); await page.waitForTimeout(300); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Sunshine')).toBeVisible();
+    await play('Sunshine').click(); await play('Raindance').click(); await expect(film).toHaveAttribute('title', 'SOJpE1KMUbo'); await expect(html).toHaveAttribute('data-playing', ''); await expect(pause('Raindance')).toBeVisible(); await expect(play('Sunshine')).toBeVisible();
+  });
+  test('a song YouTube won’t play is passed over, and without YouTube the garage says so', async ({ page }) => {
+    await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const { film, play, pause, said } = parts(page);
+    await play('Mother Never Told You').click(); await expect(pause('Marianne')).toBeVisible(); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.'); await expect(film).toHaveAttribute('title', 'lWNxWy012Ro');
     await page.unroute(/youtube(-nocookie)?\.com/); await page.route(/youtube(-nocookie)?\.com/, (r) => r.abort()); await page.reload();
-    await page.getByRole('button', { name: 'Play Sunshine' }).click(); await expect(said).toHaveText('YouTube can’t be reached right now.'); await expect(dock).toHaveCount(0);
-    await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(said).toBeEmpty();
-  });
-  test('a song that can’t load says so, and the next one still plays', async ({ page }) => {
-    await quiet(page); await page.route('**/night-stint.mp3', (r) => r.abort()); await page.goto('/pit-lane/');
-    const dock = page.getByRole('complementary', { name: 'Music' });
-    await page.getByRole('button', { name: 'Play Night stint' }).click(); await expect(page.locator('#music .said')).toHaveText('That song can’t be played right now.'); await expect(dock).toHaveCount(0);
-    await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(page.locator('#music .said')).toBeEmpty();
-    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0);
+    await play('Sunshine').click(); await expect(said).toHaveText('YouTube can’t be reached right now.'); await expect(play('Sunshine')).toBeVisible(); await expect(page.locator('.offstage')).toHaveCount(0);
   });
   test('photos hang on the wall with their captions, and carry no camera details', async ({ page }) => {
     await quiet(page); await page.goto('/pit-lane/');
@@ -334,7 +318,7 @@ test.describe('at the wheel', () => {
   });
   test('engine sound is off until asked for, and the choice is remembered', async ({ page }) => {
     const seen: string[] = []; page.on('request', (r) => { if (/engine/.test(r.url())) seen.push(r.url()); });
-    await page.goto('/'); await live(page); await page.keyboard.press('w'); const ear = page.getByRole('button', { name: 'Engine sound' }); await expect(ear).toHaveAttribute('aria-pressed', 'false'); await tell(page, { kmh: 120, gas: true, hit: 0, kerb: 0, slide: 0 }); expect(seen).toEqual([]); await expect(page.locator('.engines')).toHaveCount(0);
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); const ear = page.getByRole('button', { name: 'Engine sound' }); await expect(ear).toHaveAttribute('aria-pressed', 'false'); await tell(page, { kmh: 120, gas: true, hit: 0, kerb: 0, slide: 0 }); expect(seen).toEqual([]);
     await page.keyboard.press('m'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await tell(page, { kmh: 121 }); await expect.poll(() => seen.length).toBe(1); await tell(page, { kmh: 122 });
     await page.reload(); await live(page); await page.keyboard.press('w'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await ear.click(); await expect(ear).toHaveAttribute('aria-pressed', 'false'); expect(await page.evaluate(() => localStorage.getItem('sound'))).toBe('off'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
   });
@@ -344,9 +328,9 @@ test.describe('at the wheel', () => {
     await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page.locator('.panel .banner img')).toBeInViewport(); await page.keyboard.press('w');
     await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
     await tell(page, { near: 'about' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'About me' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
-    await tell(page, { near: 'music' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'Music' })).toBeFocused(); await page.getByRole('button', { name: 'Play Out lap' }).click(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible();
-    // the player stays, and space is still the brake after using it
-    await page.getByRole('button', { name: 'Next song' }).click(); await page.keyboard.down('Space'); expect(await pressed(page)).toMatchObject({ brake: true }); await page.keyboard.up('Space'); await expect(page.getByRole('complementary', { name: 'Music' })).toContainText('Night stint');
+    await tell(page, { near: 'music' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'Music' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible();
+    // the songs can be changed at the wheel; space is still the brake after that, and driving on puts the list away
+    const tunes = page.getByRole('region', { name: 'Music' }); await page.route(/youtube/, (r) => r.abort()); await page.getByRole('button', { name: 'Music', exact: true }).click(); await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(tunes.getByRole('heading')).toHaveText('7'); await page.keyboard.down('Space'); expect(await pressed(page)).toMatchObject({ brake: true }); await page.keyboard.up('Space'); await expect(tunes).toBeHidden();
     await tell(page, { near: 'pit-lane' }); await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'Pit lane' })).toBeVisible();
   });
   test('a timed lap ends with the time, the letters and the board', async ({ page }) => {

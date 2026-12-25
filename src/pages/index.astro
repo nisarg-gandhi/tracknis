@@ -18,7 +18,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', 'about': 'About m
 ---
 <Base description={`${HEADLINE} ${SUBLINE}`} image="start" page="home">
   <script is:inline slot="head" set:html={motion} />
-  <Bar home />
+  <Bar home music />
   <button class="mini" type="button" data-map-open aria-haspopup="dialog" aria-label="Open the track menu"><TrackLines /></button>
   <canvas id="lap" aria-hidden="true" data-signs={JSON.stringify(signs)}></canvas>
   <main>
