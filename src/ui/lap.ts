@@ -1,0 +1,121 @@
+import { STOPS, isStop, type StopId } from '../data/stops';
+import { all, moving, one, root } from './dom';
+import { outline } from './outline';
+import { progressAt, scrollAt, settle, textOpacity } from './progress';
+
+interface LapHandle { goTo(id: string): void; pause(): void; resume(): void; destroy(): void }
+interface LapOptions {
+  canvas: HTMLCanvasElement;
+  stops: HTMLElement[];
+  onStop(id: string): void;
+  onProgress(p: number): void;
+  onFail(reason: string): void;
+}
+type LapModule = { mountLap(o: LapOptions): Promise<LapHandle> };
+
+// A glob, so the site still builds when the 3D is not there.
+// The tests build with PUBLIC_LAP=test and put their own stand-in on the window.
+const load = import.meta.env.PUBLIC_LAP === 'test'
+  ? (window as { testLap?: () => Promise<LapModule> }).testLap
+  : Object.values(import.meta.glob<LapModule>('../lap/index.ts'))[0];
+
+/** The page as a lap: which stop we are at, how far along, text fades, and the 3D when it is running. */
+export function createLap(failed: (reason: string) => void) {
+  const stops = all<HTMLElement>('[data-stop]');
+  const draw = outline();
+  let tops: number[] = [], place = 0, current: StopId = 'start', handle: LapHandle | undefined, run = 0, queued = false;
+
+  const measure = () => { tops = stops.map((s) => s.offsetTop); };
+
+  function setCurrent(id: StopId) {
+    current = id;
+    root.dataset.now = id;
+    for (const s of stops) s.toggleAttribute('data-current', s.dataset.stop === id);
+    // On the map, the finish is the start line.
+    const spot = id === 'finish' ? 'start' : id;
+    for (const li of all('.stops li')) {
+      const here = li.dataset.at === spot;
+      li.toggleAttribute('data-here', here);
+      const a = one('a', li), note = li.querySelector<HTMLElement>('.here-note');
+      here ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current');
+      if (note) note.hidden = !here;
+    }
+  }
+
+  function update() {
+    queued = false;
+    if (moving()) {
+      place = progressAt(scrollY, tops);
+      stops.forEach((s, i) => s.style.setProperty('--text', textOpacity(place, i).toFixed(3)));
+      if (handle) return;
+      draw(settle(place));
+      setCurrent(STOPS[Math.round(place)]!);
+    } else {
+      // The still version: the section that has reached the upper part of the window.
+      let i = 0;
+      stops.forEach((s, j) => { if (s.offsetParent && s.getBoundingClientRect().top < innerHeight * 0.45) i = j; });
+      if (scrollY + innerHeight >= root.scrollHeight - 2) i = stops.length - 1;
+      place = i;
+      draw(i);
+      setCurrent(STOPS[i]!);
+    }
+  }
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+
+  addEventListener('scroll', later, { passive: true });
+  addEventListener('resize', () => {
+    const before = tops, p = place;
+    measure();
+    // Turning a phone changes every height. Stay at the same place on the lap.
+    if (moving() && before.some((t, i) => t !== tops[i])) scrollTo({ top: scrollAt(p, tops), behavior: 'instant' });
+    later();
+  });
+
+  function jump(id: StopId) {
+    const i = STOPS.indexOf(id), s = stops[i]!;
+    if (moving()) scrollTo({ top: tops[i]!, behavior: 'instant' });
+    else if (id === 'start') scrollTo({ top: 0, behavior: 'instant' });
+    else s.scrollIntoView({ behavior: 'instant' });
+    update();
+  }
+
+  async function mount() {
+    if (!load || handle) return;
+    const mine = ++run;
+    try {
+      const { mountLap } = await load();
+      if (mine !== run || !moving()) return;
+      const made = await mountLap({
+        canvas: one<HTMLCanvasElement>('#lap'),
+        stops,
+        onStop: (id) => { if (mine === run && isStop(id)) setCurrent(id); },
+        onProgress: (p) => { if (mine === run) draw(p); },
+        onFail: (reason) => { if (mine === run) failed(reason); },
+      });
+      if (mine !== run) return made.destroy();
+      handle = made;
+      root.dataset.lap = 'live';
+    } catch (error) {
+      console.error(error);
+      if (mine === run) failed('error');
+    }
+  }
+  function unmount() {
+    run++;
+    const old = handle;
+    handle = undefined;
+    delete root.dataset.lap;
+    for (const s of stops) s.style.removeProperty('--still');
+    try { old?.destroy(); } catch (error) { console.error(error); }
+  }
+
+  measure();
+  return {
+    measure, update, mount, unmount, jump,
+    get current() { return current; },
+    /** Where the scroll is, even if the 3D is still catching up. */
+    get near() { return STOPS[Math.round(place)]!; },
+    goTo(id: StopId) { handle ? handle.goTo(id) : jump(id); },
+  };
+}
+export type Lap = ReturnType<typeof createLap>;

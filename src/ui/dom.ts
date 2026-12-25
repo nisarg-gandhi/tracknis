@@ -1,0 +1,34 @@
+export const root = document.documentElement;
+export const all = <T extends Element = HTMLElement>(q: string, from: ParentNode = document) => [...from.querySelectorAll<T>(q)];
+export const one = <T extends Element = HTMLElement>(q: string, from: ParentNode = document) => from.querySelector<T>(q)!;
+export const moving = () => root.dataset.motion === 'on';
+
+/** A plain left click that should stay on this page. */
+export const plain = (e: MouseEvent) => !e.defaultPrevented && e.button === 0 && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+
+/** Keeps Tab inside `box`. Call on every keydown while it is open. */
+export function keepInside(e: KeyboardEvent, box: HTMLElement) {
+  if (e.key !== 'Tab') return;
+  const stops = all('a[href], button', box).filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  const first = stops[0], last = stops.at(-1), now = document.activeElement;
+  if (!first || !last) return;
+  const outside = !box.contains(now);
+  if (e.shiftKey ? now === first || outside || now === one('[tabindex="-1"]', box) : now === last || outside) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
+
+const open = new Set<string>();
+/** Marks the map or the panel as open: the page behind goes quiet and the 3D is told. */
+export function overlay(name: 'map' | 'panel', on: boolean) {
+  const before = open.size > 0;
+  if (on && !open.size) root.style.setProperty('--scrollbar', `${innerWidth - root.clientWidth}px`);
+  root.toggleAttribute(`data-${name}`, on);
+  on ? open.add(name) : open.delete(name);
+  const now = open.size > 0;
+  for (const el of all('main, .mini')) el.inert = now;
+  one('.panel').inert = open.has('map');
+  if (before !== now) dispatchEvent(new CustomEvent('ui:overlay', { detail: { open: now } }));
+}
+export const isOpen = (name?: string) => (name ? open.has(name) : open.size > 0);
