@@ -6,7 +6,8 @@ import { HEIGHTS } from '../scenes/types';
 import { onRoad, type Leg } from '../scenes/leg';
 import { blackMaterial, dotMaterial, points, seeded, solid, type Uniforms } from './shared';
 
-const TILES = [14, 28, 56, 112, 224, 448, 896], COUNTS = [70, 90, 90, 90, 90, 110, 150].map(n => n * 1000), MAX = 150000;
+const TILES = [14, 28, 56, 112, 224, 448, 896, 1792], COUNTS = [60, 80, 90, 90, 90, 100, 110, 150].map(n => n * 1000), MAX = 150000;
+const GRID = 8; // every tile is cut into 8 x 8 cells, and only cells in view are drawn
 const WORLD_PX = 2048;
 
 const HEIGHT_FRAG = `precision highp float;precision highp int;in vec2 vP;out vec4 o;uniform sampler2D tRoad;uniform vec4 uFr[2];uniform float uKk[2],uSeed[2];uniform int uHk[2];uniform vec4 uBox;
@@ -19,37 +20,45 @@ float at(int i,vec2 P,float dd){vec2 q=P-uFr[i].xy;vec2 p=vec2(q.x*uFr[i].z+q.y*
  if(k==0)return chase(p,dd);if(k==1)return plain(p,uSeed[i])*uKk[i]*s_(8.,45.,dd);if(k==2)return dune(p)*uKk[i];return 0.;}
 void main(){vec4 r=texelFetch(tRoad,ivec2(gl_FragCoord.xy),0);float dd=r.r;if(r.b<.5)dd=999.;o=vec4(at(0,vP,abs(dd)),at(1,vP,abs(dd)),dd,r.g);}`;
 
+/** Points drawn as a list of ranges in one call. Three.js offers this for batched meshes; the same path works for points. */
+class CellPoints extends T.Points { isBatchedMesh = true; _multiDrawStarts = new Int32Array(GRID * GRID); _multiDrawCounts = new Int32Array(GRID * GRID); _multiDrawCount = 0; _multiDrawInstances = null; _matricesTexture = null; _indirectTexture = null; _colorsTexture = null; }
+export interface View { cam: T.Vector3; look: T.Vector3; bottom: number; f: number; asp: number; sx: number; dens: number; F: number }
+
 export class Ground {
   group = new T.Group();
-  private levels: { mesh: T.Points; tile: number; count: number; own: Uniforms }[] = [];
+  private levels: { mesh: CellPoints; tile: number; count: number; own: Uniforms; first: Int32Array; size: Int32Array }[] = [];
   private cache = new Map<Leg, { tex: T.WebGLRenderTarget; path: T.DataTexture }>();
   private lev = TILES.map(() => new T.Vector3()); private rho = new Float32Array(TILES.length);
   private anchor = new T.Vector4(0, 0, 1, 0);
   private black: T.Mesh; private look = { value: new T.Vector2(1, 0) };
   constructor(private r: T.WebGLRenderer, private shared: Uniforms) {
-    const uv = new Uint16Array(MAX * 2), rnd = seeded(5); let x = .5, y = .5;
-    for (let i = 0; i < MAX; i++) { x = (x + .7548776662466927) % 1; y = (y + .5698402909980532) % 1; const j = .5 / Math.sqrt(i + 1); uv[i * 2] = ((x + (rnd() - .5) * j + 2) % 1) * 65535; uv[i * 2 + 1] = ((y + (rnd() - .5) * j + 2) % 1) * 65535; }
-    const at = new T.BufferAttribute(uv, 2, true);
+    // one evenly spread square of points; brightest-needed points first inside every cell
+    const X = new Float32Array(MAX), Y = new Float32Array(MAX), rnd = seeded(5); let x = .5, y = .5;
+    for (let i = 0; i < MAX; i++) { x = (x + .7548776662466927) % 1; y = (y + .5698402909980532) % 1; const j = .5 / Math.sqrt(i + 1); X[i] = (x + (rnd() - .5) * j + 2) % 1; Y[i] = (y + (rnd() - .5) * j + 2) % 1; }
+    const packs = new Map<number, { uv: T.BufferAttribute; xi: T.BufferAttribute; first: Int32Array; size: Int32Array }>();
+    const pack = (n: number) => { let k = packs.get(n); if (k) return k; const cell = new Uint8Array(n), size = new Int32Array(GRID * GRID), first = new Int32Array(GRID * GRID), at = new Int32Array(GRID * GRID), uv = new Uint16Array(n * 2), xi = new Uint16Array(n); for (let i = 0; i < n; i++) size[cell[i] = Math.floor(Y[i] * GRID) * GRID + Math.floor(X[i] * GRID)]++; for (let c = 1; c < first.length; c++) first[c] = first[c - 1] + size[c - 1]; at.set(first); for (let i = 0; i < n; i++) { const o = at[cell[i]]++; uv[o * 2] = X[i] * 65535; uv[o * 2 + 1] = Y[i] * 65535; xi[o] = i / n * 65535; } k = { uv: new T.BufferAttribute(uv, 2, true), xi: new T.BufferAttribute(xi, 1, true), first, size }; packs.set(n, k); return k; };
     TILES.forEach((tile, i) => {
-      const g = new T.BufferGeometry(); g.setAttribute('aUv', at); g.setDrawRange(0, COUNTS[i]);
-      const own = { uTile: { value: tile }, uCount: { value: COUNTS[i] }, uCen: { value: new T.Vector2() }, uMine: { value: i }, uLev: { value: this.lev }, uRho: { value: this.rho }, uAnchor: { value: this.anchor } };
-      const mesh = points(g, dotMaterial(shared, own, WORLD + GROUND + `in vec2 aUv;uniform float uTile,uCount;uniform vec2 uCen;uniform int uMine;uniform vec3 uLev[${TILES.length}];uniform float uRho[${TILES.length}];uniform vec4 uAnchor;
-void main(){vec2 q=aUv*uTile;q+=uTile*floor((uCen-q)/uTile+.5);
+      const n = COUNTS[i], k = pack(n), g = new T.BufferGeometry(); g.setAttribute('aUv', k.uv); g.setAttribute('aXi', k.xi); g.setDrawRange(0, n);
+      const own = { uTile: { value: tile }, uCount: { value: 1 }, uSnap: { value: new T.Vector2() }, uMine: { value: i }, uLev: { value: this.lev }, uRho: { value: this.rho }, uAnchor: { value: this.anchor } };
+      const mesh = new CellPoints(g, dotMaterial(shared, own, WORLD + GROUND + `in vec2 aUv;in float aXi;uniform float uTile,uCount;uniform vec2 uSnap;uniform int uMine;uniform vec3 uLev[${TILES.length}];uniform float uRho[${TILES.length}];uniform vec4 uAnchor;
+void main(){vec2 q=aUv*uTile;q+=uTile*floor((uSnap-q)/uTile+.5);
  vec2 g=uAnchor.xy+vec2(q.x*uAnchor.z-q.y*uAnchor.w,q.x*uAnchor.w+q.y*uAnchor.z);
  vec4 w=world(g);vec3 p=vec3(g.x,high(w),g.y);vec4 clip=uProj*uView*vec4(p,1.);
  if(clip.w<.2||abs(clip.x)>clip.w*1.01||abs(clip.y)>clip.w*1.01){hide();return;}
- float rho=0.,mine=0.;for(int i=0;i<${TILES.length};i++){vec2 d=abs(q-uLev[i].xy)/uLev[i].z;float e=1.-s_(.8,1.,max(d.x,d.y));rho+=uRho[i]*e;if(i==uMine)mine=e;}
- vec3 v=p-uCam;float t=length(v);vec3 rd=v/t;float flatRoad=1.-s_(5.,8.,abs(w.b));vec3 n=groundN(g,max(uWin.w,.004*t));n=normalize(mix(n,vec3(0,1,0),flatRoad));
+ float rho=0.,mine=0.;for(int i=0;i<${TILES.length};i++){vec2 d=abs(q-uLev[i].xy)/uLev[i].z;float e=1.-s_(.72,.86,max(d.x,d.y));rho+=uRho[i]*e;if(i==uMine)mine=e;}
+ float xi=aXi/uCount,most=.72*uDens*mine;vec3 v=p-uCam;float t=length(v),base=rho*clip.w*clip.w*clip.w/(uF*uF);vec3 n=vec3(0,1,0);
+ if(abs(w.b)>5.){if(xi*base*.35>most*t){hide();return;} // cheap test first: most candidates stop here
+  n=normalize(mix(groundN(g,max(uWin.w,.004*t)),n,1.-s_(5.,8.,abs(w.b))));}
+ vec3 rd=v/t;
  float face=-dot(n,v);if(face<=0.){hide();return;}
- float cand=rho*clip.w*clip.w*clip.w*n.y/(uF*uF*face);float xi=(float(gl_VertexID)+rnd(0))/uCount;
- if(xi*cand>.72*uDens*mine){hide();return;}
+ float cand=base*n.y/face;if(xi*cand>most){hide();return;}
  float l=groundLight(p,w,n,rd,t);float a=shown(l*mine,xi,cand);clip.z-=.0004*clip.w;emit(clip,a*ink(l),dotR(l));}`));
-      this.levels.push({ mesh, tile, count: COUNTS[i], own }); this.group.add(mesh);
+      mesh.frustumCulled = false; mesh.renderOrder = 10; this.levels.push({ mesh, tile, count: n, own, first: k.first, size: k.size }); this.group.add(mesh);
     });
-    const na = 200, nr = 150, pos = new Float32Array(na * nr * 3), ix: number[] = [];
+    const na = 200, nr = 170, pos = new Float32Array(na * nr * 3), ix: number[] = [];
     for (let j = 0; j < nr; j++) for (let i = 0; i < na; i++) { pos.set([i / (na - 1) * 2 - 1, j / (nr - 1), 0], (j * na + i) * 3); if (i < na - 1 && j < nr - 1) { const a = j * na + i; ix.push(a, a + 1, a + na, a + 1, a + na + 1, a + na); } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setIndex(ix);
-    this.black = solid(g, blackMaterial(shared, { uLook: this.look }, WORLD + `in vec3 position;uniform vec2 uLook;void main(){float a=position.x*1.35,r=1.2*pow(750.,position.y);vec2 d=vec2(uLook.x*cos(a)-uLook.y*sin(a),uLook.x*sin(a)+uLook.y*cos(a));vec2 g=uCam.xz+d*r;gl_Position=uProj*uView*vec4(g.x,high(world(g))-.02-.0022*r,g.y,1.);}`));
+    this.black = solid(g, blackMaterial(shared, { uLook: this.look }, WORLD + `in vec3 position;uniform vec2 uLook;void main(){float a=position.x*1.35,r=1.2*pow(1250.,position.y);vec2 d=vec2(uLook.x*cos(a)-uLook.y*sin(a),uLook.x*sin(a)+uLook.y*cos(a));vec2 g=uCam.xz+d*r;gl_Position=uProj*uView*vec4(g.x,high(world(g))-.02-.0022*r,g.y,1.);}`));
     this.group.add(this.black);
   }
 
@@ -77,14 +86,26 @@ void main(){vec2 q=aUv*uTile;q+=uTile*floor((uCen-q)/uTile+.5);
 
   use(leg: Leg) { const e = this.prepare(leg), s = this.shared; s.tWorld.value = e.tex.texture; s.uWin.value.set(leg.mid[0] - leg.size / 2, leg.mid[1] - leg.size / 2, 1 / leg.size, leg.size / WORLD_PX); return e; }
 
-  /** Moves the tiles under the camera. Dots are tied to the nearer scene, so a stop always shows the same dots. */
-  update(leg: Leg, near: 'from' | 'to', cam: T.Vector3, look: T.Vector3, bottom: number, dots: number) {
+  /** Moves the tiles under the camera and lists the cells worth drawing. Dots are tied to the nearer scene, so a stop always shows the same dots. */
+  update(leg: Leg, near: 'from' | 'to', v: View, dots: number) {
     const f = near === 'from' ? leg.a : leg.b; this.anchor.set(f.x, f.z, f.c, f.s);
-    const h = Math.hypot(look.x, look.z) || 1, dx = look.x / h, dz = look.z / h; this.look.value.set(dx, dz);
+    const h = Math.hypot(v.look.x, v.look.z) || 1, dx = v.look.x / h, dz = v.look.z / h; this.look.value.set(dx, dz);
+    const flat = (x: number, z: number) => [x * f.c + z * f.s, -x * f.s + z * f.c]; // leg -> anchored
+    const [ax, az] = flat(v.cam.x - f.x, v.cam.z - f.z), [lx, lz] = flat(dx, dz), rx = -lz, rz = lx, B = v.bottom;
+    this.levels.forEach((l, i) => { const far = Math.max(l.tile * .38, B * .9 + l.tile * .42); this.lev[i].set(ax + lx * far, az + lz * far, l.tile / 2); this.rho[i] = l.tile > B * .55 ? l.count * dots / (l.tile * l.tile) : 0; });
+    const tanL = (v.asp + Math.abs(v.sx)) / v.f, tan = tanL * 1.12, slope = Math.hypot(1, tan);
     this.levels.forEach((l, i) => {
-      const cx = cam.x + dx * l.tile * .4 - f.x, cz = cam.z + dz * l.tile * .4 - f.z, qx = cx * f.c + cz * f.s, qz = -cx * f.s + cz * f.c;
-      l.own.uCen.value.set(qx, qz); this.lev[i].set(qx, qz, l.tile / 2);
-      const on = l.tile * 1.1 > bottom, n = Math.floor(l.count * dots); l.mesh.visible = on; this.rho[i] = on ? n / (l.tile * l.tile) : 0; l.own.uCount.value = n; l.mesh.geometry.setDrawRange(0, n);
+      const m = l.mesh; m._multiDrawCount = 0; m.visible = this.rho[i] > 0; if (!m.visible) return; l.own.uCount.value = dots;
+      const c = l.tile / GRID, r = c * .72, sx = Math.round(this.lev[i].x / c) * c, sz = Math.round(this.lev[i].y / c) * c; l.own.uSnap.value.set(sx, sz); let k = 0;
+      for (let a = 0; a < GRID; a++) for (let b = 0; b < GRID; b++) {
+        let X = (b + .5) * c, Z = (a + .5) * c; X += l.tile * Math.floor((sx - X) / l.tile + .5); Z += l.tile * Math.floor((sz - Z) / l.tile + .5);
+        const qx = X - ax, qz = Z - az, z = qx * lx + qz * lz, x = qx * rx + qz * rz, d = Math.hypot(qx, qz); if (z < -r || Math.abs(x) - r * slope > tan * Math.max(0, z) + .5 || d + r < B * .8) continue;
+        let rho = 0; for (let j = 0; j < this.lev.length; j++) if (this.rho[j] && Math.max(Math.abs(X - this.lev[j].x), Math.abs(Z - this.lev[j].y)) + c * .5 < this.lev[j].z * .72) rho += this.rho[j]; rho = Math.max(rho, this.rho[i]);
+        // how much of this cell could ever be shown from here: the rest is not even sent
+        const zn = Math.max(.6, (z - r) * .96), t = d + r, face = Math.min(t, v.cam.y + t * .5), most = Math.min(1, .72 * v.dens * v.F * v.F * face / (rho * zn * zn * zn * .72)) * dots;
+        const o = a * GRID + b, n = Math.ceil(l.size[o] * most); if (n < 1) continue; m._multiDrawStarts[k] = l.first[o]; m._multiDrawCounts[k++] = n;
+      }
+      m._multiDrawCount = k;
     });
   }
   dispose() { for (const v of this.cache.values()) { v.tex.dispose(); v.path.dispose(); } this.group.traverse(o => { const m = o as T.Mesh; m.geometry?.dispose(); (m.material as T.Material)?.dispose?.(); }); }

@@ -28,7 +28,7 @@ export function makeLeg(from: StopScene, to: StopScene): Leg {
   const along = (pts: V2[], off: number, k: number) => { const i = Math.floor(k), t = k - i; return L[off + i] + (t ? (L[off + i + 1] - L[off + i]) * t : 0); };
   const carA = along(pa, 0, from.car), carB = along(pb, pa.length + join.length, to.car);
   const A = place(a, [0, 0]), B = place(b, [0, 0]); const m: V2 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-  return { from, to, a, b, path, n, step, carA, carB, length, mid: m, size: Math.hypot(A[0] - B[0], A[1] - B[1]) + 1650 };
+  return { from, to, a, b, path, n, step, carA, carB, length, mid: m, size: Math.hypot(A[0] - B[0], A[1] - B[1]) + 2100 };
 }
 
 /** Position and heading at a distance along the road. */

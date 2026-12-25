@@ -73,7 +73,7 @@ float carGlow(vec3 p,vec3 n,vec3 rd,vec4 w,float t){vec2 c=p.xz-uCar.xy;vec2 q=v
   return I*(al+edge*2.2+kerb*1.6)+wet;}
 /** Haze lit by the headlights between the camera and a dot. */
 float beam(vec3 p,float t){vec3 rd=(p-uCam)/t,h=vec3(uCar.z,-.018,uCar.w),o=vec3(uCar.x+uCar.z*2.3,uCarY+.42,uCar.y+uCar.w*2.3);float T=min(t,90.),s=0.;
-  for(int i=0;i<9;i++){vec3 q=uCam+rd*T*(float(i)+.5)/9.-o;float d=length(q);s+=s_(.90,.975,dot(q/d,h))*exp(-d/26.)/(1.+d*.10)*(.45+1.1*fbm(vec2(dot(q.xz,h.xz)*.25,q.y*1.1+dot(q.xz,vec2(-h.z,h.x))*.5)));}return s*T/9.;}
+  for(int i=0;i<7;i++){vec3 q=uCam+rd*T*(float(i)+.5)/7.-o;float d=length(q);s+=s_(.90,.975,dot(q/d,h))*exp(-d/26.)/(1.+d*.10);}return s*T/7.;}
 float underCar(vec3 p){vec2 c=p.xz-uCar.xy;vec2 q=abs(vec2(c.x*uCar.z+c.y*uCar.w-.2,-c.x*uCar.w+c.y*uCar.z))-vec2(2.5,.75);return mix(1.,mix(.25,1.,s_(0.,.7,length(max(q,0.)))),uBody);}
 float groundLight(vec3 p,vec4 w,vec3 n,vec3 rd,float t){float ad=abs(w.b);
   float l=uMix<.999?slotLight(0,p,n,rd,ad,t)*(1.-uMix):0.;if(uMix>.001)l+=slotLight(1,p,n,rd,ad,t)*uMix;

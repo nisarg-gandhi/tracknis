@@ -30,7 +30,7 @@ export class Stage {
   resize(w: number, h: number, dpr: number) {
     this.w = w; this.h = h; const r = Math.min(dpr, this.step.dpr); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); const W = Math.floor(w * r), H = Math.floor(h * r); this.finish.resize(W, H); this.shared.uRes.value.set(W, H);
     const tall = this.layout === 'tall'; // phones hold far more dots per unit, so dots are finer there
-    this.shared.uPx.value = H / 900; this.shared.uDens.value = tall ? 1.35 : 1.04; this.shared.uSize.value = tall ? Math.max(.84, .62 / (H / 900) * .84) : Math.max(1, .62 / (H / 900));
+    this.shared.uPx.value = H / 900; this.shared.uDens.value = tall ? 1.75 : 1.04; this.shared.uSize.value = tall ? Math.max(.76, .62 / (H / 900) * .84) : Math.max(1, .62 / (H / 900));
   }
   quality(s: Step, dpr: number) { this.step = s; this.resize(this.w, this.h, dpr); }
   get size() { return { w: this.w, h: this.h }; }
@@ -77,11 +77,18 @@ export class Stage {
     // three camera poses: leaving, following above the road, arriving
     const at = (s: StopScene, f: Leg['a']) => s.onCar ? this.pose(s.cam, { x: car.x, z: car.z, c: car.c, s: car.s, k: s.scale }) : this.pose(s.cam, f);
     const pa = at(A, leg.a), pb = at(B, leg.b), above = this.pose({ o: [-19, 7.5, 3], t: [24, 0, 0], f: mix(pa.f, pb.f, .5), sh: [0, 0] }, { x: car.x, z: car.z, c: car.c, s: car.s, k: 1 });
-    const p = this.blend(this.blend(pa, above, ss(.05, .55, t)), pb, ss(.42, 1, t)); p.o.y += S.uCarY.value * (1 - ss(.42, 1, t));
+    // arrive only as the car does: the closer the car is to its stop, the more the view belongs to that stop
+    const tall = this.layout === 'tall', rest = Math.max(0, leg.carB - cs - 4), join = ss(0, .35, t), lift = S.uCarY.value;
+    const wo = join / (1 + (rest / (tall ? 34 : 11)) ** 1.6), wq = join / (1 + (rest / (tall ? 30 : 22)) ** 1.8);
+    if (A.onCar) pa.o.y += lift; above.o.y += lift; if (B.onCar) pb.o.y += lift;
+    const g = this.blend(pa, above, ss(.05, .55, t)), p = this.blend(g, pb, wo);
+    // tall screens see little to the sides, so on them the view keeps turning towards the car on the way in
+    if (tall) { const see = new T.Matrix4().lookAt(p.o, new T.Vector3(car.x + car.c * 6, lift + 1, car.z + car.s * 6), new T.Vector3(0, 1, 0)); g.q.slerp(new T.Quaternion().setFromRotationMatrix(see), ss(.1, .4, t)); }
+    p.q.copy(g.q).slerp(pb.q, wq);
     const view = new T.Matrix4().compose(p.o, p.q, new T.Vector3(1, 1, 1)).invert(), asp = this.w / this.h, n = .12, far = 4000;
     S.uCam.value.copy(p.o); S.uView.value.copy(view); S.uF.value = p.f * 450; S.uProj.value.set(p.f / asp, 0, -p.sx / asp, 0, 0, p.f, -p.sy, 0, 0, 0, -(far + n) / (far - n), -2 * far * n / (far - n), 0, 0, -1, 0);
     const look = new T.Vector3(0, 0, -1).applyQuaternion(p.q), down = Math.atan((1 + p.sy) / p.f) - Math.asin(look.y), bottom = down > .01 ? p.o.y / Math.tan(Math.min(1.5, down)) : 1e4;
-    this.ground.update(leg, t < .5 ? 'from' : 'to', p.o, look, bottom, this.step.dots);
+    this.ground.update(leg, t < .5 ? 'from' : 'to', { cam: p.o, look, bottom, f: p.f, asp, sx: p.sx, dens: S.uDens.value, F: p.f * 450 }, this.step.dots);
     if (this.car) { const c = this.car.own; const back = (s: StopScene) => s.streak ? s : null, sk = back(B) ?? back(A) ?? B; const near = t < .5 ? A : B, st = (near.studio ?? A.studio); c.uMoon.value.set(...st.moon).normalize(); c.uFill.value.set(...st.fill).normalize(); c.uStudio.value.set(...st.strip); c.uStreak.value = streak;
       c.uTailK.value = A.streak && B.streak ? mix(A.scale, B.scale, ss(.3, .7, t)) : sk.scale; c.uTail.value = (A.streak && B.streak ? mix(A.tail * A.scale, B.tail * B.scale, ss(.3, .7, t)) : sk.tail * sk.scale); c.uCarS.value = cs; c.tPath.value = go.path; c.uPath.value.set(leg.step, leg.n);
       if (this.lastS !== null && Math.abs(cs - this.lastS) < 20) this.roll -= (cs - this.lastS) / .335; this.lastS = cs; c.uRoll.value = this.roll % 6.28318; this.car.update(this.step.dots); }
