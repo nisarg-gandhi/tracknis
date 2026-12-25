@@ -121,7 +121,7 @@ export class Stage {
     const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', from = this.stops[0]!.s, s = ((d.s - from) % LENGTH + LENGTH) % LENGTH + from, pits = this.stops.length - 2;
     let i = 0; while (i < pits && s >= this.stops[i + 1]!.s) i++; const j = i === pits ? 0 : i + 1, A = this.stops[i]!, B = this.stops[j]!, t = (s - A.s) / ((j ? B.s : from + LENGTH) - A.s), e = ss(.2, .8, t);
     const car = { x: d.x, z: d.z, c: Math.cos(d.a), s: Math.sin(d.a) }, C = this.chaser, late = (k: number) => 1 - Math.exp(-dt * k), fast = Math.min(1, Math.abs(d.v) / 80);
-    if (!C.on) { C.on = true; C.a = d.a; C.fast = fast; C.box = d.box ? 1 : 0; C.shake = 0; C.v = d.v; C.was = d.a; C.push = C.side = C.shift = C.rest = C.look = 0; C.gear = d.gear; }
+    if (!C.on) { C.on = C.fresh = true; C.a = d.a; C.fast = fast; C.box = d.box ? 1 : 0; C.shake = 0; C.v = d.v; C.was = d.a; C.push = C.side = C.shift = C.rest = C.look = 0; C.gear = d.gear; }
     let turn = d.a - C.a; turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI)); C.a += turn * late(5.5); C.fast += (fast - C.fast) * late(2.5); C.box += ((d.box ? 1 : 0) - C.box) * late(3); C.shake = Math.max(C.shake * Math.exp(-dt * 7), Math.min(1, d.hit / 16));
     // what the driver feels: pushed back or forward, to the side, a nudge at every gear change, kerbs under the wheels
     if (dt > 0) { let yaw = d.a - C.was; yaw -= 2 * Math.PI * Math.round(yaw / (2 * Math.PI)); C.push += (Math.max(-60, Math.min(40, (d.v - C.v) / dt)) - C.push) * late(7); C.side += (Math.max(-55, Math.min(55, d.v * yaw / dt)) - C.side) * late(7); C.v = d.v; C.was = d.a; }
@@ -136,7 +136,8 @@ export class Stage {
     const back = (tall ? 9.2 : 7.4) + .35 * C.fast + Math.max(-.9, Math.min(.6, C.push * .02)) - .14 * C.shift, ahead = tall ? 10 : 15, h = heading(s), along = Math.min(1, Math.max(0, (h[0] * car.c + h[1] * car.s - .5) / .4)) * mix(1, .3, C.box), dir = [Math.cos(C.a), Math.sin(C.a)] as const;
     let o: V3 = [d.x - dir[0] * back, (tall ? 3 : 2.45) - .25 * C.fast + .1 * rumble * Math.sin(time * 61), d.z - dir[1] * back]; const at = locate(o[0], o[2], s - back * .8), off = Math.min(read(walls.right, at.s) - .7, Math.max(.7 - read(walls.left, at.s), at.off)); if (Math.abs(off - at.off) > .01 && Math.abs(at.s - s) < 30) { const q = beside(at.s, off); o = [q[0], o[1], q[1]]; }
     let bx = 0, bz = 0, w = 0; for (let k = -2; k <= 2; k++) { const g = 1 - Math.abs(k) / 3.2, q = beside(s + ahead + k * 6, Math.min(4, Math.max(-4, d.off)) * .5); bx += q[0] * g; bz += q[1] * g; w += g; }
-    const straight = [d.x + dir[0] * ahead, d.z + dir[1] * ahead] as const, lean = .5 * along;
+    // eased: a car that a wall has just turned would otherwise be thrown across the picture
+    C.along += (along - C.along) * (C.fresh ? 1 : late(3)); C.fresh = false; const straight = [d.x + dir[0] * ahead, d.z + dir[1] * ahead] as const, lean = .5 * C.along;
     let p = this.pose({ o, t: [mix(straight[0], bx / w, lean), (tall ? 1.6 : 1) + .06 * rumble * Math.sin(time * 47), mix(straight[1], bz / w, lean)], f: (tall ? 1.45 : 1.66) * (1 - .2 * C.fast ** 1.5), sh: [0, tall ? .16 : -.10], roll: turn * .10 }, { x: 0, z: 0, c: 1, s: 0, k: 1 });
     // stopped beside a project or in the pit lane: the camera swings round to the picture, and back when the car moves off
     const beside0 = d.free && Math.abs(d.v) < 2.2 ? this.stops.findIndex(n => (n.set ? s - n.s > -50 && s - n.s < 34 : n.id === 'pit-lane' && d.box && near0(s - n.s) > -34 && near0(s - n.s) < 30)) : -1;
@@ -150,7 +151,7 @@ export class Stage {
     this.paint({ i, j, s, car, p, time, fade, moon: t, city: e, moonUp: -.002, studio, rolled: d.trip, steer: d.steer, wake: .5 * ss(12, 45, Math.abs(d.v)), box: d.box,
       body: [C.push * .00042 - .004 * C.shift, C.side * .00062, .012 * rumble * Math.sin(time * 53)], red: d.limiter ? (Math.sin(time * 15) > 0 ? 1.15 : .25) : d.brake && d.v > 1 ? 1.45 : 1, rest: k0 });
   }
-  private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number; next: number } = { on: false, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1, next: 0 };
+  private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number; next: number; along: number; fresh: boolean } = { on: false, along: 0, fresh: true, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1, next: 0 };
   /** The camera of the last picture. */
   private last: { p: Pose; x: number; z: number } | null = null;
   /** The next `drive` starts afresh. Says whether the camera is close enough to glide there; if not, fade across. */

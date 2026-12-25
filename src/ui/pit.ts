@@ -25,7 +25,9 @@ function label() {
   for (const p of all('.said[data-music]')) if (p.textContent !== said) p.textContent = said;
   if (disc && tunes) {
     disc.hidden = false; disc.setAttribute('aria-label', on ? `Music. Now playing ${now!.name}, ${now!.by}` : 'Music');
-    one('h2', tunes).textContent = now?.name ?? 'Music'; one('h2 + p', tunes).textContent = now?.by ?? `${SONGS.length} songs`; what(one('[data-tune="play"]', tunes), true, 'music');
+    one('h2', tunes).textContent = now?.name ?? 'Music'; one('h2 + p', tunes).textContent = now?.by ?? `${SONGS.length} songs`; for (const b of all('[data-tune="play"]')) what(b, true, 'music');
+    // beside the record: the song, pause and next
+    if (now) { const song = one('.song', disc); song.hidden = one('.knobs').hidden = false; one('b', song).textContent = now.name; one('span', song).textContent = now.by; root.dataset.tuned = ''; }
   }
   // the record in the garage, and the one in the header, turn while this is on
   root.toggleAttribute('data-playing', on && heard);
@@ -90,7 +92,7 @@ document.addEventListener('click', (e) => {
   if (root.dataset.drive) b.blur();
 });
 // anything else the visitor does puts the list away
-addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.tunes, .disc')) list(false); }, true);
+addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest?.('.tunes, .deck')) list(false); }, true);
 addEventListener('ui:overlay', () => list(false));
 document.addEventListener('keydown', (e) => {
   if (!tunes || tunes.hidden) return;

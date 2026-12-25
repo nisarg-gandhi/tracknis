@@ -68,6 +68,13 @@ test('the back tyres are seen to roll forwards', async ({ page }) => {
   const mean = rows[0]!.map((_, y) => rows.reduce((s, r) => s + r[y]!, 0) / rows.length), bands = rows.map(r => r.map((_, y) => { let s = 0; for (let j = y - 4; j <= y + 4; j++) s += (r[j] ?? 0) - (mean[j] ?? 0); return s; }));
   const climbs = bands.slice(1).map((b, i) => { const a = bands[i]!; let best = 0, top = -Infinity; for (let up = -36; up <= 36; up++) { let s = 0, aa = 0, bb = 0; for (let y = 36; y < 164; y++) { s += a[y + up]! * b[y]!; aa += a[y + up]! ** 2; bb += b[y]! ** 2; } const g = s / Math.sqrt(aa * bb); if (g > top) { top = g; best = up; } } return best; });
   console.log('climb of the tyre bands', climbs.join(' ')); expect(climbs.filter(c => c > 5).length).toBeGreaterThanOrEqual(12); });
+test('hitting a wall never throws the car about in the picture', async ({ page }) => {
+  await page.goto('/'); await live(page);
+  const most = await page.evaluate(() => { const { Wheel, stage, stop } = (window as any).lab; stop(); return [[150, 35], [250, -25], [120, 80]].map(([kmh, angle]) => {
+    const w = new Wheel(30, false), c = w.car, v = kmh! / 3.6; c.a += angle! * Math.PI / 180; c.vx = v * Math.cos(c.a); c.vz = v * Math.sin(c.a); c.v = v; w.was = { ...c }; w.press = { steer: 0, gas: true, brake: false }; stage.takeOver(); let far = 0, was: number | null = null;
+    for (let i = 0; i < 90; i++) { w.advance(1 / 60); stage.drive(w.view(), i / 60, 1 / 60, 1); const x = stage.carInView[0] as number; if (was !== null) far = Math.max(far, Math.abs(x - was)); was = x; } return far; }); });
+  // across, from one picture to the next, as a share of half the window
+  for (const far of most) expect(far).toBeLessThan(.03); });
 test('stopping beside a project turns the view to its picture, and W turns it back', async ({ page }) => {
   await page.goto('/#stylelens'); await live(page); await at(page, 'stylelens'); await page.keyboard.press('w'); await expect(page.locator('.hud')).toBeVisible();
   const view = () => page.evaluate(() => (window as any).lab.stage.chaser.look as number); await expect.poll(view, { timeout: 6000 }).toBe(1); await page.waitForTimeout(200); expect(await lit(page)).toBeGreaterThan(.05);
@@ -95,4 +102,4 @@ test('beside the music garage the view moves to it, and the record turns only wh
   const stage = (what: string) => page.evaluate(k => k === 'next' ? (window as any).lab.stage.chaser.next : (window as any).lab.stage[k] as number, what); await expect.poll(() => stage('next'), { timeout: 5000 }).toBeGreaterThan(6.4);
   const still = await stage('turned'); await page.waitForTimeout(300); expect(await stage('turned')).toBe(still);
   await page.keyboard.press('e'); await page.locator('#music').getByRole('button', { name: 'Play 7,' }).click(); await page.keyboard.press('Escape'); await expect.poll(() => stage('turned')).not.toBe(still); expect(await lit(page)).toBeGreaterThan(.05);
-  await page.getByRole('button', { name: /^Music/ }).click(); await page.getByRole('button', { name: 'Pause music' }).click(); await expect(page.locator('html')).not.toHaveAttribute('data-playing', ''); await page.waitForTimeout(100); const end = await stage('turned'); await page.waitForTimeout(300); expect(await stage('turned')).toBe(end); expect(errors).toEqual([]); });
+  await page.locator('.deck').getByRole('button', { name: 'Pause music' }).click(); await expect(page.locator('html')).not.toHaveAttribute('data-playing', ''); await page.waitForTimeout(100); const end = await stage('turned'); await page.waitForTimeout(300); expect(await stage('turned')).toBe(end); expect(errors).toEqual([]); });

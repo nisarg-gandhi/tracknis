@@ -23,6 +23,12 @@ describe('driving', () => {
       for (let i = 0; i < 120 * 40; i++) { if (i % 30 === 0) p = { steer: Math.round(rnd() * 16) - 8, gas: rnd() < .8, brake: rnd() < .15 }; step(c, p); if (!(Number.isFinite(c.x + c.z + c.a + c.v) && c.off < read(walls.right, c.s) && c.off > -read(walls.left, c.s))) throw new Error(`left the track at ${c.s.toFixed(1)}, ${c.off.toFixed(1)}`); } }
   });
   it('slides along a wall instead of sticking to it', () => { const c = park(20); c.a += .5; go(c, { gas: true }, 3); expect(c.v).toBeGreaterThan(25); });
+  it.each([[80, 15], [150, 8], [150, -20], [150, 35], [220, 12], [250, -25], [60, 60], [120, 80]])('swings round when it hits a wall at %i km/h and %i degrees, and never jumps', (kmh, angle) => {
+    const c = park(30), v = kmh / 3.6; c.a += angle * Math.PI / 180; c.vx = v * Math.cos(c.a); c.vz = v * Math.sin(c.a); c.v = v; let hit = 0, turned = 0, moved = 0;
+    for (let n = 0; n < 240; n++) { const was = { ...c }; go(c, { gas: true }, 1 / 60); const d = c.a - was.a; turned = Math.max(turned, Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI)))); moved = Math.max(moved, Math.hypot(c.x - was.x, c.z - was.z) - Math.max(Math.hypot(was.vx, was.vz), Math.hypot(c.vx, c.vz)) / 60); hit = Math.max(hit, c.hit); }
+    // in one picture: less than ten degrees, and hardly further than its speed takes it. Four seconds later it is on its way again
+    expect(turned * 180 / Math.PI).toBeLessThan(10); expect(moved).toBeLessThan(.12); expect(c.v).toBeGreaterThan(14);
+  });
   it('rewards braking over leaning on the walls', () => { const c = grid(), press = pilot({ late: 12, brave: 1 }); let n = 0; while (c.s < GOAL && n < 120 * 120) { step(c, { ...press(c), gas: true, brake: false }); n++; } expect(n * STEP_S * 1000).toBeGreaterThan(quick.lap.ms! + 2500); });
   it('does not count a lap driven backwards', () => { const lap = new TimedLap(); for (let i = 0; i < 120 * 6; i++) lap.go({ steer: 0, gas: false, brake: true }); expect(lap.car.s).toBeLessThan(-20); expect(lap.ms).toBeNull(); });
 });

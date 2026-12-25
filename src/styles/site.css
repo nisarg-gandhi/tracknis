@@ -44,11 +44,17 @@ html[data-motion='off'] .if-lap, html[data-motion='on'] .if-still { display: non
 .bar a:hover { text-decoration: underline 1px; text-underline-offset: 6px; }
 .name { font-weight: 500; margin-right: auto; }
 nav { display: flex; gap: 38px; }
-/* The record: opens the songs, and turns at 33 rounds a minute while one plays */
-.disc { width: 48px; height: 48px; margin: 0 auto 0 -26px; display: grid; place-items: center; color: var(--soft); border-radius: 50%; }
-.name:has(+ .disc:not([hidden])) { margin-right: 0; }
-.disc svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; animation: spin 1.8s linear infinite paused; } .disc .hub { fill: currentColor; stroke: none; }
-.disc:is(:hover, [aria-expanded='true']), html[data-playing] .disc { color: var(--ink); } html[data-playing] .disc svg { animation-play-state: running; }
+/* The record: opens the songs, and turns at 33 rounds a minute while one plays. Beside it the song, pause and next */
+.bar:has(.deck) > :is(.name, nav, .menu-open) { flex: none; }
+.deck { display: flex; align-items: center; min-width: 0; margin: 0 auto 0 -26px; border-radius: 28px; }
+.name:has(+ .deck) { margin-right: 0; }
+.disc { min-width: 48px; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 11px; text-align: left; color: var(--soft); border-radius: 24px; } .disc > svg { flex: none; }
+.song { min-width: 0; max-width: 280px; line-height: 1.25; } .song > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song b { font-weight: 500; color: var(--ink); } .song span { font-size: 14px; color: var(--soft); }
+.knobs { flex: none; display: flex; } .knobs button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink); border-radius: 50%; } .knobs svg { display: block; fill: currentColor; }
+.knobs button:hover { background: var(--ink); color: #000; }
+.disc > svg { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; animation: spin 1.8s linear infinite paused; } .disc .hub { fill: currentColor; stroke: none; }
+.disc:is(:hover, [aria-expanded='true']), html[data-playing] .disc { color: var(--ink); } html[data-playing] .disc > svg { animation-play-state: running; }
 @keyframes spin { to { rotate: 1turn; } }
 .offstage { position: fixed; left: -9999px; top: 0; width: 200px; height: 112px; opacity: 0; pointer-events: none; }
 .tunes { position: fixed; z-index: 26; left: var(--edge); top: 78px; width: min(330px, 100vw - 24px); max-height: min(520px, 100svh - 96px); display: flex; flex-direction: column; background: #070707f5; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; animation: appear .2s; }
@@ -215,7 +221,7 @@ html:is([data-map], [data-panel], [data-board]) { overflow: hidden; }
 html:is([data-map], [data-panel], [data-board]):not([data-drive]) :is(body, .bar) { margin-right: var(--scrollbar, 0); }
 html[data-map] .bar { z-index: 40; background: none; pointer-events: none; }
 html[data-map] .bar a { pointer-events: auto; }
-html[data-map] :is(.menu-open, .disc) { visibility: hidden; }
+html[data-map] :is(.menu-open, .deck) { visibility: hidden; }
 .map { position: fixed; z-index: 30; inset: 0; background: #000000f2; display: flex; flex-direction: column; align-items: center; overflow: auto; overscroll-behavior: contain; animation: appear .25s; }
 html[data-motion='on'] .map { background: #000c; backdrop-filter: blur(3px); }
 .map-close { position: absolute; right: var(--edge); top: 112px; }
@@ -371,9 +377,10 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (max-width: 699px) {
   body { font-size: 16px; }
   .bar { height: 76px; }
-  .bar, html[data-motion='on'] .bar { padding: 0 20px; } .disc { margin-left: -12px; } .tunes { left: 12px; top: 72px; }
-  /* that page has the songs on it, and no room for the record */
-  .project .disc, .project .tunes { display: none; } .project .name { margin-right: auto !important; }
+  .bar, html[data-motion='on'] .bar { padding: 0 20px; } .deck { margin-left: -12px; } .tunes { left: 12px; top: 72px; }
+  /* that page has the songs on it, and no room for the record until one is chosen */
+  html:not([data-tuned]) .project .deck, .project .tunes { display: none; } html .project .bar > .name { flex-shrink: 1; margin-right: auto; }
+  html[data-tuned] .project .deck { top: auto; bottom: calc(12px + env(safe-area-inset-bottom)); background: #0b0b0b; box-shadow: 0 0 0 1px var(--line); } .project .disc { pointer-events: none; }
   html[data-motion='on'] .bar { height: 76px; }
   html[data-js] .home nav { display: none; }
   .menu-open { display: inline-flex; padding-left: 20px; }
@@ -450,7 +457,6 @@ th:first-child { text-align: left; padding-left: 0; }
 }
 @media (max-width: 899px) {
   html[data-drive] .bar .name { visibility: hidden; }
-  html[data-drive]:not([data-panel]) { .disc { position: fixed; left: 12px; top: 68px; margin: 0; background: #000b; } .tunes { left: 12px; top: 124px; max-height: min(520px, 100svh - 140px); } }
   .acts { left: 12px; right: 12px; justify-content: space-between; gap: 6px; }
   .acts .btn { padding: 0 clamp(9px, 3.4vw, 14px); font-size: 15px; }
   .clock-box { top: 80px; }
@@ -462,10 +468,13 @@ th:first-child { text-align: left; padding-left: 0; }
   html[data-drive] .clock-box { left: 20px; translate: none; justify-items: start; text-align: left; }
 }
 @media (max-width: 1199px) { html[data-motion='on'] #pit-lane .wide-only { display: none; } }
-/* Above the pedals */
-@media (pointer: coarse), (max-width: 899px) and (orientation: portrait) {
-  html[data-drive]:not([data-panel]) { .disc { position: fixed; left: auto; top: auto; right: 14px; bottom: 122px; margin: 0; background: #000b; } .tunes { left: auto; top: auto; right: 12px; bottom: 176px; max-height: min(420px, 100svh - 188px); } }
-}
+/* The song that plays: a row of its own under the header where there is no room in it */
+@media (max-width: 999px) and (orientation: portrait) { html[data-tuned] .deck { position: fixed; left: 12px; top: 68px; max-width: calc(100vw - 24px); margin: 0; background: #000b; } html[data-tuned] .bar > .name { margin-right: auto; } html[data-tuned] .tunes { left: 12px; top: 124px; max-height: min(520px, 100svh - 140px); } }
+@media (max-width: 999px) and (orientation: landscape) { html[data-tuned] nav { gap: 20px; } }
+@media (max-width: 1239px) { html[data-drive]:not([data-panel]) { .deck { position: fixed; left: max(12px, var(--edge) - 11px); top: 68px; margin: 0; background: #000b; } .tunes { left: 12px; top: 124px; max-height: min(520px, 100svh - 140px); } } }
+@media (max-width: 1239px) and (orientation: landscape) { html[data-drive] .song { max-width: 160px; } }
+@media (min-width: 1240px) and (max-width: 1439px) { html[data-drive] .song { max-width: 178px; } }
+@media (max-width: 899px) and (orientation: portrait) { html[data-drive] { .clock-box { top: 128px; } &[data-tuned] .mini { top: 124px; } } }
 /* A phone on its side */
 @media (max-height: 500px) and (orientation: landscape) {
   html[data-motion='on'] {

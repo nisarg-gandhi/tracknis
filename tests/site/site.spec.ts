@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
@@ -315,6 +315,21 @@ test.describe('at the wheel', () => {
     await tell(page, { kmh: 214, gear: 5 }); await expect(page.locator('.speed b')).toHaveText('214'); await expect(page.locator('.gear')).toHaveText('Gear 5'); await tell(page, { kmh: 6, gear: 0 }); await expect(page.locator('.gear')).toHaveText('Reverse');
     await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start .begin')).toBeVisible();
     expect(await calls(page)).toEqual(['take', 'reset', 'leave']);
+  });
+  test('the song that plays is named beside the record at the top, with pause and next, also while driving', async ({ page }) => {
+    await quiet(page); await page.goto('/'); await live(page); const html = page.locator('html'), film = page.locator('.offstage iframe'), disc = page.getByRole('button', { name: /^Music/ }), tunes = page.getByRole('region', { name: 'Music' }), bar = page.locator('.deck'), press = (name: string) => bar.getByRole('button', { name, exact: true });
+    await expect(disc).toHaveText(''); await expect(press('Next song')).toBeHidden(); await disc.click(); await tunes.getByRole('button', { name: 'Play Reflections' }).click(); await page.keyboard.press('Escape');
+    await expect(disc).toHaveText('Reflections The Neighbourhood'); await expect(html).toHaveAttribute('data-playing', ''); expect(await axe(page)).toEqual([]);
+    await press('Pause music').click(); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(disc).toContainText('Reflections'); await press('Play music').click(); await expect(html).toHaveAttribute('data-playing', '');
+    await press('Next song').click(); await expect(disc).toContainText('It’s Not Living (If It’s Not With You)'); await expect(film).toHaveAttribute('title', '_G0WKkjgNU4'); await expect(tunes).toBeHidden();
+    // a click anywhere else is not a click on a song
+    await page.mouse.click(700, 400); await expect(disc).toContainText('It’s Not Living'); await expect(html).toHaveAttribute('data-playing', '');
+    await page.getByRole('button', { name: 'Take the wheel' }).click(); await expect(html).toHaveAttribute('data-drive', /./);
+    for (const [width, height] of [[1440, 810], [1280, 720], [1000, 700], [844, 390], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height }); const box = async (l: Locator) => (await l.boundingBox())!, d = await box(bar); expect(d.x).toBeGreaterThanOrEqual(0); expect(d.x + d.width).toBeLessThanOrEqual(width); expect(d.y + d.height).toBeLessThan(130); expect((await box(disc.locator('b'))).width).toBeGreaterThan(90);
+      for (const b of await page.locator('.acts button').all()) { const o = await box(b); expect(o.x >= d.x + d.width || o.y + o.height <= d.y, `${await b.innerText()} at ${width}`).toBe(true); }
+    }
+    await press('Next song').click(); await expect(disc).toContainText('Lose My Mind'); await expect(press('Next song')).not.toBeFocused();
   });
   test('engine sound is off until asked for, and the choice is remembered', async ({ page }) => {
     const seen: string[] = []; page.on('request', (r) => { if (/engine/.test(r.url())) seen.push(r.url()); });

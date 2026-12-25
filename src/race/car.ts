@@ -2,7 +2,7 @@
 // steps, so the same keys always give the same lap. The page and the leaderboard both run this file.
 import { BEND, LENGTH, LINE, PIT, ROAD, car as onLap, centre, heading, near0, read, walls } from '../world/circuit';
 
-/** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. */
+/** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. Still 1 after walls became softer: a lap that touches none takes the same time to the thousandth. */
 export const RULES = 1;
 export const STEP_S = 1 / 120;
 
@@ -22,6 +22,8 @@ export interface Car {
   v: number;
   /** How hard a wall was touched in this step, 0 for not at all. */
   hit: number;
+  /** What a wall still does to the car after touching it: how far it has yet to turn, how fast it turns (radians, 1/s), and how much speed it still scrubs off. */
+  swing: number; spin: number; scrub: number;
   limiter: boolean;
 }
 
@@ -32,6 +34,8 @@ const TOP = 86, PULL = 27, BRAKE = 52, COAST = 7, GRIP = 52, BACK = 8, LIMIT = 8
 const LOCK = 1 / 8.5, IN = 5.5, OUT = 9, HOLD = 13;
 /** How much of each corner the car takes by itself while it points along the road. Makes it kind to beginners. */
 const HELP = .4;
+/** After a wall: how quickly the car swings round to run along it, and how quickly the rubbing dies away (1/s). A third of a second in all, so it never jumps. */
+const SWING = 9, HEAVY = 30, RUB = 9;
 /** The car is two circles, one at each end. */
 const ENDS = [2.0, -1.9] as const, WIDE = 1.02;
 
@@ -49,7 +53,7 @@ export function locate(x: number, z: number, guess: number): { s: number; off: n
 /** Standing still on the lap, on the line the scrolled car takes. */
 export function park(s: number, pit = false): Car {
   const c = onLap(s, pit);
-  return { x: c.x, z: c.z, a: atan2(c.s, c.c), vx: 0, vz: 0, turn: 0, ...locate(c.x, c.z, s), v: 0, hit: 0, limiter: false };
+  return { x: c.x, z: c.z, a: atan2(c.s, c.c), vx: 0, vz: 0, turn: 0, ...locate(c.x, c.z, s), v: 0, hit: 0, swing: 0, spin: 0, scrub: 0, limiter: false };
 }
 /** On the grid, just behind the line. */
 export const grid = () => park(-9);
@@ -83,14 +87,16 @@ export function step(c: Car, p: Pedals): Car {
   // nose
   const most = min(LOCK, GRIP * hold * (p.brake && v > 8 ? .86 : 1) / max(1, v * v));
   const h = heading(c.s), along = fx * h[0] + fz * h[1], help = v > 6 && along > .8 && !inPit(c) ? HELP * read(BEND, c.s + v * .06) * min(1, (along - .8) / .15) : 0;
-  c.a += max(-most, min(most, c.turn * most + help)) * v * dt; if (c.a > PI) c.a -= 2 * PI; else if (c.a < -PI) c.a += 2 * PI;
+  c.a += max(-most, min(most, c.turn * most + help)) * v * dt;
+  if (c.swing || c.spin) { c.spin += (c.swing * SWING - c.spin) * (1 - exp(-HEAVY * dt)); const d = c.spin * dt; c.a += d; c.swing -= d; if (abs(c.swing) < 1e-4 && abs(c.spin) < 1e-3) c.swing = c.spin = 0; }
+  if (c.a > PI) c.a -= 2 * PI; else if (c.a < -PI) c.a += 2 * PI;
 
   // pedals
   let push = -sign(v) * min(abs(v) / dt, COAST * .25 + COAST * .75 * (v / TOP) ** 2 + 9 * loose * min(1, abs(v) / 20));
   if (p.brake) push = v > .3 ? -BRAKE * hold : v > -BACK ? -BACK * 1.2 : 0;
   else if (p.gas) push = v < -.3 ? BRAKE * .6 : PULL * hold * max(0, 1 - (max(0, v) / TOP) ** 2.2) - 9 * loose * min(1, v / 20);
   c.limiter = inPit(c) && v > LIMIT * .97; if (inPit(c) && v > LIMIT) push = max(-BRAKE * .8, (LIMIT - v) / dt);
-  v += push * dt; if (!p.gas && !p.brake && abs(v) < .05) v = 0;
+  v += push * dt; if (c.scrub) { const rub = c.scrub * (1 - exp(-RUB * dt)); v *= 1 - rub; slide *= 1 - rub; c.scrub = c.scrub < 1e-3 ? 0 : c.scrub - rub; } if (!p.gas && !p.brake && abs(v) < .05) v = 0;
 
   // the road pulls the car round to where the nose points
   slide = (c.vz * cos(c.a) - c.vx * sin(c.a)) * exp(-HOLD * hold * dt); fx = cos(c.a); fz = sin(c.a);
@@ -102,9 +108,9 @@ export function step(c: Car, p: Pedals): Car {
     const t = touch(c.x + fx * e, c.z + fz * e, c.s + e); if (!t) continue;
     const [nx, nz, deep] = t, into = -(c.vx * nx + c.vz * nz); c.x += nx * deep; c.z += nz * deep;
     if (into > 0) {
-      c.vx += nx * into * 1.15; c.vz += nz * into * 1.15; const rub = max(0, 1 - into * .022 - .6 * dt); c.vx *= rub; c.vz *= rub; c.hit = max(c.hit, into);
-      // the wall turns the nose along itself
-      const run = -nz * fx + nx * fz > 0 ? atan2(nx, -nz) : atan2(-nx, nz); let d = run - c.a; d -= 2 * PI * Math.round(d / (2 * PI)); if (e > 0 === v > 0) c.a += d * min(1, .1 + into * .02);
+      c.vx += nx * into * 1.15; c.vz += nz * into * 1.15; const rub = 1 - .6 * dt; c.vx *= rub; c.vz *= rub; c.hit = max(c.hit, into); c.scrub = min(2, c.scrub + into * .043);
+      // the wall turns the nose along itself, over the next moments
+      const run = -nz * fx + nx * fz > 0 ? atan2(nx, -nz) : atan2(-nx, nz); let d = run - c.a; d -= 2 * PI * Math.round(d / (2 * PI)); if (e > 0 === v > 0) c.swing = d * min(1, .4 + into * .03);
     }
   }
   const at = locate(c.x, c.z, c.s); c.s = at.s; c.off = at.off; c.v = c.vx * cos(c.a) + c.vz * sin(c.a);
