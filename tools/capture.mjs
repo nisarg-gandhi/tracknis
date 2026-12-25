@@ -23,7 +23,7 @@ try {
     await page.evaluate(() => lab.stop()); if (big) await page.evaluate(d => lab.stage.quality({ dpr: d, glow: true, dots: 1 }, d), tall ? 2.3 : 1.5);
     const places = big ? STOPS.map((s, i) => [i, `still-${layout}-${s}`]) : (list ?? '0,1,2,3,4,5').split(',').map(p => [+p, `${layout}-${p}`]);
     for (const [p, name] of places) {
-      if (what === 'time') { console.log(p, (await page.evaluate(p => { const a = []; for (let i = 0; i < 12; i++) a.push(lab.stage.cost(p, i / 60, 1)); return a.sort((x, y) => x - y)[5]; }, p)).toFixed(1), 'ms'); continue; }
+      if (what === 'time') { console.log(p, (await page.evaluate(p => { const a = []; for (let i = 0; i < 12; i++) a.push(lab.stage.cost(() => lab.stage.draw(p, i / 60, 1))); return a.sort((x, y) => x - y)[5]; }, p)).toFixed(1), 'ms'); continue; }
       const b = await page.evaluate(p => { for (let i = 0; i < 3; i++) lab.stage.draw(p, 1); return document.querySelector('#lap').toDataURL('image/png').split(',')[1]; }, p); writeFileSync(`captures/${name}.png`, Buffer.from(b, 'base64'));
     }
   }

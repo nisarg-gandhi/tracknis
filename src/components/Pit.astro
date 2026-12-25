@@ -1,7 +1,7 @@
 ---
-// What is in the three garages. The pit lane page and the panel over the drive show the same thing.
+// What is in the garages. The pit lane page and the panel over the drive show the same thing.
 import Icon from './Icon.astro';
-import { MORE, PIT_LINE, PLAYLIST, url } from '../data/site';
+import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, PIT_LINE, PLAYLIST, RESUME, url } from '../data/site';
 import { PHOTOS } from '../data/photos';
 import { player } from '../ui/player';
 if (PLAYLIST && !player(PLAYLIST)) throw new Error('PLAYLIST in src/data/site.ts must be a Spotify playlist, album or song address');
@@ -10,9 +10,11 @@ if (PLAYLIST && !player(PLAYLIST)) throw new Error('PLAYLIST in src/data/site.ts
   <div class="write-top"><span class="soft">Off the track</span><a class="btn back" href={url('#pit-lane')} data-back>Back to the track <Icon name="cross" /></a></div>
   <h1 id="write-title" tabindex="-1">Pit lane</h1>
   <p class="lead">{PIT_LINE}</p>
-  <section class="garage">
-    <h2>Workshop</h2>
-    <ul class="things">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span>{m.about}</span></li>)}</ul>
+  <section class="garage driver" id="about">
+    <h2 tabindex="-1">About me</h2>
+    <p class="lead">{ABOUT.lead}</p>
+    <dl class="things">{ABOUT.more.map((m) => <div><dt>{m.name}</dt><dd>{m.text}</dd></div>)}</dl>
+    <div class="row"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href={`mailto:${EMAIL}`}>Email me</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
   </section>
   <section class="garage">
     <h2>Music</h2>
@@ -26,5 +28,9 @@ if (PLAYLIST && !player(PLAYLIST)) throw new Error('PLAYLIST in src/data/site.ts
     {PHOTOS.length ? (
       <ul class="photos">{PHOTOS.map((p) => <li><a href={url(`photos/${p.id}-large.webp`)} data-photo={p.caption}><img src={url(`photos/${p.id}-small.webp`)} alt={p.caption} loading="lazy" decoding="async" /></a></li>)}</ul>
     ) : <p>This garage isn’t open yet.</p>}
+  </section>
+  <section class="garage">
+    <h2>Workshop</h2>
+    <ul class="things">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span>{m.about}</span></li>)}</ul>
   </section>
 </article>

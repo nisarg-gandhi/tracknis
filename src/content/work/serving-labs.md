@@ -20,4 +20,5 @@ results:
   note: Middle result of three runs on an i5 laptop.
 code: https://github.com/nisarg-gandhi/serving-labs
 alt: Light pours through four gates in a dark wall, each gate brighter than the last, as a Formula 1 car drives past.
+scene: Each gate is one version I tested. The more light comes through, the more requests it handles.
 ---

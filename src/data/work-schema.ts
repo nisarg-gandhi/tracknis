@@ -26,5 +26,7 @@ export const workSchema = z.strictObject({
   note: text.optional(),
   code: z.url({ protocol: /^https$/ }),
   alt: text,
+  /** What the picture means, shown under it. */
+  scene: text,
 });
 export type Work = z.infer<typeof workSchema>;

@@ -1,18 +1,21 @@
-import { keepInside, moving, one, overlay, plain, root } from './dom';
+import { all, keepInside, moving, one, overlay, plain, root } from './dom';
 import { isStop, type StopId } from '../data/stops';
 import { pitShown } from './pit';
 
-interface Saved { panel?: string; depth?: number }
+interface Saved { panel?: string; depth?: number; part?: string }
 
 /**
  * A project write-up or the pit lane over the scene. It shows the project page's own HTML and keeps the address bar right, so back,
  * forward, refresh and sharing work. `depth` counts the write-ups opened since the lap, for "Back to the track".
  */
 export function createPanel(home: string, goTo: (id: StopId) => void) {
+  /** Opened from the menu and not from its own stop: closing leaves the visitor where they were. */
+  let visit = false, opener: HTMLElement | null = null;
   const box = one('.panel');
   const pages = new Map<string, Promise<{ html: string; title: string }>>();
   const title = document.title;
   let shown = '', asked = 0;
+  box.addEventListener('scroll', () => box.classList.toggle('moved', box.scrollTop > 40));
 
   const PIT = 'pit-lane';
   const address = (slug: string) => `${home}${slug === PIT ? '' : 'work/'}${slug}/`;
@@ -27,7 +30,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
       page = fetch(address(slug)).then(async (r) => {
         if (!r.ok) throw new Error(`${r.status}`);
         const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
-        return { html: one('[data-article]', doc).outerHTML, title: doc.title };
+        return { html: all('[data-banner], [data-article]', doc).map((e) => e.outerHTML).join(''), title: doc.title };
       });
       page.catch(() => pages.delete(slug));
       pages.set(slug, page);
@@ -35,22 +38,25 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     return page;
   }
 
-  async function show(slug: string, push: boolean) {
+  async function show(slug: string, push: boolean, part = '') {
     const mine = ++asked;
     try {
       const page = await get(slug);
       if (mine !== asked) return;
-      if (push) history.pushState({ panel: slug, depth: (saved().depth ?? 0) + 1 } satisfies Saved, '', address(slug));
+      if (push) history.pushState({ panel: slug, depth: (saved().depth ?? 0) + 1, part } satisfies Saved, '', address(slug) + (part && `#${part}`));
       const wasOpen = !box.hidden;
       box.innerHTML = page.html;
+      box.prepend(one('.write-top', box)); // stays at the top, over the picture and over the text
       pitShown();
       box.hidden = false;
       box.scrollTop = 0;
       document.title = page.title;
-      if (!wasOpen) overlay('panel', true);
-      if (shown && isStop(slug)) goTo(slug);
+      if (!wasOpen) { overlay('panel', true); visit = !!part; }
+      if (shown && shown !== slug && isStop(slug)) goTo(slug);
       shown = slug;
-      one('h1', box).focus({ preventScroll: true });
+      const at = part && box.querySelector<HTMLElement>(`#${part}`);
+      if (at) box.scrollTop = at.getBoundingClientRect().top - box.getBoundingClientRect().top - one('.write-top', box).offsetHeight + 24;
+      one(at ? 'h2' : 'h1', at || box).focus({ preventScroll: true });
     } catch {
       if (mine === asked) location.assign(address(slug));
     }
@@ -59,7 +65,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
   function hide(giveBack = true) {
     asked++;
     if (box.hidden) return;
-    const slug = shown;
+    const slug = shown, from = visit ? opener : null;
     shown = '';
     box.hidden = true;
     box.replaceChildren();
@@ -67,7 +73,9 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     overlay('panel', false);
     // After "back" the browser moves focus to the #place in the address, so give it back once that is done.
     if (giveBack) setTimeout(() => {
-      if (box.hidden) document.querySelector<HTMLElement>(`main [data-read="${slug}"]`)?.focus({ preventScroll: true });
+      if (!box.hidden) return;
+      const back = from?.getClientRects().length ? from : from ? one('.mini') : document.querySelector<HTMLElement>(`main [data-read="${slug}"]:not([data-part])`);
+      back?.focus({ preventScroll: true });
     });
   }
 
@@ -76,16 +84,16 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     leaving = shown;
     const { depth } = saved();
     if (depth) history.go(-depth);
-    else { history.replaceState(null, '', stopAt(leaving)); settle(); }
+    else { history.replaceState(null, '', visit ? home : stopAt(leaving)); settle(); }
   }
   /** Makes the page match the address after back, forward or "Back to the track". */
   function settle() {
     const slug = slugOf(location.pathname);
-    if (slug) { if (slug !== shown) show(slug, false); return; }
-    const from = leaving;
+    if (slug) { if (slug !== shown) show(slug, false, saved().part); return; }
+    const from = leaving, stay = visit;
     leaving = '';
     hide();
-    if (from && isStop(from)) {
+    if (from && isStop(from) && !stay) {
       history.replaceState(null, '', stopAt(from));
       // The browser puts the old scroll position back just after this event.
       setTimeout(() => goTo(from));
@@ -97,7 +105,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     const link = (e.target as Element).closest<HTMLAnchorElement>('[data-read], [data-back]');
     if (!link || !plain(e)) return;
     if (link.matches('[data-back]')) { e.preventDefault(); back(); }
-    else if (moving() || !box.hidden) { e.preventDefault(); show(link.dataset.read!, true); }
+    else if (moving() || !box.hidden) { e.preventDefault(); if (box.hidden) opener = link; show(link.dataset.read!, true, link.dataset.part); }
   });
   const early = (e: Event) => {
     const link = (e.target as Element).closest?.<HTMLElement>('[data-read]');

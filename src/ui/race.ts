@@ -12,7 +12,7 @@ const WHY: Record<string, string> = { code: 'Please pick three other letters.', 
 /** The visitor at the wheel: keys and touch, what is on screen, the timed lap and the board. */
 export function createRace(lap: Lap) {
   const hud = one('.hud'), board = one('.board'), result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), store = times(hud.dataset.boardAt!);
-  const speed = one('.speed b', hud), limiter = one('.speed em', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
+  const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
   const down = new Set<string>();
   let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null;
 
@@ -37,7 +37,7 @@ export function createRace(lap: Lap) {
     if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); }
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r.ms); else result.hidden = true; }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
-    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); limiter.hidden = !r.limiter; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
+    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; park.hidden = !r.near || r.near === 'about' || r.near === 'pit-lane' || r.kmh < 9; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
     for (const a of near) a.hidden = a.dataset.near !== r.near;
   }
 

@@ -18,4 +18,5 @@ results:
   note: A good match is the same type of item. Measured on 1,000 searches over 9,000 items kept out of training.
 code: https://github.com/nisarg-gandhi/stylelens
 alt: A bright dress stands in front of a dark cloud of clothes, and thin lines join it to the five most similar dresses.
+scene: The bright dress is the picture you give it. The thin lines lead to the five most similar ones.
 ---

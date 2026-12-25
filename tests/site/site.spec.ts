@@ -116,6 +116,39 @@ test.describe('the lap', () => {
     await expect(page.locator('#lap')).toBeVisible();
   });
 
+  test('a write-up shows its picture, and the whole picture opens over it', async ({ page }) => {
+    for (const [id, title] of [['serving-labs', 'serving-labs'], ['stylelens', 'stylelens'], ['cifar-diffusion', 'cifar-diffusion']] as const) {
+      await page.goto(`/#${id}`);
+      await page.locator(`#${id}`).getByRole('link').click();
+      const panel = page.getByRole('dialog', { name: title }), pic = panel.locator('.banner img');
+      await expect(pic).toBeInViewport({ ratio: .9 });
+      await expect.poll(() => pic.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0 && i.currentSrc)).toContain(`stills/${id}-`);
+      await expect(panel.locator('figcaption')).not.toBeEmpty();
+      await expect(panel.getByRole('link', { name: 'Back to the track' })).toBeInViewport();
+      await panel.getByRole('link', { name: 'See the whole picture' }).click();
+      const whole = page.getByRole('dialog', { name: 'Picture' });
+      await expect.poll(() => whole.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600);
+      await page.keyboard.press('ArrowRight'); await expect(whole.locator('img')).toHaveCount(1);
+      if (id === 'serving-labs') expect(await axe(page)).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(whole).toHaveCount(0); await expect(panel).toBeVisible(); await expect(panel.getByRole('link', { name: 'See the whole picture' })).toBeFocused();
+      await page.keyboard.press('Escape'); await expect(panel).toBeHidden(); await expect(page).toHaveURL(`/#${id}`);
+    }
+  });
+
+  test('About me opens from the top bar, and closing it leaves the visitor where they were', async ({ page }) => {
+    await expect(page.locator('#start')).not.toContainText('internship');
+    await page.locator('nav').getByRole('link', { name: 'Work' }).click();
+    const open = page.locator('nav').getByRole('link', { name: 'About me' }), pit = page.getByRole('dialog', { name: 'Pit lane' }), about = pit.getByRole('heading', { name: 'About me' });
+    await open.click();
+    await expect(about).toBeFocused(); await expect(about).toBeInViewport(); await expect(pit.getByText('looking for an AI and machine learning internship')).toBeInViewport();
+    await expect(page).toHaveURL('/pit-lane/#about');
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL('/#serving-labs'); expect(await top(page, 'serving-labs')).toBe(0); await expect(open).toBeFocused();
+    await page.goForward(); await expect(about).toBeInViewport(); await page.keyboard.press('Escape'); await expect(pit).toBeHidden(); expect(await top(page, 'serving-labs')).toBe(0);
+    await page.goto('/pit-lane/#about'); await expect(page.getByRole('heading', { name: 'About me' })).toBeInViewport();
+  });
+
   test('keyboard on the lap', async ({ page }) => {
     await page.keyboard.press('ArrowLeft');
     expect(await top(page, 'start')).toBe(0);
@@ -202,6 +235,13 @@ test.describe('the lap', () => {
   });
 });
 
+test('on a phone, About me is in the menu', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await page.goto('/#stylelens');
+  await page.getByRole('button', { name: 'Menu', exact: true }).tap(); await page.locator('#map').getByRole('link', { name: 'About me' }).tap();
+  await expect(page.locator('#map')).toBeHidden(); await expect(page.getByRole('heading', { name: 'About me' })).toBeInViewport();
+  await page.getByRole('link', { name: 'Back to the track' }).tap(); await expect(page.getByRole('dialog')).toBeHidden(); expect(await top(page, 'stylelens')).toBe(0); await c.close();
+});
+
 test.describe('pit lane', () => {
   // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
   const quiet = (page: Page) => page.route('https://open.spotify.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>player</title>' }));
@@ -251,7 +291,7 @@ test.describe('at the wheel', () => {
     w.calls = calls;
     w.testLap = async () => ({ mountLap: async (o: { onWheel(r: object | null): void; from?: number }) => {
       w.from = o.from;
-      w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, ...report, ...r }));
+      w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, gear: 1, ...report, ...r }));
       const say = (name: string, r?: object | null) => (a?: unknown) => { calls.push(a === undefined ? name : `${name} ${a}`); if (r !== undefined) (w.tell as (r: object | null) => void)(r); };
       return { goTo: say('goTo'), pause() {}, resume() {}, destroy() {}, wheel: { take: (timed?: boolean) => say(timed ? 'take timed' : 'take', { phase: timed ? 'lights' : 'free' })(), press: (p: unknown) => { w.pressed = p; }, timed: say('timed', { phase: 'lights' }), free: say('free', { phase: 'free' }), reset: say('reset'), leave: say('leave', null), tape: () => [40, 5] } };
     } });
@@ -263,20 +303,21 @@ test.describe('at the wheel', () => {
   test('W A S D and the arrows drive, Escape leaves, and the page stays put', async ({ page }) => {
     await page.goto('/'); await live(page);
     await page.keyboard.down('w');
-    await expect(page.locator('.hud')).toBeVisible(); await expect(page.locator('#start h1')).toBeHidden();
+    await expect(page.locator('.hud')).toBeVisible(); await expect(page.locator('#start .begin')).toBeHidden();
     expect(await pressed(page)).toEqual({ steer: 0, gas: true, brake: false });
     await page.keyboard.down('ArrowLeft'); expect(await pressed(page)).toEqual({ steer: -8, gas: true, brake: false });
     await page.keyboard.up('w'); await page.keyboard.up('ArrowLeft'); await page.keyboard.down('Space'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: true }); await page.keyboard.up('Space');
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('r'); await page.mouse.wheel(0, 900); expect(await page.evaluate(() => scrollY)).toBe(0);
-    await tell(page, { kmh: 214 }); await expect(page.locator('.speed b')).toHaveText('214');
-    await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start h1')).toBeVisible();
+    await tell(page, { kmh: 214, gear: 5 }); await expect(page.locator('.speed b')).toHaveText('214'); await expect(page.locator('.gear')).toHaveText('Gear 5'); await tell(page, { kmh: 6, gear: 0 }); await expect(page.locator('.gear')).toHaveText('Reverse');
+    await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start .begin')).toBeVisible();
     expect(await calls(page)).toEqual(['take', 'reset', 'leave']);
   });
   test('a project beside the car can be opened, and closing it goes back to the car', async ({ page }) => {
     await page.goto('/'); await live(page); await page.getByRole('button', { name: 'Take the wheel' }).click();
-    await tell(page, { near: 'stylelens' }); await expect(page.getByRole('link', { name: 'Read about stylelens E' })).toBeVisible();
-    await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await page.keyboard.press('w');
+    await tell(page, { near: 'stylelens', kmh: 90 }); await expect(page.getByText('or stop beside it to see the picture')).toBeVisible(); await tell(page, { kmh: 0 }); await expect(page.getByText('or stop beside it')).toBeHidden(); await expect(page.getByRole('link', { name: 'Read about stylelens E' })).toBeVisible();
+    await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page.locator('.panel .banner img')).toBeInViewport(); await page.keyboard.press('w');
     await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
+    await tell(page, { near: 'about' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'About me' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
     await tell(page, { near: 'pit-lane' }); await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'Pit lane' })).toBeVisible();
   });
   test('a timed lap ends with the time, the letters and the board', async ({ page }) => {

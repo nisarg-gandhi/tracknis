@@ -20,6 +20,8 @@ const lap = createLap((reason) => {
 }, (report) => race.show(report), () => { release(); race.ready(); });
 const race = createRace(lap);
 const map = createMap();
+// The pit lane can be opened from the menu too: the menu goes away first.
+document.addEventListener('click', (e) => { if (plain(e) && (e.target as Element).closest('.map [data-read]')) map.close(false); }, true);
 const panel = createPanel(home, go);
 
 let quiet = 0;

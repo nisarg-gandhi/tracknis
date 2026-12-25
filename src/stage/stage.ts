@@ -10,6 +10,7 @@ import { UNIT } from '../world/city';
 import { run } from '../world/drive';
 import type { Baked } from '../world/kit';
 import { Barriers } from './barriers';
+import { Bits } from './bits';
 import { Car } from './car';
 import { Finish } from './finish-pass';
 import { Ground } from './ground';
@@ -21,24 +22,24 @@ const ss = (a: number, b: number, x: number) => { x = Math.min(1, Math.max(0, (x
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const UP = new T.Vector3(0, 1, 0);
 interface Pose { o: T.Vector3; q: T.Quaternion; f: number; sx: number; sy: number }
-/** The car as a visitor drives it: place, direction, place along and across the lap, speed, metres driven, front wheels, bump, in the pit lane. */
-export interface Driven { x: number; z: number; a: number; s: number; off: number; v: number; trip: number; steer: number; hit: number; box: boolean }
+/** The car as a visitor drives it: place, direction, place along and across the lap, speed, metres driven, front wheels, bump, in the pit lane, pedals, gear, and whether the driver is free to stop and look around. */
+export interface Driven { x: number; z: number; a: number; s: number; off: number; v: number; trip: number; steer: number; hit: number; box: boolean; gas: boolean; brake: boolean; gear: number; limiter: boolean; free: boolean }
 /** One picture, once it is clear where the car and the camera are. `i` and `j`: the stops before and after. `moon`, `city`: how far the light has changed from one to the other. */
-interface Painted { i: number; j: number; s: number; car: { x: number; z: number; c: number; s: number }; p: Pose; time: number; fade: number; moon: number; city: number; moonUp: number; studio(k: 'moon' | 'fill' | 'strip'): number[]; rolled: number; steer: number; wake: number; box: boolean }
+interface Painted { i: number; j: number; s: number; car: { x: number; z: number; c: number; s: number }; p: Pose; time: number; fade: number; moon: number; city: number; moonUp: number; studio(k: 'moon' | 'fill' | 'strip'): number[]; rolled: number; steer: number; wake: number; box: boolean; body?: [number, number, number]; red?: number; rest?: number }
 
 /** Where a project stands: beside the road, on the right, facing the camera on the left. */
 export function frameOf(stop: Stop): Frame { const h = heading(stop.s), p = centre(stop.s), { scale: k, car, road } = stop.set!, c = -h[0], s = -h[1]; return { c, s, k, x: p[0] - k * (c * car - s * road), z: p[1] - k * (s * car + c * road) }; }
 
 export class Stage {
   readonly shared = sharedUniforms(); readonly renderer: T.WebGLRenderer;
-  private scene = new T.Scene(); private cam3 = new T.Camera(); private ground: Ground; private walls: Barriers; private car: Car | null = null; private side: Trackside | null = null; private finish: Finish; private sky!: Skyline; private above!: ReturnType<typeof overview>;
+  private scene = new T.Scene(); private cam3 = new T.Camera(); private ground: Ground; private walls: Barriers; private car: Car | null = null; private side: Trackside | null = null; private finish: Finish; private bits: Bits; private sky!: Skyline; private above!: ReturnType<typeof overview>;
   private moon: Awaited<ReturnType<typeof moon>> | null = null; private moonMissing = false; private moonAt = { value: new T.Vector4() };
   private stops: Stop[] = []; private frames: (Frame | null)[] = []; private parts = new Map<string, SceneParts>();
-  private w = 1; private h = 1; private step: Step = { dpr: 1, glow: true, dots: 1 }; private roll = 0; private lastS: number | null = null; private gone = false;
+  private w = 1; private h = 1; private step: Step = { dpr: 1, glow: true, dots: 1 }; private roll = 0; private spin = [0, 0]; private lastS: number | null = null; private gone = false;
   constructor(canvas: HTMLCanvasElement, public layout: Layout, base: string) {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false; this.renderer.setClearColor(0x000000, 1); this.scene.matrixWorldAutoUpdate = false;
-    this.ground = new Ground(this.renderer, this.shared); this.walls = new Barriers(this.shared); this.finish = new Finish(); this.scene.add(this.ground.group, this.walls.group, stars(this.shared, this.moonAt));
+    this.ground = new Ground(this.renderer, this.shared); this.walls = new Barriers(this.shared); this.finish = new Finish(); this.bits = new Bits(this.shared); this.scene.add(this.bits.mesh, this.ground.group, this.walls.group, stars(this.shared, this.moonAt));
     moon(this.shared, base + 'lap/moon.webp').then(m => { if (this.gone) return m.dispose(); this.moon = m; this.scene.add(m.mesh); }).catch(() => { this.moonMissing = true; });
   }
   /** Puts the stops for a layout on the lap, for example when a phone is turned. */
@@ -118,36 +119,49 @@ export class Stage {
     const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', from = this.stops[0]!.s, s = ((d.s - from) % LENGTH + LENGTH) % LENGTH + from, pits = this.stops.length - 2;
     let i = 0; while (i < pits && s >= this.stops[i + 1]!.s) i++; const j = i === pits ? 0 : i + 1, A = this.stops[i]!, B = this.stops[j]!, t = (s - A.s) / ((j ? B.s : from + LENGTH) - A.s), e = ss(.2, .8, t);
     const car = { x: d.x, z: d.z, c: Math.cos(d.a), s: Math.sin(d.a) }, C = this.chaser, late = (k: number) => 1 - Math.exp(-dt * k), fast = Math.min(1, Math.abs(d.v) / 80);
-    if (!C.on) { C.on = true; C.a = d.a; C.fast = fast; C.box = d.box ? 1 : 0; C.shake = 0; C.near = 1; }
-    let turn = d.a - C.a; turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI)); C.a += turn * late(5.5); C.fast += (fast - C.fast) * late(2.5); C.box += ((d.box ? 1 : 0) - C.box) * late(3); C.shake = Math.max(C.shake * Math.exp(-dt * 7), Math.min(1, d.hit / 16)); C.near += (1 - C.near) * late(3);
+    if (!C.on) { C.on = true; C.a = d.a; C.fast = fast; C.box = d.box ? 1 : 0; C.shake = 0; C.v = d.v; C.was = d.a; C.push = C.side = C.shift = C.rest = C.look = 0; C.gear = d.gear; }
+    let turn = d.a - C.a; turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI)); C.a += turn * late(5.5); C.fast += (fast - C.fast) * late(2.5); C.box += ((d.box ? 1 : 0) - C.box) * late(3); C.shake = Math.max(C.shake * Math.exp(-dt * 7), Math.min(1, d.hit / 16));
+    // what the driver feels: pushed back or forward, to the side, a nudge at every gear change, kerbs under the wheels
+    if (dt > 0) { let yaw = d.a - C.was; yaw -= 2 * Math.PI * Math.round(yaw / (2 * Math.PI)); C.push += (Math.max(-60, Math.min(40, (d.v - C.v) / dt)) - C.push) * late(7); C.side += (Math.max(-55, Math.min(55, d.v * yaw / dt)) - C.side) * late(7); C.v = d.v; C.was = d.a; }
+    if (d.gear > C.gear && d.gas) C.shift = 1; C.gear = d.gear; C.shift *= Math.exp(-dt * 9);
+    const kerb = Math.abs(d.v) > 8 && (d.off < -4.7 && read(walls.kerbLeft, s) > .4 || d.off > 4.7 && read(walls.kerbRight, s) > .4) ? Math.min(1, Math.abs(d.v) / 30) : 0, rumble = Math.max(C.shake, .32 * kerb, .10 * C.fast ** 2);
+    if (dt > 0) {
+      // the floor touches down at top speed for a moment at a time, and wherever the car hits something
+      const low = d.v > 46 && Math.sin(d.trip * .021) + Math.sin(d.trip * .057 + 1) > .55 ? 120 + (d.v - 46) * 22 : 0; this.bits.sparks(car, d.v, time, dt, low + (d.hit > 2.5 ? 700 : 0) + (kerb > .7 ? 60 : 0));
+      const slip = d.gas && d.v > .3 && d.v < 17 ? 1100 * (1 - d.v / 17) : d.brake && d.v > 30 ? 160 : 0; this.bits.smoke(car, d.v, time, dt, slip, !d.gas); }
     S.uTime!.value = time; S.uCar!.value.set(car.x, car.z, car.c, car.s); S.uHead!.value = mix(1, .3, C.box);
     // behind the car, inside the walls, looking where the road goes as long as the car points that way
-    const back = (tall ? 9.2 : 7.4) + 1.1 * C.fast, ahead = tall ? 10 : 15, h = heading(s), along = Math.min(1, Math.max(0, (h[0] * car.c + h[1] * car.s - .5) / .4)) * mix(1, .3, C.box), dir = [Math.cos(C.a), Math.sin(C.a)] as const;
-    let o: V3 = [d.x - dir[0] * back, (tall ? 3 : 2.45) + .1 * C.shake * Math.sin(time * 61), d.z - dir[1] * back]; const at = locate(o[0], o[2], s - back * .8), off = Math.min(read(walls.right, at.s) - .7, Math.max(.7 - read(walls.left, at.s), at.off)); if (Math.abs(off - at.off) > .01 && Math.abs(at.s - s) < 30) { const q = beside(at.s, off); o = [q[0], o[1], q[1]]; }
+    const back = (tall ? 9.2 : 7.4) + .35 * C.fast + Math.max(-.9, Math.min(.6, C.push * .02)) - .14 * C.shift, ahead = tall ? 10 : 15, h = heading(s), along = Math.min(1, Math.max(0, (h[0] * car.c + h[1] * car.s - .5) / .4)) * mix(1, .3, C.box), dir = [Math.cos(C.a), Math.sin(C.a)] as const;
+    let o: V3 = [d.x - dir[0] * back, (tall ? 3 : 2.45) - .25 * C.fast + .1 * rumble * Math.sin(time * 61), d.z - dir[1] * back]; const at = locate(o[0], o[2], s - back * .8), off = Math.min(read(walls.right, at.s) - .7, Math.max(.7 - read(walls.left, at.s), at.off)); if (Math.abs(off - at.off) > .01 && Math.abs(at.s - s) < 30) { const q = beside(at.s, off); o = [q[0], o[1], q[1]]; }
     let bx = 0, bz = 0, w = 0; for (let k = -2; k <= 2; k++) { const g = 1 - Math.abs(k) / 3.2, q = beside(s + ahead + k * 6, Math.min(4, Math.max(-4, d.off)) * .5); bx += q[0] * g; bz += q[1] * g; w += g; }
     const straight = [d.x + dir[0] * ahead, d.z + dir[1] * ahead] as const, lean = .5 * along;
-    let p = this.pose({ o, t: [mix(straight[0], bx / w, lean), (tall ? 1.6 : 1) + .06 * C.shake * Math.sin(time * 47), mix(straight[1], bz / w, lean)], f: (tall ? 1.45 : 1.66) * (1 - .1 * C.fast), sh: [0, tall ? .16 : -.10], roll: turn * .10 }, { x: 0, z: 0, c: 1, s: 0, k: 1 });
+    let p = this.pose({ o, t: [mix(straight[0], bx / w, lean), (tall ? 1.6 : 1) + .06 * rumble * Math.sin(time * 47), mix(straight[1], bz / w, lean)], f: (tall ? 1.45 : 1.66) * (1 - .2 * C.fast ** 1.5), sh: [0, tall ? .16 : -.10], roll: turn * .10 }, { x: 0, z: 0, c: 1, s: 0, k: 1 });
+    // stopped beside a project or in the pit lane: the camera swings round to the picture, and back when the car moves off
+    const beside0 = d.free && Math.abs(d.v) < 2.2 ? this.stops.findIndex(n => (n.set ? s - n.s > -50 && s - n.s < 34 : n.id === 'pit-lane' && d.box && near0(s - n.s) > -34 && near0(s - n.s) < 30)) : -1;
+    C.rest = beside0 > 0 ? C.rest + dt : 0; if (beside0 > 0) C.at0 = beside0; C.look = Math.max(0, Math.min(1, C.look + (C.rest > .45 ? dt / 1.5 : -dt / .8))); const view = this.stops[C.at0]!, k0 = ss(0, 1, C.look);
+    if (k0 > 0) { const f = this.frames[C.at0]; p = this.blend(p, this.pose(view.cam, f ?? { ...carAt(view.s, true), k: 1 }), k0); if (f) p.q.slerp(this.watch(p.o, car, tall ? 1.2 : 2.2), ss(0, .8, 1 - Math.abs(2 * k0 - 1)) * .6); S.uHead!.value = mix(S.uHead!.value, view.headlight, k0); }
     // taking over from the scrolled drive: glide from where the camera was, unless that is far away
     if (C.from) { C.glide = Math.min(1, C.glide + dt / .9); const k = ss(0, 1, C.glide), rest: Pose = { ...C.from, o: C.from.o.clone().add(new T.Vector3(d.x - C.at[0], 0, d.z - C.at[1])) }; p = this.blend(rest, p, k); p.q.slerp(this.watch(p.o, car, tall ? 1.2 : 2.2), ss(0, .8, 1 - Math.abs(2 * k - 1)) * .7); if (C.glide >= 1) C.from = null; }
-    const studio = (k: 'moon' | 'fill' | 'strip') => this.stops[0]!.studio[k].map((q, n) => mix(q, this.stops[pits]!.studio[k][n]!, C.box));
-    this.paint({ i, j, s, car, p, time, fade, moon: t, city: e, moonUp: -.002, studio, rolled: d.trip, steer: d.steer, wake: .5 * ss(12, 45, Math.abs(d.v)), box: d.box });
+    const studio = (k: 'moon' | 'fill' | 'strip') => this.stops[0]!.studio[k].map((q, n) => mix(q, this.stops[pits]!.studio[k][n]!, C.box)).map((q, n) => mix(q, view.studio[k][n]!, k0));
+    this.paint({ i, j, s, car, p, time, fade, moon: t, city: e, moonUp: -.002, studio, rolled: d.trip, steer: d.steer, wake: .5 * ss(12, 45, Math.abs(d.v)), box: d.box,
+      body: [C.push * .00042 - .004 * C.shift, C.side * .00062, .012 * rumble * Math.sin(time * 53)], red: d.limiter ? (Math.sin(time * 15) > 0 ? 1.15 : .25) : d.brake && d.v > 1 ? 1.45 : 1, rest: k0 });
   }
-  private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; near: number; from: Pose | null; at: [number, number]; glide: number } = { on: false, a: 0, fast: 0, box: 0, shake: 0, near: 1, from: null, at: [0, 0], glide: 1 };
+  private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number } = { on: false, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1 };
   /** The camera of the last picture. */
   private last: { p: Pose; x: number; z: number } | null = null;
   /** The next `drive` starts afresh. Says whether the camera is close enough to glide there; if not, fade across. */
-  takeOver(x = 1e9, z = 1e9) { const C = this.chaser, l = this.last; C.on = false; C.from = null; C.glide = 1; if (!l || Math.hypot(l.p.o.x - x, l.p.o.y - 2, l.p.o.z - z) > 90 || l.p.o.y > 20) return false; C.from = l.p; C.at = [l.x, l.z]; C.glide = 0; return true; }
+  takeOver(x = 1e9, z = 1e9) { const C = this.chaser, l = this.last; C.on = false; C.from = null; C.glide = 1; this.bits.clear(); if (!l || Math.hypot(l.p.o.x - x, l.p.o.y - 2, l.p.o.z - z) > 90 || l.p.o.y > 20) return false; C.from = l.p; C.at = [l.x, l.z]; C.glide = 0; return true; }
 
-  private paint({ i, j, s, car, p, time, fade, moon, city, moonUp, studio, rolled, steer, wake, box }: Painted) {
+  private paint({ i, j, s, car, p, time, fade, moon, city, moonUp, studio, rolled, steer, wake, box, body = [0, 0, 0], red = 1, rest = 0 }: Painted) {
     const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', last = this.stops.length - 1, A = this.stops[i]!, B = this.stops[j]!; this.last = { p, x: car.x, z: car.z };
     const view = new T.Matrix4().compose(p.o, p.q, new T.Vector3(1, 1, 1)).invert(), asp = this.w / this.h, n = .12, far = 4000;
-    // the car stays clear of the edges: on a narrow phone the picture slides over a little when it would not
-    const c = new T.Vector3(car.x, .5, car.z).applyMatrix4(view), u = (p.f * c.x / -c.z + p.sx) / asp, edge = tall ? .45 : .55; if (c.z < -1 && Math.abs(u) > edge) p.sx -= (u - Math.sign(u) * edge) * asp * .9;
+    // the car stays clear of the edges: on a narrow phone the picture slides over a little when it would not. Not while the driver has stopped to look at a project
+    const c = new T.Vector3(car.x, .5, car.z).applyMatrix4(view), u = (p.f * c.x / -c.z + p.sx) / asp, edge = tall ? .45 : .55; if (c.z < -1 && Math.abs(u) > edge) p.sx -= (u - Math.sign(u) * edge) * asp * .9 * (1 - rest);
     S.uCam!.value.copy(p.o); S.uView!.value.copy(view); S.uF!.value = p.f * 450; S.uProj!.value.set(p.f / asp, 0, -p.sx / asp, 0, 0, p.f, -p.sy, 0, 0, 0, -(far + n) / (far - n), -2 * far * n / (far - n), 0, 0, -1, 0);
     const look = new T.Vector3(0, 0, -1).applyQuaternion(p.q), down = Math.atan((1 + p.sy) / p.f) - Math.asin(look.y), bottom = down > .01 ? p.o.y / Math.tan(Math.min(1.5, down)) : 1e4, high = p.o.y;
     // the projects: lamps on the ground and dots, brighter the closer the car is
     const fin = this.stops[last]!, dir = [fin.cam.t[0] - fin.cam.o[0], fin.cam.t[2] - fin.cam.o[2]]; S.uBay!.value.set(dir[0], dir[1], (tall ? 14.5 : 10.2) * UNIT, 0);
-    [[i, S.uLampA!], [j, S.uLampB!]].forEach(([n, L], k) => { const stop = this.stops[n as number]!, f = this.frames[n as number], near = 1 - Math.min(1, Math.abs(s - stop.s) / 150), lamps = (L as { value: T.Vector4[] }).value; S.uK!.value[k] = f?.k ?? 1; for (let q = 0; q < 5; q++) { const l = stop.set?.lamps[q]; if (!l || !f) { lamps[q]!.set(0, 0, 0, 0); continue; } lamps[q]!.set(f.x + f.k * (f.c * l[0] - f.s * l[2]), l[1] * f.k, f.z + f.k * (f.s * l[0] + f.c * l[2]), l[3] * Math.min(1, Math.max(0, (near - .3 - q * .09) / .22))); } this.partsOf(n as number)?.update(near, time); });
+    [[i, S.uLampA!], [j, S.uLampB!]].forEach(([n, L], k) => { const stop = this.stops[n as number]!, f = this.frames[n as number], near = Math.max(1 - Math.min(1, Math.abs(s - stop.s) / 150), n === this.chaser.at0 ? rest : 0), lamps = (L as { value: T.Vector4[] }).value; S.uK!.value[k] = f?.k ?? 1; for (let q = 0; q < 5; q++) { const l = stop.set?.lamps[q]; if (!l || !f) { lamps[q]!.set(0, 0, 0, 0); continue; } lamps[q]!.set(f.x + f.k * (f.c * l[0] - f.s * l[2]), l[1] * f.k, f.z + f.k * (f.s * l[0] + f.c * l[2]), l[3] * Math.min(1, Math.max(0, (near - .3 - q * .09) / .22))); } this.partsOf(n as number)?.update(near, time); });
     for (const [id, q] of this.parts) if (id !== A.id && id !== B.id) q.group.visible = false;
     // the road point nearest the camera, for the walls
     let best = 1e9, cs = s; for (let k = -140; k <= 60; k += 2) { const q = POINTS[((Math.round((s + k) / STEP) % N) + N) % N]!, d = Math.hypot(q[0] - p.o.x, q[1] - p.o.z); if (d < best) { best = d; cs = s + k; } }
@@ -158,8 +172,10 @@ export class Stage {
       const c = this.car.own; c.uMoon!.value.set(...studio('moon')).normalize(); c.uFill!.value.set(...studio('fill')).normalize(); c.uStudio!.value.set(...studio('strip'));
       // the mast ahead sweeps its light over the car as it passes
       const q = near0(s) / MAST_GAP, d = (Math.round(q) - q) * MAST_GAP; c.uSweep!.value.set(d, 9, box ? -3 : 3, box ? .5 : .75);
-      const ds = this.lastS === null ? 0 : rolled - this.lastS; if (Math.abs(ds) < 20) this.roll -= ds / .335; this.lastS = rolled; c.uRoll!.value = this.roll % 6.28318; c.uSteer!.value = steer; c.uWake!.value = wake; this.car.update(this.step.dots); }
+      const ds = this.lastS === null ? 0 : rolled - this.lastS; // a wheel that turns too far between two pictures seems to stand still or run backwards, so the turn shown is held below that
+      const turn = Math.abs(ds) < 20 ? ds / .335 : 0; this.roll += .30 * Math.tanh(turn / .30); this.lastS = rolled; c.uRoll!.value = this.roll % 6.28318;
+      [Math.min(1, Math.abs(turn) / .12), Math.abs(turn) / (Math.abs(turn) + 2)].forEach((w, q) => { this.spin[q]! += (w - this.spin[q]!) * .3; }); c.uSpin!.value.set(...this.spin); c.uBody!.value.set(...body); c.uRed!.value = red; c.uSteer!.value = steer; c.uWake!.value = wake; this.car.update(this.step.dots); }
     this.finish.render(this.renderer, this.scene, this.cam3, this.step.glow, fade);
   }
-  dispose() { this.gone = true; for (const p of this.parts.values()) p.dispose(); this.moon?.dispose(); this.side?.dispose(); this.sky?.dispose(); this.above?.dispose(); this.car?.dispose(); this.walls.dispose(); this.ground.dispose(); this.finish.dispose(); this.renderer.dispose(); }
+  dispose() { this.gone = true; for (const p of this.parts.values()) p.dispose(); this.moon?.dispose(); this.side?.dispose(); this.sky?.dispose(); this.above?.dispose(); this.car?.dispose(); this.walls.dispose(); this.ground.dispose(); this.finish.dispose(); this.bits.dispose(); this.renderer.dispose(); }
 }

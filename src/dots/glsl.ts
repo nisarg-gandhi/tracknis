@@ -63,7 +63,7 @@ float bay(vec3 p,float e,float t){float f=fbm(p.xz*.03);float side=dot(p.xz,vec2
   float rp=vnoise(vec2(side*.026,e*.115-uTime*.12))*vnoise(vec2(side*.076,e*.245+uTime*.1));return mix(.012+.030*f*f+.10*s_(5.,0.,abs(e-sh)),.004+exp(-pow(a/(uGlint.z*.45),2.))*.95*pow(rp,1.5)*uGlint.w,w)*mix(1.,.55,s_(300.,900.,t));}
 float hs(float i){return fract(sin(i*12.99+4.1)*437.5);}
 /** Pit lane floor: light from the doors and the truss, painted lines, the box. x runs from the doors to the pit wall. */
-float pitFloor(float x,float s,float t){float P=6.6,z=s-uPits.w+1.6,i=floor(z/P+.5),g=z-P*i,aa=.0018*t,glow=i<0.||i>2.?.45+.6*hs(i+3.):1.;float b=i>2.?2.6:3.;
+float pitFloor(float x,float s,float t){float P=6.6,z=s-uPits.w+1.6,i=floor(z/P+.5),g=z-P*i,aa=.0018*t,glow=i<0.||i>3.?.45+.6*hs(i+3.):1.;float b=i>3.?2.6:3.;
   float door=s_(3.5,2.2,abs(g))*glow;float l=.006+(door*.40*exp(-x*.42)+.15*exp(-pow((x-4.2)/4.2,2.))*(.55+.45*exp(-pow(mod(z,P)-P*.5,2.)*.35)))*(x>8.2?.42*(.4+1.1*vnoise(vec2(x*5.,s*1.5))):.62+.5*vnoise(vec2(x,s)*4.));
   if(x<7.)l+=s_(.07+aa,.02,abs(x-.35))*.35;l=mix(l,(.05+.17*s_(.49,.51,abs(fract(s/(P*2.))-.5)*2.))*(.7+.6*fbm(vec2(x,s)*3.)),step(7.,x)*step(x,8.2));
   l+=(s_(.09+aa,.05,abs(x-7.))+s_(.09+aa,.05,abs(x-8.2))+s_(.13+aa,.09,abs(x-12.)))*.6;float bx=max(abs(s-uPits.w)-3.3,abs(x-4.2)-1.35);l+=s_(.07+aa,.03,abs(bx))*.5;return l;}
@@ -78,6 +78,7 @@ float roadLight(vec3 p,Spot r,vec3 rd,float t){float off=r.off,ad=abs(off),s=r.s
   float l=(.015+.125*P*exp(-(off-1.5)*(off-1.5)/46.))*(.45+.6*grain);
   float line=w.a;l+=(exp(-pow((off-line-.78)/.30,2.))+exp(-pow((off-line+.78)/.30,2.)))*.034*grain*(.4+P); // rubber laid down by the tyres
   l+=s_(.05+aa,.01,abs(fract(s/13.+.5)-.5)*13.)*.030*far; // joints in the surface
+  if(f.g>1.&&(s<uLine-66.||s>uLine+9.))l+=s_(.11+aa,.05,abs(ad-1.87))*step(fract(s/9.)*9.,4.)*(.27+.20*P)*(.55+.45*grain)*mix(1.,.5,s_(60.,200.,t)); // lane markings, worn: these are public roads the rest of the year
   l+=s_(.13+aa,.06,abs(ad-5.45))*(.34+.22*P)*mix(1.,.6,s_(80.,300.,t));
   if(s>uLine-62.&&s<uLine+.8){float q=uLine-4.-s,j=floor(q/8.),g=q-j*8.,x=off-(mod(j,2.)<.5?2.35:-2.35);l+=step(0.,q)*(s_(.10+aa,.05,abs(g))*step(abs(x),1.25)+s_(.08+aa,.04,abs(abs(x)-1.2))*step(g,1.5))*.55;
     float d=s-uLine;if(abs(d)<.8)l=mix(.02,.85,mod(floor(off/.4)+floor(d/.4),2.));}

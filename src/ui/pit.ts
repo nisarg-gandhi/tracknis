@@ -1,4 +1,4 @@
-// Music and photos. Works on the pit lane page and in the panel, so everything listens on the document.
+// Music, photos and the big pictures. Works on the pit lane page and in the panel, so everything listens on the document.
 import { all, plain } from './dom';
 import { player } from './player';
 
@@ -17,19 +17,19 @@ function music(address: string) {
 let viewer: HTMLElement | undefined, from: HTMLElement | undefined;
 function close() { viewer?.remove(); viewer = undefined; from?.focus({ preventScroll: true }); }
 function look(at: HTMLAnchorElement) {
-  const photos = all<HTMLAnchorElement>('[data-photo]', at.closest('.photos')!), i = photos.indexOf(at);
+  const wall = at.closest('.photos'), photos = wall ? all<HTMLAnchorElement>('[data-photo]', wall) : [at], i = photos.indexOf(at);
   if (!viewer) {
-    viewer = document.createElement('div'); viewer.className = 'viewer'; viewer.setAttribute('role', 'dialog'); viewer.setAttribute('aria-modal', 'true'); viewer.setAttribute('aria-label', 'Photo');
+    viewer = document.createElement('div'); viewer.className = 'viewer'; viewer.setAttribute('role', 'dialog'); viewer.setAttribute('aria-modal', 'true'); viewer.setAttribute('aria-label', wall ? 'Photo' : 'Picture');
     viewer.innerHTML = '<img alt=""><p aria-live="polite"></p><div class="row"><button class="btn" type="button" data-turn="-1">Previous</button><button class="btn" type="button" data-turn="1">Next</button><button class="btn" type="button" data-shut>Close</button></div>';
     document.body.append(viewer);
   }
   from = at;
-  const img = viewer.querySelector('img')!; img.src = at.href; img.alt = at.dataset.photo!; viewer.querySelector('p')!.textContent = at.dataset.photo!;
+  const img = viewer.querySelector('img')!; img.src = at.dataset.tall && innerHeight > innerWidth ? at.dataset.tall : at.href; img.alt = at.dataset.alt ?? at.dataset.photo!; viewer.querySelector('p')!.textContent = at.dataset.photo!;
   for (const b of all<HTMLButtonElement>('[data-turn]', viewer)) { b.hidden = photos.length < 2; b.onclick = () => turn(Number(b.dataset.turn)); }
   viewer.querySelector<HTMLElement>('[data-shut]')!.onclick = close;
   if (!viewer.contains(document.activeElement)) viewer.querySelector<HTMLElement>('[data-shut]')!.focus();
   function turn(step: number) { look(photos[(i + step + photos.length) % photos.length]!); }
-  viewer.dataset.at = String(i);
+  viewer.classList.toggle('whole', !wall); viewer.dataset.at = String(i);
 }
 
 document.addEventListener('click', (e) => {

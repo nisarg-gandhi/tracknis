@@ -104,7 +104,10 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
     const from = performance.now(); measure(); f = startFollow(o.from ?? target); await buildAll(); await new Promise<void>(done => { const wait = () => { stage.draw(f.pos, 0, 0); if (signal.aborted || stage.ready(Math.round(f.pos)) || performance.now() - from > 4000) done(); else setTimeout(wait, 40); }; wait(); });
     if (failed) throw new Error('context lost while starting');
     // the first picture also warms everything up, so it does not count
-    stage.cost(() => stage.draw(f.pos, 0, 0)); if (!gov.begin(() => { stage.quality(gov.now, devicePixelRatio); return work(0); })) { fail('slow'); return { goTo() {}, pause() {}, resume() {}, destroy() { off.abort(); stage.dispose(); }, wheel: hands }; }
+    stage.cost(() => stage.draw(f.pos, 0, 0)); const quick = () => gov.begin(() => { stage.quality(gov.now, devicePixelRatio); return work(0); });
+    // something else may have kept the computer busy just then, so a bad answer is checked once more a moment later
+    let able = quick(); if (!able) { await new Promise(r => setTimeout(r, 700)); if (signal.aborted) throw signal.reason; if (failed) throw new Error('context lost while starting'); gov.step = 0; able = quick(); }
+    if (!able) { fail('slow'); return { goTo() {}, pause() {}, resume() {}, destroy() { off.abort(); stage.dispose(); }, wheel: hands }; }
   } catch (e) { off.abort(); stop(); stage.dispose(); throw e; }
 
   addEventListener('scroll', read, { passive: true, signal });

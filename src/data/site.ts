@@ -9,12 +9,22 @@ export const TRACK_SOURCE = 'https://github.com/bacinger/f1-circuits';
 export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? '';
 /** Where lap times are shared, with a slash at the end. Empty: every visitor only sees their own. While the site runs on this computer it keeps them itself. */
 export const BOARD: string = import.meta.env.PUBLIC_BOARD ?? (import.meta.env.DEV ? '/api/laps/' : '');
-export const PIT_LINE = 'A few smaller things I’ve built are in the workshop.';
+export const PIT_LINE = 'Who I am, and a few smaller things I’ve built.';
 export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 
 export const HEADLINE = 'I’m looking for an AI and machine learning internship for summer 2027.';
-export const LAP_HEADLINE = 'I’m Nisarg. I’m looking for an AI and machine learning internship for summer 2027.';
 export const SUBLINE = 'I study computer science at Nirma University and like making models small, fast and easy to use.';
+
+/** The first garage in the pit lane. */
+export const ABOUT = {
+  lead: 'I’m Nisarg. I study computer science at Nirma University, and I’m looking for an AI and machine learning internship for summer 2027.',
+  more: [
+    { name: 'What I like', text: 'Finding out how machine learning works underneath. That’s why I built a diffusion model and a small gradient engine from scratch.' },
+    { name: 'Lately', text: 'What happens after training: how a model copes with real use, and how to make it small and fast on an ordinary laptop.' },
+    { name: 'For myself', text: 'Small tools I use on my own desktop, like widgets and a habit tracker.' },
+    { name: 'Off the keyboard', text: 'Formula 1, as you may have guessed. This lap follows the Singapore circuit.' },
+  ],
+};
 
 export const MORE = [
   { name: 'micrograd-cpp', href: 'https://github.com/nisarg-gandhi/micrograd-cpp', about: 'Works out gradients in C++, usable from Python' },
