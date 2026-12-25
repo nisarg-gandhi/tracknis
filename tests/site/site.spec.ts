@@ -1,0 +1,314 @@
+/// <reference types="node" />
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+
+const PAGES = ['/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/404.html'];
+const OUT = 'node_modules/.site-test';
+const files = () => readdirSync(OUT, { recursive: true, encoding: 'utf8' });
+const lapMode = (page: Page) => page.addInitScript(() => localStorage.getItem('motion') ?? localStorage.setItem('motion', 'on'));
+const top = (page: Page, id: string) => page.locator(`[data-stop="${id}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+const axe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`);
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+  test('everything is there', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('nav')).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(0);
+    for (const s of ['serving-labs', 'stylelens', 'cifar-diffusion']) {
+      await page.goto('/');
+      await page.locator(`#${s}`).getByRole('link', { name: 'Read about it' }).click();
+      await expect(page).toHaveURL(`/work/${s}/`);
+      await expect(page.locator('h1')).toHaveText(s);
+      await page.getByRole('link', { name: 'Back to the track' }).click();
+      await expect(page).toHaveURL(`/#${s}`);
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    await expect(page.locator('nav')).toBeVisible();
+  });
+});
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' } as never);
+  test('gives the still version, and a manual choice wins', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await expect(page.locator('#moon-crossing')).toBeHidden();
+    await page.getByRole('button', { name: 'Turn motion on' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+  });
+  test('Read about it is an ordinary link', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.evaluate(() => ((window as never as { mark: number }).mark = 1));
+    await page.locator('#stylelens').getByRole('link').click();
+    await expect(page.locator('.banner')).toBeVisible();
+    expect(await page.evaluate(() => (window as never as { mark?: number }).mark)).toBeUndefined();
+  });
+});
+
+test('without WebGL2 it is the still version and has no motion switch', async ({ page }) => {
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; localStorage.setItem('motion', 'on'); });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.locator('#start [data-motion-switch]')).toBeHidden();
+});
+
+test.describe('the lap', () => {
+  test.beforeEach(async ({ page }) => { await lapMode(page); await page.goto('/'); });
+
+  test('one leg is two screens and text is pinned for the first half screen', async ({ page }) => {
+    const h = page.viewportSize()!.height;
+    expect(await top(page, 'serving-labs')).toBe(2 * h);
+    expect(await page.locator('#finish').evaluate((el) => el.clientHeight)).toBe(h);
+    const title = page.locator('#serving-labs h2');
+    await page.evaluate((y) => scrollTo(0, y), 2 * h);
+    const y = (await title.boundingBox())!.y;
+    await page.evaluate((y) => scrollTo(0, y), 2.45 * h);
+    expect((await title.boundingBox())!.y).toBeCloseTo(y, 0);
+    await expect(page.locator('#serving-labs .pin')).toHaveCSS('opacity', '1');
+    await page.evaluate((y) => scrollTo(0, y), 3 * h);
+    await expect(page.locator('#serving-labs .pin')).toHaveCSS('opacity', '0');
+  });
+
+  test('a write-up opens over the scene, and back, forward and refresh work', async ({ page }) => {
+    await page.evaluate(() => { (window as never as { mark: number }).mark = 1; (window as never as { seen: boolean[] }).seen = []; addEventListener('ui:overlay', (e) => (window as never as { seen: boolean[] }).seen.push((e as CustomEvent).detail.open)); });
+    await page.locator('nav').getByRole('link', { name: 'Work' }).click();
+    const read = page.locator('#serving-labs').getByRole('link');
+    await read.click();
+    const panel = page.getByRole('dialog', { name: 'serving-labs' });
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL('/work/serving-labs/');
+    await expect(page).toHaveTitle('serving-labs · Nisarg Gandhi');
+    await page.goBack();
+    await expect(panel).toBeHidden();
+    await expect(page).toHaveURL('/#serving-labs');
+    await expect(read).toBeFocused();
+    await page.goForward();
+    await expect(panel).toBeVisible();
+    await panel.getByRole('link', { name: 'stylelens' }).click();
+    await expect(page).toHaveURL('/work/stylelens/');
+    await page.goBack();
+    await expect(panel).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL('/#stylelens');
+    expect(await top(page, 'stylelens')).toBe(0);
+    await expect(page.locator('#stylelens').getByRole('link')).toBeFocused();
+    expect(await page.evaluate(() => (window as never as { mark: number }).mark)).toBe(1);
+    expect(await page.evaluate(() => (window as never as { seen: boolean[] }).seen)).toEqual([true, false, true, false]);
+    await page.goForward();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.banner')).toBeVisible();
+    await expect(page.locator('h1')).toHaveText('serving-labs');
+    await page.goBack();
+    await expect(page.locator('#lap')).toBeVisible();
+  });
+
+  test('keyboard on the lap', async ({ page }) => {
+    await page.keyboard.press('ArrowLeft');
+    expect(await top(page, 'start')).toBe(0);
+    for (const s of ['serving-labs', 'stylelens', 'cifar-diffusion', 'moon-crossing', 'finish', 'finish']) {
+      await page.keyboard.press('ArrowRight');
+      expect(await top(page, s)).toBe(0);
+    }
+    await page.keyboard.press('Escape');
+    expect(await top(page, 'finish')).toBe(0);
+    await page.keyboard.press('ArrowLeft');
+    expect(await top(page, 'moon-crossing')).toBe(0);
+    await expect(page.locator('#moon-crossing [data-still]')).toHaveCSS('opacity', '1');
+  });
+
+  test('keyboard in the map', async ({ page }) => {
+    const mini = page.locator('.mini'), map = page.getByRole('dialog', { name: 'Track menu' });
+    await mini.focus();
+    await page.keyboard.press('Enter');
+    await expect(map.getByRole('link', { name: 'Start and finish' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(map.getByRole('link', { name: 'Moon crossing' })).toBeFocused();
+    for (let i = 0; i < 9; i++) {
+      await page.keyboard.press(i % 3 ? 'Tab' : 'Shift+Tab');
+      expect(await map.evaluate((m) => m.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(map).toBeHidden();
+    await expect(mini).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(map).toBeHidden();
+    await expect(page).toHaveURL('/#stylelens');
+    expect(await top(page, 'stylelens')).toBe(0);
+  });
+
+  test('keyboard in a write-up', async ({ page }) => {
+    await page.keyboard.press('ArrowRight');
+    await page.locator('#serving-labs').getByRole('link').click();
+    const panel = page.locator('.panel');
+    await expect(panel.locator('h1')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL('/work/serving-labs/');
+    for (let i = 0; i < 7; i++) {
+      await page.keyboard.press(i < 4 ? 'Tab' : 'Shift+Tab');
+      expect(await panel.evaluate((m) => m.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(page.locator('#serving-labs').getByRole('link')).toBeFocused();
+  });
+
+  test('motion can be turned off in place and stays off', async ({ page }) => {
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.locator('.mini').click();
+    await page.getByRole('button', { name: 'Turn motion off' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+    await expect(page.locator('#stylelens h2')).toBeInViewport();
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  });
+
+  test('turning a phone keeps the place', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => top(page, 'stylelens')).toBe(0);
+  });
+
+  test('on a phone, More projects opens a small list', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('dialog').getByRole('link', { name: 'Contact' }).click();
+    const link = page.getByRole('link', { name: 'micrograd-cpp' });
+    await expect(link).toBeHidden();
+    await page.getByRole('button', { name: 'More projects' }).click();
+    await expect(link).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(link).toBeHidden();
+    await expect(page.getByRole('button', { name: 'More projects' })).toBeFocused();
+  });
+});
+
+test('the 3D gets what it needs, and a failure gives the still version at the same place', async ({ page }) => {
+  await lapMode(page);
+  await page.addInitScript(() => {
+    const w = window as never as Record<string, unknown>;
+    w.calls = [];
+    w.testLap = async () => ({ mountLap: async (o: Record<string, unknown>) => {
+      w.given = o;
+      return { goTo: (id: string) => { (w.calls as string[]).push(id); document.getElementById(id)!.scrollIntoView(); }, pause() {}, resume() {}, destroy: () => (w.calls as string[]).push('destroy') };
+    } });
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-lap', 'live');
+  await page.locator('nav').getByRole('link', { name: 'Work' }).click();
+  await page.evaluate(() => {
+    const o = (window as never as { given: { stops: unknown[]; onStop(s: string): void; onProgress(p: number): void } }).given;
+    if (o.stops.length !== 6) throw new Error('six stops expected');
+    o.onStop('serving-labs');
+    o.onProgress(1);
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-now', 'serving-labs');
+  await page.evaluate(() => (window as never as { given: { onFail(r: string): void } }).given.onFail('context lost'));
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.locator('#serving-labs h2')).toBeInViewport();
+  await expect(page.getByRole('status')).toContainText('still version');
+  expect(await page.evaluate(() => (window as never as { calls: string[] }).calls)).toEqual(['serving-labs', 'destroy']);
+  expect(await page.evaluate(() => localStorage.getItem('motion'))).toBe('on');
+});
+
+for (const path of PAGES) test(`axe, still: ${path}`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(path);
+  expect(await axe(page)).toEqual([]);
+});
+for (const [name, width, height] of [['desktop', 1440, 810], ['phone', 390, 844]] as const) test(`axe, lap: ${name}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await lapMode(page);
+  await page.goto('/');
+  for (let i = 0; i < 6; i++) { expect(await axe(page)).toEqual([]); await page.keyboard.press('ArrowRight'); }
+  await page.locator(name === 'phone' ? '.menu-open' : '.bar nav a').first().click();
+  if (name === 'desktop') await page.locator('.mini').click();
+  await page.waitForTimeout(400);
+  expect(await axe(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => document.getElementById('serving-labs')!.scrollIntoView());
+  await page.locator('#serving-labs').getByRole('link').click();
+  await page.locator('.panel h1').waitFor();
+  await page.waitForTimeout(600);
+  expect(await axe(page)).toEqual([]);
+});
+
+test('nothing scrolls sideways and nothing to press is too small', async ({ page }) => {
+  await page.goto('/');
+  for (const motion of ['off', 'on']) {
+    await page.evaluate((m) => localStorage.setItem('motion', m), motion);
+    for (const width of [320, 390, 768, 1024, 1440]) for (const path of PAGES) {
+      if (motion === 'on' && path !== '/') continue;
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(path);
+      const wrong = await page.evaluate(() => {
+        const out: string[] = [];
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('scrolls sideways');
+        for (const el of document.querySelectorAll('a[href], button')) {
+          const r = el.getBoundingClientRect();
+          if (r.width && !el.closest('.credit') && (r.height < 43.5 || r.width < 40)) out.push(`${el.textContent} ${r.width}x${r.height}`);
+          if (r.width && (r.left < 0 || r.right > innerWidth + 1)) out.push(`${el.textContent} is cut off`);
+        }
+        return out;
+      });
+      expect(wrong, `${path} at ${width}, motion ${motion}`).toEqual([]);
+    }
+  }
+});
+
+test('links inside the site all lead somewhere', async ({ page, request }) => {
+  for (const path of PAGES) {
+    await page.goto(path);
+    const links = await page.locator('a[href]').evaluateAll((a) => (a as HTMLAnchorElement[]).map((x) => x.href).filter((h) => h.startsWith(location.origin)));
+    for (const link of new Set(links)) {
+      const r = await request.get(link);
+      expect(r.status(), link).toBe(200);
+      const id = new URL(link).hash.slice(1);
+      if (id) expect(await r.text(), link).toContain(`id="${id}"`);
+    }
+  }
+  expect((await request.get('/pit-lane/')).status()).toBe(404);
+});
+
+test('what is published is right', async () => {
+  const text = files().filter((f) => /\.(html|js|css|svg|xml|txt)$/.test(f)).map((f) => [f, readFileSync(`${OUT}/${f}`, 'utf8')] as const);
+  const mine = text.filter(([f]) => !f.startsWith('lap/'));
+  for (const [f, t] of mine) {
+    for (const mail of t.match(/[\w.+-]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]{2,}/gi) ?? []) expect(mail, f).toBe('nisarggandhi.me@gmail.com');
+    expect(t, f).not.toMatch(/night[ -]?lap/i);
+    if (f.endsWith('.html')) expect(t, f).not.toMatch(/pit[ -]?lane/i);
+  }
+  const html = readFileSync(`${OUT}/index.html`);
+  const size = [html, ...files().filter((f) => f.endsWith('.css')).map((f) => readFileSync(`${OUT}/${f}`))].reduce((a, b) => a + gzipSync(b).length, 0)
+    + files().filter((f) => f.endsWith('.woff2')).reduce((a, f) => a + readFileSync(`${OUT}/${f}`).length, 0);
+  expect(size).toBeLessThan(200_000);
+  for (const f of files().filter((f) => f.startsWith('stills/start-'))) expect(readFileSync(`${OUT}/${f}`).length, f).toBeLessThanOrEqual(250_000);
+});
+
+test('late fonts do not move the page', async ({ page }) => {
+  await page.route('**/*.woff2', async (r) => { await new Promise((ok) => setTimeout(ok, 700)); await r.continue(); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => { const w = window as never as { cls: number }; w.cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) w.cls += (e as never as { value: number }).value; }).observe({ type: 'layout-shift', buffered: true }); });
+  await page.goto('/');
+  await expect(page.locator('h1')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(900);
+  expect(await page.evaluate(() => (window as never as { cls: number }).cls)).toBeLessThan(0.05);
+});
