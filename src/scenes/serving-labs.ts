@@ -2,24 +2,16 @@
 // On wide screens they stand in one long wall; on tall screens they stack into a tower.
 import * as T from 'three';
 import { blackMaterial, dotMaterial, gauss, points, seeded, solid, type Uniforms } from '../stage/shared';
-import type { Layout, SceneParts, StopScene, V2, V4 } from './types';
+import type { SceneParts, Set, V4 } from './types';
 
 /** Requests a second, measured. The scene is drawn from these numbers. */
 const RATE = [153, 222, 493, 613];
 interface Block { x: number; y0: number; y1: number; z: number; half: number; deep: number; gate: { x: number; w: number; h: number; y: number }[]; grooves: number[] }
 
-export function servingLabs(layout: Layout, shared: Uniforms): StopScene {
-  const tall = layout === 'tall', road: V2[] = [];
-  if (tall) for (let x = -15; x <= 24; x += .5) road.push([x, 6.7 + .25 * Math.sin(x * .2 + .6)]); else for (let x = 42; x >= -46; x -= .5) road.push([x, 23.5 + .8 * Math.sin(x * .08 + 2.2)]);
+export function servingLabs(tall: boolean, shared: Uniforms): Set {
   const gates = tall ? [3, 2, 1, 0].map((lv, i) => ({ x: 0, y: lv * 4, z: -lv * 5, rate: RATE[i] })) : RATE.map((rate, i) => ({ x: -15 + 10 * i, y: 0, z: 0, rate }));
-  const lamps: V4[] = gates.map(g => tall ? [g.x, g.y + 1.1, g.z + 1.8, .0011 * g.rate] : [g.x, 1.6, 3.2, .0016 * g.rate]);
-  const light: [number, number, number] = tall ? [-.86, .48, .10] : [.55, .62, .12];
-  return {
-    id: 'serving-labs', scale: tall ? 5.55 : 3.26, road, car: tall ? (2.6 + 15) / .5 : (42 - 9.5) / .5, height: 'plain', seed: 2.4, light, lamps, edge: tall ? .5 : .42, streak: 1, tail: tall ? 7 : 17, headlight: 0,
-    cam: tall ? { o: [0, 14, 34], t: [0, 14, 0], f: 2.31, sh: [0, .687] } : { o: [19, 5.4, 29], t: [.8, 2.9, 1], f: 1.62, sh: [0, .06] },
-    studio: { moon: [.98, .20, -.12], fill: [-.80, .42, .62], strip: [.25, .42, .42, .62] },
-    build: () => build(tall, gates, lamps, light, shared),
-  };
+  const lamps: V4[] = gates.map(g => tall ? [g.x, g.y + 1.1, g.z + 1.8, .0011 * g.rate] : [g.x, 1.6, 3.2, .0016 * g.rate]), light: [number, number, number] = tall ? [-.86, .48, .10] : [.55, .62, .12];
+  return { lamps, build: () => build(tall, gates, lamps, light, shared) };
 }
 
 function build(tall: boolean, gates: { x: number; y: number; z: number; rate: number }[], lamps: V4[], light: number[], shared: Uniforms): SceneParts {

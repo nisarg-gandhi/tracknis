@@ -4,14 +4,21 @@ const at = (p: Page, id: string, timeout = 9000) => expect(p.locator('html')).to
 const top = (p: Page, id: string) => p.evaluate(id => (document.querySelector(`[data-stop="${id}"]`) as HTMLElement).offsetTop, id);
 /** Share of the canvas that is lit, read from a screenshot of it. */
 const lit = (p: Page) => p.evaluate(async () => { const c = document.querySelector<HTMLCanvasElement>('#lap')!; return new Promise<number>(ok => requestAnimationFrame(() => { const k = new OffscreenCanvas(160, 90).getContext('2d')!; k.drawImage(c, 0, 0, 160, 90); const d = k.getImageData(0, 0, 160, 90).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i]! > 12) n++; ok(n / 14400); })); });
-const lapFiles = (p: Page) => { const seen: string[] = []; p.on('request', r => { if (/car\.bin|\/lap\.|moon-.*webp$/.test(r.url()) && !r.url().includes('stills')) seen.push(r.url()); }); return seen; };
+const lapFiles = (p: Page) => { const seen: string[] = []; p.on('request', r => { if (/car\.bin|\/lap\.|moon\.webp$/.test(r.url()) && !r.url().includes('stills')) seen.push(r.url()); }); return seen; };
 let errors: string[]; test.beforeEach(({ page }) => { errors = []; page.on('pageerror', e => errors.push(e.message)); });
 
 test('drives to serving-labs and shows a picture at every stop', async ({ page }) => {
   await page.goto('/'); await live(page); await at(page, 'start');
-  for (const id of ['serving-labs', 'stylelens', 'cifar-diffusion', 'moon-crossing', 'finish']) { await page.evaluate(y => scrollTo(0, y), await top(page, id)); await at(page, id); await page.waitForTimeout(700); expect(await lit(page), id).toBeGreaterThan(.03); }
+  for (const id of ['serving-labs', 'stylelens', 'cifar-diffusion', 'pit-lane', 'finish']) { await page.evaluate(y => scrollTo(0, y), await top(page, id)); await at(page, id); await page.waitForTimeout(700); expect(await lit(page), id).toBeGreaterThan(.03); }
   expect(errors).toEqual([]);
 });
+test('the car is in the picture all the way round', async ({ page }) => {
+  await page.goto('/'); await live(page); await page.addStyleTag({ content: '.bar, .mini, .pin { visibility: hidden !important; }' });
+  /** Red dots of the tail light: the only colour in the scene. */
+  const red = async () => { const s = (await page.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 720 } })).toString('base64'); return page.evaluate(async s => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), k = new OffscreenCanvas(i.width, i.height).getContext('2d')!; k.drawImage(i, 0, 0); const d = k.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let j = 0; j < d.length; j += 4) if (d[j]! > 150 && d[j + 1]! < 110) n++; return n; }, s); };
+  for (const [from, to] of [['start', 'serving-labs'], ['cifar-diffusion', 'pit-lane']] as const) { const a = await top(page, from), b = await top(page, to); await page.evaluate(y => scrollTo(0, y), a); await at(page, from); for (const f of [.25, .45, .65, .85]) { await page.evaluate(y => scrollTo(0, y), a + (b - a) * f); await page.waitForTimeout(1600); expect(await red(), `${from} ${f}`).toBeGreaterThan(8); } }
+});
+test('the pit lane says which garages are open', async ({ page }) => { await page.goto('/#pit-lane'); await live(page); await at(page, 'pit-lane'); await page.getByRole('link', { name: /Look inside/ }).click(); const pit = page.getByRole('dialog', { name: 'Pit lane' }); await expect(pit.getByRole('link', { name: 'micrograd-cpp' })).toBeVisible(); await expect(pit.getByText('This garage isn’t open yet.')).toHaveCount(2); await expect(pit.getByRole('button')).toHaveCount(0); await expect(page).toHaveURL(/\/pit-lane\/$/); });
 test('a far jump fades there quickly', async ({ page }) => { await page.goto('/'); await live(page); await page.getByRole('link', { name: 'Contact' }).click(); await at(page, 'finish', 2500); await page.waitForTimeout(1200); expect(await lit(page)).toBeGreaterThan(.03); });
 test('a hard flick up and down ends where the page is', async ({ page }) => { await page.goto('/'); await live(page); const h = await page.evaluate(() => document.body.scrollHeight); for (const f of [.9, .1, .7, .2, 1, .5, 0]) { await page.evaluate(y => scrollTo(0, y), h * f); await page.waitForTimeout(120); } await at(page, 'start'); await live(page); expect(errors).toEqual([]); });
 test('reduced motion loads no 3D at all', async ({ page }) => { const seen = lapFiles(page); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('/'); await page.waitForTimeout(1500); expect(seen).toEqual([]); await expect(page.locator('html')).not.toHaveAttribute('data-motion', 'on'); await expect(page.getByRole('heading', { name: 'serving-labs' })).toBeVisible(); });

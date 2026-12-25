@@ -3,12 +3,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import sharp from 'sharp';
+import { SCREENS } from '../../src/world/drive';
 
-const PAGES = ['/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/404.html'];
+const PAGES = ['/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/pit-lane/', '/404.html'];
 const OUT = 'node_modules/.site-test';
 const files = () => readdirSync(OUT, { recursive: true, encoding: 'utf8' });
 const lapMode = (page: Page) => page.addInitScript(() => localStorage.getItem('motion') ?? localStorage.setItem('motion', 'on'));
-const top = (page: Page, id: string) => page.locator(`[data-stop="${id}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+const top = (page: Page, id: string) => page.locator(`[data-stop="${id}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top) + 0);
 const axe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`);
 
 test.describe('without JavaScript', () => {
@@ -38,7 +40,7 @@ test.describe('reduced motion', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
-    await expect(page.locator('#moon-crossing')).toBeHidden();
+    await expect(page.locator('#pit-lane h2')).toBeVisible();
     await page.getByRole('button', { name: 'Turn motion on' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
     await page.reload();
@@ -64,17 +66,17 @@ test('without WebGL2 it is the still version and has no motion switch', async ({
 test.describe('the lap', () => {
   test.beforeEach(async ({ page }) => { await lapMode(page); await page.goto('/'); });
 
-  test('one leg is two screens and text is pinned for the first half screen', async ({ page }) => {
-    const h = page.viewportSize()!.height;
-    expect(await top(page, 'serving-labs')).toBe(2 * h);
+  test('longer drives get more scrolling, and text is pinned until the car leaves', async ({ page }) => {
+    const h = page.viewportSize()!.height, y0 = Math.round(SCREENS[0]! * h);
+    expect(await top(page, 'serving-labs')).toBe(y0);
     expect(await page.locator('#finish').evaluate((el) => el.clientHeight)).toBe(h);
     const title = page.locator('#serving-labs h2');
-    await page.evaluate((y) => scrollTo(0, y), 2 * h);
+    await page.evaluate((y) => scrollTo(0, y), y0);
     const y = (await title.boundingBox())!.y;
-    await page.evaluate((y) => scrollTo(0, y), 2.45 * h);
+    await page.evaluate((y) => scrollTo(0, y), y0 + .35 * h);
     expect((await title.boundingBox())!.y).toBeCloseTo(y, 0);
     await expect(page.locator('#serving-labs .pin')).toHaveCSS('opacity', '1');
-    await page.evaluate((y) => scrollTo(0, y), 3 * h);
+    await page.evaluate((y) => scrollTo(0, y), y0 + .7 * h);
     await expect(page.locator('#serving-labs .pin')).toHaveCSS('opacity', '0');
   });
 
@@ -117,15 +119,15 @@ test.describe('the lap', () => {
   test('keyboard on the lap', async ({ page }) => {
     await page.keyboard.press('ArrowLeft');
     expect(await top(page, 'start')).toBe(0);
-    for (const s of ['serving-labs', 'stylelens', 'cifar-diffusion', 'moon-crossing', 'finish', 'finish']) {
+    for (const s of ['serving-labs', 'stylelens', 'cifar-diffusion', 'pit-lane', 'finish', 'finish']) {
       await page.keyboard.press('ArrowRight');
       expect(await top(page, s)).toBe(0);
     }
     await page.keyboard.press('Escape');
     expect(await top(page, 'finish')).toBe(0);
     await page.keyboard.press('ArrowLeft');
-    expect(await top(page, 'moon-crossing')).toBe(0);
-    await expect(page.locator('#moon-crossing [data-still]')).toHaveCSS('opacity', '1');
+    expect(await top(page, 'pit-lane')).toBe(0);
+    await expect(page.locator('#pit-lane [data-still]')).toHaveCSS('opacity', '1');
   });
 
   test('keyboard in the map', async ({ page }) => {
@@ -134,7 +136,7 @@ test.describe('the lap', () => {
     await page.keyboard.press('Enter');
     await expect(map.getByRole('link', { name: 'Start and finish' })).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(map.getByRole('link', { name: 'Moon crossing' })).toBeFocused();
+    await expect(map.getByRole('link', { name: 'Pit lane' })).toBeFocused();
     for (let i = 0; i < 9; i++) {
       await page.keyboard.press(i % 3 ? 'Tab' : 'Shift+Tab');
       expect(await map.evaluate((m) => m.contains(document.activeElement))).toBe(true);
@@ -200,6 +202,47 @@ test.describe('the lap', () => {
   });
 });
 
+test.describe('pit lane', () => {
+  // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
+  const quiet = (page: Page) => page.route('https://open.spotify.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>player</title>' }));
+  test('opens over the lap, and music plays only when asked and keeps going', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1')) asked.push(r.url()); });
+    await quiet(page); await lapMode(page); await page.goto('/#pit-lane');
+    await page.getByRole('link', { name: 'Look inside' }).click();
+    const pit = page.getByRole('dialog', { name: 'Pit lane' });
+    await expect(pit.getByRole('link', { name: 'micrograd-cpp' })).toBeVisible();
+    await expect(page).toHaveURL('/pit-lane/');
+    expect(asked).toEqual([]);
+    await pit.getByRole('button', { name: 'Play music' }).click();
+    const dock = page.getByRole('complementary', { name: 'Music' });
+    await expect(dock.locator('iframe')).toHaveAttribute('src', 'https://open.spotify.com/embed/playlist/test123?theme=0');
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL('/#pit-lane');
+    await page.keyboard.press('ArrowRight');
+    await expect(dock).toBeVisible();
+    await dock.getByRole('button', { name: 'Stop music' }).click();
+    await expect(dock).toHaveCount(0);
+  });
+  test('photos open, turn and close with the keyboard, and carry no camera details', async ({ page }) => {
+    await quiet(page); await page.goto('/pit-lane/');
+    const first = page.getByRole('link', { name: 'First test photo' }), view = page.getByRole('dialog', { name: 'Photo' });
+    await first.click();
+    await expect(view.getByText('First test photo')).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press('ArrowRight');
+    await expect(view.getByText('Second test photo')).toBeVisible();
+    for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); expect(await view.evaluate((v) => v.contains(document.activeElement))).toBe(true); }
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Second test photo' })).toBeFocused();
+    const published = files().filter((f) => f.startsWith('photos'));
+    expect(published.filter((f) => f.endsWith('.webp')).length).toBe(4);
+    for (const f of published.filter((f) => f.endsWith('.webp'))) { const m = await sharp(`${OUT}/${f}`).metadata(); expect(m.exif).toBeUndefined(); expect(Math.max(m.width!, m.height!)).toBeLessThanOrEqual(1800); }
+    expect(files().filter((f) => f.endsWith('.jpg'))).toEqual([]);
+  });
+});
+
 test('the 3D gets what it needs, and a failure gives the still version at the same place', async ({ page }) => {
   await lapMode(page);
   await page.addInitScript(() => {
@@ -216,6 +259,7 @@ test('the 3D gets what it needs, and a failure gives the still version at the sa
   await page.evaluate(() => {
     const o = (window as never as { given: { stops: unknown[]; onStop(s: string): void; onProgress(p: number): void } }).given;
     if (o.stops.length !== 6) throw new Error('six stops expected');
+    if ((o as never as { names: Record<string, string>; more: string[]; photos: string[] }).names.name !== 'Nisarg Gandhi' || (o as never as { more: string[] }).more.length !== 3 || (o as never as { photos: string[] }).photos.length !== 2) throw new Error('names, projects and photos for the signs expected');
     o.onStop('serving-labs');
     o.onProgress(1);
   });
@@ -284,7 +328,6 @@ test('links inside the site all lead somewhere', async ({ page, request }) => {
       if (id) expect(await r.text(), link).toContain(`id="${id}"`);
     }
   }
-  expect((await request.get('/pit-lane/')).status()).toBe(404);
 });
 
 test('what is published is right', async () => {
@@ -293,13 +336,13 @@ test('what is published is right', async () => {
   for (const [f, t] of mine) {
     for (const mail of t.match(/[\w.+-]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]{2,}/gi) ?? []) expect(mail, f).toBe('nisarggandhi.me@gmail.com');
     expect(t, f).not.toMatch(/night[ -]?lap/i);
-    if (f.endsWith('.html')) expect(t, f).not.toMatch(/pit[ -]?lane/i);
+    if (f.endsWith('.html')) expect(t, f).not.toMatch(/moon[ -]crossing/i);
   }
   const html = readFileSync(`${OUT}/index.html`);
   const size = [html, ...files().filter((f) => f.endsWith('.css')).map((f) => readFileSync(`${OUT}/${f}`))].reduce((a, b) => a + gzipSync(b).length, 0)
     + files().filter((f) => f.endsWith('.woff2')).reduce((a, f) => a + readFileSync(`${OUT}/${f}`).length, 0);
   expect(size).toBeLessThan(200_000);
-  for (const f of files().filter((f) => f.startsWith('stills/start-'))) expect(readFileSync(`${OUT}/${f}`).length, f).toBeLessThanOrEqual(250_000);
+  for (const f of files().filter((f) => f.startsWith('stills/'))) expect(readFileSync(`${OUT}/${f}`).length, f).toBeLessThanOrEqual(250_000);
 });
 
 test('late fonts do not move the page', async ({ page }) => {

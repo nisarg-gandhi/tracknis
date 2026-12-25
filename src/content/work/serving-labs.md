@@ -19,5 +19,5 @@ results:
   best: 4
   note: Middle result of three runs on an i5 laptop.
 code: https://github.com/nisarg-gandhi/serving-labs
-alt: Light pours through four gates in a dark wall, each gate brighter than the last, as a car passes as a streak.
+alt: Light pours through four gates in a dark wall, each gate brighter than the last, as a Formula 1 car drives past.
 ---

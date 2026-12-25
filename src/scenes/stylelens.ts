@@ -3,18 +3,9 @@ import * as T from 'three';
 import { blackMaterial, dotMaterial, points, solid, type Uniforms } from '../stage/shared';
 import { clothes, TALL, WIDE, type Clothes } from './clothes';
 import { SHAPES } from './garments';
-import type { Layout, SceneParts, StopScene, V2 } from './types';
+import type { SceneParts, Set } from './types';
 
-export function stylelens(layout: Layout, shared: Uniforms): StopScene {
-  const tall = layout === 'tall', road: V2[] = []; for (let x = -42; x <= 46; x += .5) road.push([x, tall ? 13 + .5 * Math.sin(x * .15 + 1.1) : 14.5 + Math.sin(x * .10 + 1.1)]);
-  return {
-    id: 'stylelens', scale: 3.26, road, car: ((tall ? 1.9 : 6.6) + 42) / .5, height: 'plain', seed: 4.1, light: [-.62, .5, .42], edge: .42, streak: 1, tail: tall ? 9 : 20, headlight: 0,
-    lamps: tall ? [[0, 1.2, 1.5, .42]] : [[-5.2, 1.2, 1.5, .42], [6, 1.6, 2, .16], [11, 2, 1, .10]],
-    cam: tall ? { o: [0, 3, 27], t: [0, 3, 0], f: 1.94, sh: [0, -.10] } : { o: [0, 3, 27], t: [0, 6.9, 0], f: 1.75, sh: [0, 0] },
-    studio: { moon: [.98, .20, -.12], fill: [-.80, .42, .62], strip: [.25, .42, .42, .62] },
-    build: () => build(tall, shared),
-  };
-}
+export const stylelens = (tall: boolean, shared: Uniforms): Set => ({ lamps: tall ? [[0, 1.2, 1.5, .42]] : [[-5.2, 1.2, 1.5, .42], [6, 1.6, 2, .16], [11, 2, 1, .10]], build: () => build(tall, shared) });
 
 /** Every piece turns on its own hanger to face the visitor, so it never looks like a flat card. */
 const FACE = `in vec3 position;in vec2 aC;uniform vec3 uCamL;vec3 face(){vec2 d=normalize(uCamL.xz-aC);return vec3(aC.x+position.x*d.y+position.z*d.x,position.y,aC.y-position.x*d.x+position.z*d.y);}

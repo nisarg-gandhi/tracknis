@@ -6,6 +6,8 @@ import { bold } from '../../src/data/format';
 import { SHARES } from '../../src/data/outline';
 import { STOPS, isStop } from '../../src/data/stops';
 import { workSchema } from '../../src/data/work-schema';
+import { HOLD } from '../../src/world/drive';
+import { player } from '../../src/ui/player';
 import { drivenAt, progressAt, scrollAt, settle, textOpacity } from '../../src/ui/progress';
 
 const dir = 'src/content/work/';
@@ -36,8 +38,8 @@ describe('scroll arithmetic', () => {
   it('turns back into the same scroll position', () => {
     for (const y of [0, 100, 2345, 8000]) expect(scrollAt(progressAt(y, tops), tops)).toBeCloseTo(y);
   });
-  it('keeps text clear while pinned and gone in between', () => {
-    expect([1, 1.25, 1.5, 0.95, 0.7].map((p) => Math.round(textOpacity(p, 1) * 1000) / 1000)).toEqual([1, 1, 0, 1, 0]);
+  it('keeps text clear while the car waits and gone while it drives', () => {
+    expect([0, HOLD, 0.7, -0.05, -0.45].map((d) => Math.round(textOpacity(d) * 1000) / 1000)).toEqual([1, 1, 0, 1, 0]);
   });
   it('rests at stops and reaches the next one', () => { expect([2, 2.2, 2.9, 5].map(settle)).toEqual([2, 2, 3, 5]); });
   it('has none of the lap driven at the start and all of it at the finish', () => {
@@ -47,6 +49,11 @@ describe('scroll arithmetic', () => {
     expect(drivenAt(0, SHARES)).toBe(0);
     expect(drivenAt(5, SHARES)).toBe(1);
     expect(drivenAt(1.5, SHARES)).toBeCloseTo((SHARES[1]! + SHARES[2]!) / 2);
+  });
+  it('turns Spotify addresses into the official player', () => {
+    expect(player('https://open.spotify.com/playlist/37i9dQ?si=abc')).toBe('https://open.spotify.com/embed/playlist/37i9dQ?theme=0');
+    expect(player('https://open.spotify.com/intl-de/track/1x')).toBe('https://open.spotify.com/embed/track/1x?theme=0');
+    expect(player('https://example.com/playlist/1')).toBe('');
   });
   it('knows its stops', () => { expect(isStop('finish')).toBe(true); expect(isStop('toString')).toBe(false); });
 });

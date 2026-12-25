@@ -20,9 +20,8 @@ export function sharedUniforms(): Uniforms {
   return {
     uView: { value: new T.Matrix4() }, uProj: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() }, uRes: { value: new T.Vector2(1, 1) }, uF: { value: 1 }, uPx: { value: 1 }, uDens: { value: 1 }, uTime: { value: 0 }, uSize: { value: 1 },
     uPtr: { value: v4() }, tNoise: { value: n.tNoise }, tFbm: { value: n.tFbm },
-    tWorld: { value: null }, uWin: { value: v4() }, uMix: { value: 0 },
-    uKind: { value: [0, 1] }, uFrame: { value: [v4(), v4()] }, uK: { value: [1, 1] }, uL: { value: [new T.Vector3(), new T.Vector3()] }, uLampA: { value: [0, 0, 0, 0, 0].map(v4) }, uLampB: { value: [0, 0, 0, 0, 0].map(v4) }, uEdge: { value: [0, 0] }, uBayA: { value: [v4(), v4()] }, uBayB: { value: [v4(), v4()] },
-    uCar: { value: v4() }, uCarY: { value: 0 }, uHead: { value: 1 }, uBody: { value: 1 }, uTar: { value: 1 },
+    tWorld: { value: null }, tPath: { value: null }, uWin: { value: v4() }, uLap: { value: new T.Vector3() }, uMast: { value: 27 }, uPits: { value: v4() }, uLine: { value: 0 },
+    uCar: { value: v4() }, uHead: { value: 1 }, uLampA: { value: [0, 0, 0, 0, 0].map(v4) }, uLampB: { value: [0, 0, 0, 0, 0].map(v4) }, uK: { value: [1, 1] }, uBay: { value: v4() }, uGlint: { value: v4() },
   };
 }
 

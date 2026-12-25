@@ -2,7 +2,7 @@
 import { homedir } from 'node:os';
 import { defineConfig } from '@playwright/test';
 // `npm run test:e2e` builds the site into its own folder, so it never touches a build someone else is using.
-const out = 'node_modules/.site-test';
+const out = 'node_modules/.site-test', photos = 'node_modules/.site-photos';
 export const PORT = 4333;
 export default defineConfig({
   testDir: 'tests/site',
@@ -18,7 +18,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `PUBLIC_LAP=test npx astro build --outDir ${out} && node tests/site/serve.mjs ${out} ${PORT}`,
+    command: `node tests/site/photos.mjs ${photos} && PHOTOS_DIR=${photos} PUBLIC_PLAYLIST=https://open.spotify.com/playlist/test123 PUBLIC_LAP=test npx astro build --outDir ${out} && node tests/site/serve.mjs ${out} ${PORT}`,
     url: `http://127.0.0.1:${PORT}/`,
     timeout: 60_000,
   },

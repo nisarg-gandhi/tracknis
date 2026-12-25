@@ -1,0 +1,20 @@
+---
+import Base from '../layouts/Base.astro';
+import Bar from '../components/Bar.astro';
+import Pit from '../components/Pit.astro';
+import Still from '../components/Still.astro';
+import { PIT_ALT, PIT_LINE } from '../data/site';
+---
+<Base title="Pit lane" description={PIT_LINE} image="pit-lane" page="project">
+  <Bar />
+  <main class="w">
+    <div class="banner pit-lane"><Still name="pit-lane" alt={PIT_ALT} sizes="(min-width: 1320px) 1240px, 100vw" first /></div>
+    <Pit />
+  </main>
+  <script>
+    import '../ui/pit';
+    // An address changed by the lap page can come back to this document. Load the right page for it.
+    const here = location.pathname;
+    addEventListener('popstate', () => { if (location.pathname !== here) location.reload(); });
+  </script>
+</Base>

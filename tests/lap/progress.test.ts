@@ -11,7 +11,7 @@ describe('place on the lap', () => {
 });
 
 describe('follower', () => {
-  it('one leg never takes under 2.5 s', () => { const { t, s } = run(startFollow(0), 1); expect(s.pos).toBe(1); expect(t).toBeGreaterThan(2.5); expect(t).toBeLessThan(6); });
+  it('one leg is a real drive, never a blur, and never keeps the visitor waiting long', () => { const { t, s } = run(startFollow(0), 1); expect(s.pos).toBe(1); expect(t).toBeGreaterThan(3.8); expect(t).toBeLessThan(7.5); });
   it('a far jump settles within 3 s and fades', () => { const { t, seen } = run(startFollow(0), 5); expect(t).toBeLessThan(3); expect(Math.min(...seen.map(s => s.fade))).toBe(0); expect(seen.every(s => s.pos < 0.3 || s.pos === 5)).toBe(true); });
   it('reverse scroll retraces', () => { let s = run(startFollow(0), .6).s; const back = run(s, .1); expect(back.s.pos).toBeCloseTo(.1); expect(back.seen.every(x => x.pos <= .6 + 1e-6)).toBe(true); });
   it('a resting target never drifts or overshoots', () => { let s = run(startFollow(0), 1).s; for (let i = 0; i < 600; i++) s = follow(s, 1, 1 / 60); expect(s.pos).toBe(1); expect(run(startFollow(0), 1).seen.every(x => x.pos <= 1)).toBe(true); });

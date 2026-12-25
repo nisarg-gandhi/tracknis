@@ -1,13 +1,11 @@
 ---
-import { WIDTH, HEIGHT, LAP, PIT, DOTS, PIT_DOT, SHARES } from '../data/outline';
-import { pitLaneOpen } from '../data/site';
-const dots = pitLaneOpen ? [...DOTS, PIT_DOT] : DOTS;
+import { WIDTH, HEIGHT, LAP, PIT, DOTS, SHARES } from '../data/outline';
 const [sx, sy] = DOTS[0]!.at;
 ---
 <svg class="track" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true" data-track data-shares={SHARES.join(' ')}>
   <path class="rest" d={LAP} />
-  {pitLaneOpen && <path class="rest pit" d={PIT} />}
+  <path class="rest" d={PIT} />
   <path class="driven" d={LAP} pathLength="1" />
-  {dots.map((d) => <circle class="stop" data-go={d.id} cx={d.at[0].toFixed(1)} cy={d.at[1].toFixed(1)} r="8" />)}
+  {DOTS.map((d) => <circle class="stop" data-go={d.id} cx={d.at[0].toFixed(1)} cy={d.at[1].toFixed(1)} r="8" />)}
   <g class="here" transform={`translate(${sx.toFixed(1)} ${sy.toFixed(1)})`}><circle class="ring" r="17" /><circle class="spot" r="8" /></g>
 </svg>

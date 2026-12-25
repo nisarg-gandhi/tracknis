@@ -3,6 +3,7 @@ import { all, isOpen, moving, one, plain, root } from './dom';
 import { createLap } from './lap';
 import { createMap } from './map';
 import { createPanel } from './panel';
+import './pit';
 
 declare global {
   interface Window { canMove(): boolean; lapPictures(picture: Element): void }
@@ -26,11 +27,7 @@ function say(text: string) {
   quiet = window.setTimeout(() => (notice.textContent = ''), 10000);
 }
 
-/** Moves to a stop. In the still version the moon crossing is not shown, so it stands for the project before it. */
-function go(id: StopId) {
-  if (!moving() && id === 'moon-crossing') id = 'cifar-diffusion';
-  lap.goTo(id);
-}
+function go(id: StopId) { lap.goTo(id); }
 
 /** Chosen by the visitor: go there, put it in the address, and carry on with the keyboard from there. */
 function choose(id: StopId, step = false) {

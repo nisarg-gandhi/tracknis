@@ -1,62 +1,66 @@
 // Joins the page and the 3D: reads the scroll, moves the calm follower, draws, and reports back.
 import { Stage } from '../stage/stage';
-import type { Layout, StopScene } from '../scenes/types';
-import { start } from '../scenes/start'; import { servingLabs } from '../scenes/serving-labs'; import { stylelens } from '../scenes/stylelens';
-import { cifarDiffusion } from '../scenes/cifar-diffusion'; import { moonCrossing } from '../scenes/moon-crossing'; import { finish } from '../scenes/finish';
+import type { Layout } from '../scenes/types';
+import { stops } from '../scenes/stops';
 import type { CarDots } from '../dots/sample.worker';
+import { HOLD, SECONDS, share } from '../world/drive';
+import type { Baked } from '../world/kit';
+import { photo, signs } from '../world/signs';
+import type { Plan } from '../world/trackside';
 import { follow, placeFromScroll, startFollow } from './progress';
 import { Governor, PHONE_STEPS, STEPS } from './quality';
 
 export interface LapHandle { goTo(id: string): void; pause(): void; resume(): void; destroy(): void }
-export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void }
+/** `names` go on the gantries over the road, `more` on the wall of the workshop, `photos` on the wall next to it. */
+export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; names: Record<string, string>; more: string[]; photos: string[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void }
 
 const layoutNow = (): Layout => (innerHeight > innerWidth ? 'tall' : 'wide');
-const scenes = (layout: Layout) => (shared: Stage['shared']): StopScene[] => [start(layout), servingLabs(layout, shared), stylelens(layout, shared), cifarDiffusion(layout, shared), moonCrossing(layout), finish(layout, shared)];
-
-/** Turns the car model into dots, away from the page's own thread. */
-async function carDots(url: string, count: number, signal: AbortSignal): Promise<CarDots> {
+/** Hands work to a worker, away from the page's own thread. */
+const ask = <A>(worker: Worker, message: unknown, move: Transferable[], signal: AbortSignal) => new Promise<A>((ok, no) => { worker.onmessage = e => ok(e.data); worker.onerror = e => no(new Error(e.message || 'worker')); signal.addEventListener('abort', () => no(signal.reason)); worker.postMessage(message, move); }).finally(() => worker.terminate());
+/** The car model as dots. */
+async function carDots(url: string, count: number, signal: AbortSignal) {
   const answer = await fetch(url, { signal }); if (!answer.ok) throw new Error(`car model: ${answer.status}`);
-  const buf = await answer.arrayBuffer(), worker = new Worker(new URL('../dots/sample.worker.ts', import.meta.url), { type: 'module' });
-  try { return await new Promise((ok, no) => { worker.onmessage = e => ok(e.data); worker.onerror = e => no(new Error(e.message || 'worker')); signal.addEventListener('abort', () => no(signal.reason)); worker.postMessage({ buf, count }, [buf]); }); } finally { worker.terminate(); }
+  const buf = await answer.arrayBuffer();
+  return ask<CarDots>(new Worker(new URL('../dots/sample.worker.ts', import.meta.url), { type: 'module' }), { buf, count }, [buf], signal);
 }
+/** Everything that stands beside the road. */
+const beside = (plan: Plan, signal: AbortSignal) => ask<Baked>(new Worker(new URL('../world/trackside.worker.ts', import.meta.url), { type: 'module' }), plan, [], signal);
 
 export async function mountLap(o: LapOptions): Promise<LapHandle> {
   const phone = matchMedia('(pointer: coarse)').matches, base = import.meta.env.BASE_URL.replace(/\/?$/, '/'), off = new AbortController(), { signal } = off;
   let canvas = o.canvas;
   if (canvas.getContext('webgl2')?.isContextLost()) { const fresh = canvas.cloneNode() as HTMLCanvasElement; canvas.replaceWith(fresh); canvas = fresh; } // a lost canvas can not be used again
   let layout = layoutNow(); const stage = new Stage(canvas, layout, base), gov = new Governor(phone ? PHONE_STEPS : STEPS, phone ? 'phone' : 'laptop');
-  let failed = false; const fail = (why: string) => { if (failed) return; failed = true; stop(); o.onFail(why); };
+  let board: Plan | undefined, failed = false; const fail = (why: string) => { if (failed) return; failed = true; stop(); o.onFail(why); };
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('context'); }, { signal });
 
   let tops: number[] = [], hold = 0, target = 0;
-  const measure = () => { tops = o.stops.map(s => s.offsetTop); hold = (tops[1]! - tops[0]!) / 4; read(); }; // text stays pinned for the first quarter of a leg
+  const measure = () => { tops = o.stops.map(s => s.offsetTop); hold = HOLD * innerHeight; read(); };
   const read = () => { target = placeFromScroll(tops, hold, scrollY); };
   const fit = () => { stage.resize(innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio); };
 
-  measure(); let f = startFollow(target), shown = '', raf = 0, last = 0, clock = 0, paused = false, warm = -1, idle = 0;
+  measure(); let f = startFollow(target), shown = '', raf = 0, last = 0, clock = 0, paused = false;
   const ptr = stage.shared.uPtr!.value; let push = 0;
   const id = (p: number) => o.stops[Math.round(p)]!.dataset.stop!;
-  const tell = () => { const at = id(f.phase === 'out' ? target : f.pos); if (at !== shown) { shown = at; o.onStop(at); } o.onProgress(f.phase === 'out' ? target : f.pos); };
-  const later = window.requestIdleCallback ?? ((g: () => void) => window.setTimeout(g, 120)), dropLater = window.cancelIdleCallback ?? window.clearTimeout;
-  /** While a stop is at rest, get the road ahead and behind ready. */
-  const warmUp = () => { const i = Math.round(f.pos); if (warm === i || f.vel || f.phase !== 'drive') return; warm = i; dropLater(idle); const todo = [i, i - 1].filter(j => j >= 0 && j < o.stops.length - 1); const next = () => { const j = todo.shift(); if (j === undefined || signal.aborted) return; stage.prepare(j); idle = later(next); }; idle = later(next); };
-
+  const leg = (p: number) => Math.min(o.stops.length - 2, Math.max(0, Math.floor(p)));
+  const tell = () => { const p = f.phase === 'out' ? target : f.pos, at = id(p), i = leg(p); if (at !== shown) { shown = at; o.onStop(at); } o.onProgress(i + share(i, p - i)); };
   /** Time of one picture, the better of two. */
   const work = (fade = f.fade) => Math.min(stage.cost(f.pos, clock, fade), stage.cost(f.pos, clock, fade));
-  const buildAll = async () => { for (let i = 0; i < o.stops.length && !signal.aborted; i++) { stage.build(i); await new Promise(r => setTimeout(r)); } stage.prepare(Math.round(f.pos)); };
+  const buildAll = async () => { for (let i = 0; i < o.stops.length && !signal.aborted; i++) { stage.build(i); await new Promise(r => setTimeout(r)); } };
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame); const ms = last ? now - last : 16.7; last = now; const dt = Math.min(ms / 1000, .1); clock += dt;
-    f = follow(f, target, dt); push += ((ptr.w ? 1 : 0) - push) * Math.min(1, dt * 5); ptr.z = push; tell();
+    f = follow(f, target, dt, SECONDS[leg(target < f.pos ? f.pos - 1e-6 : f.pos)]); push += ((ptr.w ? 1 : 0) - push) * Math.min(1, dt * 5); ptr.z = push; tell();
     try { stage.draw(f.pos, clock, f.fade); } catch (e) { console.error(e); fail('error'); return; }
-    warmUp(); const verdict = gov.frame(ms, work); if (verdict === 'give-up') fail('slow'); else if (verdict === 'changed') stage.quality(gov.now, devicePixelRatio);
+    const verdict = gov.frame(ms, work); if (verdict === 'give-up') fail('slow'); else if (verdict === 'changed') stage.quality(gov.now, devicePixelRatio);
   }
   const run = () => { if (!raf && !paused && !failed && !document.hidden) { last = 0; gov.rest(); raf = requestAnimationFrame(frame); } };
   function stop() { cancelAnimationFrame(raf); raf = 0; }
 
   try {
-    stage.setStops(scenes(layout)); fit(); stage.quality(gov.now, devicePixelRatio);
-    const car = await carDots(base + 'lap/car.bin', phone ? 110000 : 190000, signal); stage.setCar(car);
+    stage.setStops(stops); fit(); stage.quality(gov.now, devicePixelRatio);
+    const side = (async () => { const [s, photos] = await Promise.all([signs(o.names, o.more), Promise.all(o.photos.map(photo))]); board = { tall: false, thin: phone ? .7 : 1, signs: s, photos: photos.filter(p => !!p) }; return beside({ ...board, tall: layout === 'tall' }, signal); })();
+    const [car, made] = await Promise.all([carDots(base + 'lap/car.bin', phone ? 110000 : 190000, signal), side]); if (signal.aborted) throw signal.reason; stage.setCar(car); stage.setTrackside(made);
     // draw unseen until the moon has arrived too, then swap the still for the live picture
     const from = performance.now(); measure(); f = startFollow(target); await buildAll(); await new Promise<void>(done => { const wait = () => { stage.draw(f.pos, 0, 0); if (signal.aborted || stage.ready(Math.round(f.pos)) || performance.now() - from > 4000) done(); else setTimeout(wait, 40); }; wait(); });
     if (failed) throw new Error('context lost while starting');
@@ -65,7 +69,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   } catch (e) { off.abort(); stop(); stage.dispose(); throw e; }
 
   addEventListener('scroll', read, { passive: true, signal });
-  addEventListener('resize', () => { const l = layoutNow(); if (l !== layout) { layout = l; stage.setStops(scenes(l), l); warm = -1; void buildAll(); } fit(); requestAnimationFrame(measure); }, { signal });
+  addEventListener('resize', () => { const l = layoutNow(); if (l !== layout) { layout = l; stage.setStops(stops, l); void buildAll(); if (board) beside({ ...board, tall: l === 'tall' }, signal).then(b => { if (l === layout) stage.setTrackside(b); }).catch(() => {}); } fit(); requestAnimationFrame(measure); }, { signal });
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : run()), { signal });
   addEventListener('ui:overlay', e => ((e as CustomEvent<{ open: boolean }>).detail.open ? handle.pause() : handle.resume()), { signal });
   if (!phone) {
@@ -75,10 +79,11 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   const handle: LapHandle = {
     goTo(to) { const i = o.stops.findIndex(s => s.dataset.stop === to); if (i < 0) return; scrollTo({ top: tops[i]!, behavior: 'instant' }); read(); },
     pause() { paused = true; stop(); }, resume() { paused = false; run(); },
-    destroy() { failed = true; stop(); off.abort(); dropLater(idle); stage.dispose(); },
+    destroy() { failed = true; stop(); off.abort(); stage.dispose(); },
   };
   for (const s of o.stops) s.style.setProperty('--still', '0');
   if (document.documentElement.matches('[data-map], [data-panel]')) paused = true;
   stage.draw(f.pos, 0, 1); tell(); run();
+  if (import.meta.env.PUBLIC_LAB) Object.assign(window, { lab: { stage, stop, seconds: SECONDS, jump: (i: number) => { scrollTo(0, tops[i]!); read(); f = startFollow(i); } } }); // only for tools/capture.mjs
   return handle;
 }

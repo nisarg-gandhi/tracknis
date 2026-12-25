@@ -1,10 +1,11 @@
 import { keepInside, moving, one, overlay, plain } from './dom';
 import { isStop, type StopId } from '../data/stops';
+import { pitShown } from './pit';
 
 interface Saved { panel?: string; depth?: number }
 
 /**
- * A project write-up over the scene. It shows the project page's own HTML and keeps the address bar right, so back,
+ * A project write-up or the pit lane over the scene. It shows the project page's own HTML and keeps the address bar right, so back,
  * forward, refresh and sharing work. `depth` counts the write-ups opened since the lap, for "Back to the track".
  */
 export function createPanel(home: string, goTo: (id: StopId) => void) {
@@ -13,8 +14,9 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
   const title = document.title;
   let shown = '', asked = 0;
 
-  const address = (slug: string) => `${home}work/${slug}/`;
-  const slugOf = (path: string) => (path.startsWith(`${home}work/`) ? path.slice(home.length + 5).replace(/\/$/, '') : '');
+  const PIT = 'pit-lane';
+  const address = (slug: string) => `${home}${slug === PIT ? '' : 'work/'}${slug}/`;
+  const slugOf = (path: string) => (path === address(PIT) ? PIT : path.startsWith(`${home}work/`) ? path.slice(home.length + 5).replace(/\/$/, '') : '');
   const saved = () => (history.state ?? {}) as Saved;
 
   function get(slug: string) {
@@ -39,6 +41,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
       if (push) history.pushState({ panel: slug, depth: (saved().depth ?? 0) + 1 } satisfies Saved, '', address(slug));
       const wasOpen = !box.hidden;
       box.innerHTML = page.html;
+      pitShown();
       box.hidden = false;
       box.scrollTop = 0;
       document.title = page.title;

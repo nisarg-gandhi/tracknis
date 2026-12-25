@@ -1,10 +1,9 @@
 ---
 import TrackLines from './TrackLines.astro';
 import Icon from './Icon.astro';
-import { DOTS, PIT_DOT, WIDTH, HEIGHT } from '../data/outline';
-import { RESUME, pitLaneOpen, url } from '../data/site';
-const NAMES: Record<string, string> = { 'start': 'Start and finish', 'moon-crossing': 'Moon crossing', 'pit-lane': 'Pit lane' };
-const dots = pitLaneOpen ? [...DOTS, PIT_DOT] : DOTS;
+import { DOTS, WIDTH, HEIGHT } from '../data/outline';
+import { RESUME } from '../data/site';
+const NAMES: Record<string, string> = { 'start': 'Start and finish', 'pit-lane': 'Pit lane' };
 const pc = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
 ---
 <div class="map" id="map" role="dialog" aria-modal="true" aria-label="Track menu" hidden>
@@ -13,10 +12,10 @@ const pc = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
     <div class="map-art">
       <TrackLines />
       <ul class="stops">
-        {dots.map((d) => (
+        {DOTS.map((d) => (
           <li data-at={d.id} style={`--x:${pc(d.at[0], WIDTH)};--y:${pc(d.at[1], HEIGHT)}`}>
-            <a href={d.id === 'pit-lane' ? url('pit-lane/') : `#${d.id}`} data-go={d.id === 'pit-lane' ? undefined : d.id}>
-              <span class="label"><span class="stop-name">{NAMES[d.id] ?? d.id}</span>{d.id === 'pit-lane' ? <span class="note">Music and photos</span> : <span class="note here-note" hidden>You are here</span>}</span>
+            <a href={`#${d.id}`} data-go={d.id}>
+              <span class="label"><span class="stop-name">{NAMES[d.id] ?? d.id}</span><span class="note here-note" hidden>You are here</span></span>
             </a>
           </li>
         ))}

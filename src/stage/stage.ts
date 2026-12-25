@@ -1,124 +1,128 @@
 // Owns the one canvas: size, camera, passes and quality. It is told where on the lap to draw; it never looks at the page.
 import * as T from 'three';
-import { makeLeg, onRoad, place, turn, type Leg } from '../scenes/leg';
-import { HEIGHTS, type Cam, type Layout, type SceneParts, type StopScene, type V3 } from '../scenes/types';
 import type { CarDots } from '../dots/sample.worker';
 import type { Step } from '../lap/quality';
-import { Car } from './car'; import { Ground } from './ground'; import { moon, stars } from './sky'; import { sharedUniforms } from './shared'; import { Finish } from './finish-pass';
+import { overview } from '../scenes/overview';
+import type { Cam, Frame, Layout, SceneParts, Stop, V3 } from '../scenes/types';
+import { MAST_GAP, POINTS, STEP, N, beside, car as carAt, centre, heading, lane, near0, read, BEND } from '../world/circuit';
+import { UNIT } from '../world/city';
+import { run } from '../world/drive';
+import type { Baked } from '../world/kit';
+import { Barriers } from './barriers';
+import { Car } from './car';
+import { Finish } from './finish-pass';
+import { Ground } from './ground';
+import { sharedUniforms } from './shared';
+import { moon, Skyline, stars, type Moon } from './sky';
+import { Trackside } from './trackside';
 
 const ss = (a: number, b: number, x: number) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const UP = new T.Vector3(0, 1, 0);
 interface Pose { o: T.Vector3; q: T.Quaternion; f: number; sx: number; sy: number }
 
-interface Moon { mesh: T.Points | null; missing?: boolean; at: T.Vector4; c: T.Vector3; x: T.Vector3; y: T.Vector3; own: { uSky: { value: number } } }
+/** Where a project stands: beside the road, on the right, facing the camera on the left. */
+export function frameOf(stop: Stop): Frame { const h = heading(stop.s), p = centre(stop.s), { scale: k, car, road } = stop.set!, c = -h[0], s = -h[1]; return { c, s, k, x: p[0] - k * (c * car - s * road), z: p[1] - k * (s * car + c * road) }; }
 
 export class Stage {
-  readonly shared = sharedUniforms();
-  readonly renderer: T.WebGLRenderer;
-  private scene = new T.Scene(); private cam3 = new T.Camera(); private ground: Ground; private car: Car | null = null; private finish: Finish;
-  private legs: Leg[] = []; private parts = new Map<string, SceneParts>(); private moons = new Map<string, Moon>();
-  private sky = { uSky: { value: 1 }, uMoonAt: { value: new T.Vector4(0, 1, 0, 0) }, uTurn: { value: new T.Vector2(1, 0) } }; private turns: number[] = [];
-  private w = 1; private h = 1; private step: Step = { dpr: 1, glow: true, dots: 1 }; private roll = 0; private lastS: number | null = null;
-  private stops: StopScene[] = [];
-  constructor(canvas: HTMLCanvasElement, public layout: Layout, private base: string) {
+  readonly shared = sharedUniforms(); readonly renderer: T.WebGLRenderer;
+  private scene = new T.Scene(); private cam3 = new T.Camera(); private ground: Ground; private walls: Barriers; private car: Car | null = null; private side: Trackside | null = null; private finish: Finish; private sky!: Skyline; private above!: ReturnType<typeof overview>;
+  private moon: Awaited<ReturnType<typeof moon>> | null = null; private moonMissing = false; private moonAt = { value: new T.Vector4() };
+  private stops: Stop[] = []; private frames: (Frame | null)[] = []; private parts = new Map<string, SceneParts>();
+  private w = 1; private h = 1; private step: Step = { dpr: 1, glow: true, dots: 1 }; private roll = 0; private lastS: number | null = null; private gone = false;
+  constructor(canvas: HTMLCanvasElement, public layout: Layout, base: string) {
     this.renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false; this.renderer.setClearColor(0x000000, 1); this.scene.matrixWorldAutoUpdate = false;
-    this.ground = new Ground(this.renderer, this.shared); this.finish = new Finish();
-    this.scene.add(this.ground.group, stars(this.shared, this.sky));
+    this.ground = new Ground(this.renderer, this.shared); this.walls = new Barriers(this.shared); this.finish = new Finish(); this.scene.add(this.ground.group, this.walls.group, stars(this.shared, this.moonAt));
+    moon(this.shared, base + 'lap/moon.webp').then(m => { if (this.gone) return m.dispose(); this.moon = m; this.scene.add(m.mesh); }).catch(() => { this.moonMissing = true; });
   }
-  private layLegs() { this.legs = []; this.turns = [0]; for (let i = 0; i < this.stops.length - 1; i++) { const l = makeLeg(this.stops[i], this.stops[i + 1]); this.legs.push(l); this.turns.push(this.turns[i] - Math.atan2(l.b.s, l.b.c)); } }
-  /** Puts other scenes on the road, for example when a phone is turned. */
-  setStops(make: (shared: Stage['shared']) => StopScene[], layout = this.layout) {
-    for (const p of this.parts.values()) { this.scene.remove(p.group); p.dispose(); } this.parts.clear();
-    for (const m of this.moons.values()) if (m.mesh) { this.scene.remove(m.mesh); m.mesh.geometry.dispose(); (m.mesh.material as T.Material).dispose(); } this.moons.clear();
-    this.ground.forget(); this.lastS = null; this.layout = layout; this.stops = make(this.shared); this.layLegs();
+  /** Puts the stops for a layout on the lap, for example when a phone is turned. */
+  setStops(make: (layout: Layout, shared: Stage['shared']) => Stop[], layout = this.layout) {
+    for (const p of this.parts.values()) { this.scene.remove(p.group); p.dispose(); } this.parts.clear(); if (this.sky) { this.scene.remove(this.sky.group, this.above.mesh); this.sky.dispose(); this.above.dispose(); }
+    this.layout = layout; this.lastS = null; this.stops = make(layout, this.shared); this.frames = this.stops.map(s => s.set ? frameOf(s) : null);
+    this.sky = new Skyline(this.shared, layout); this.above = overview(this.shared, layout === 'tall', this.stops[this.stops.length - 1]!.s); this.scene.add(this.sky.group, this.above.mesh);
   }
   setCar(d: CarDots) { this.car = new Car(this.shared, d); this.scene.add(this.car.group); }
+  setTrackside(b: Baked) { if (this.side) { this.scene.remove(this.side.group); this.side.dispose(); } this.side = new Trackside(this.shared, b); this.scene.add(this.side.group); }
 
   resize(w: number, h: number, dpr: number) {
-    this.w = w; this.h = h; const r = Math.min(dpr, this.step.dpr); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); const W = Math.floor(w * r), H = Math.floor(h * r); this.finish.resize(W, H); this.shared.uRes.value.set(W, H);
+    this.w = w; this.h = h; const r = Math.min(dpr, this.step.dpr); this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); const W = Math.floor(w * r), H = Math.floor(h * r); this.finish.resize(W, H); this.shared.uRes!.value.set(W, H);
     const tall = this.layout === 'tall'; // phones hold far more dots per unit, so dots are finer there
-    this.shared.uPx.value = H / 900; this.shared.uDens.value = tall ? 1.75 : 1.04; this.shared.uSize.value = tall ? Math.max(.76, .62 / (H / 900) * .84) : Math.max(1, .62 / (H / 900));
+    this.shared.uPx!.value = H / 900; this.shared.uDens!.value = tall ? 1.75 : 1.04; this.shared.uSize!.value = tall ? Math.max(.76, .62 / (H / 900) * .84) : Math.max(1, .62 / (H / 900));
   }
   quality(s: Step, dpr: number) { this.step = s; this.resize(this.w, this.h, dpr); }
   get size() { return { w: this.w, h: this.h }; }
 
-  /** Camera pose from a mockup-style description, placed by a frame (turn, scale, shift). */
-  private pose(c: Cam, f: { x: number; z: number; c: number; s: number; k: number }): Pose {
-    const at = (p: V3) => { const q = place(f, [p[0], p[2]]); return new T.Vector3(q[0], p[1] * f.k, q[1]); };
-    const o = at(c.o), z = at(c.t).sub(o).normalize(), x = new T.Vector3().crossVectors(z, new T.Vector3(0, 1, 0)).normalize(), y = new T.Vector3().crossVectors(x, z);
+  /** Camera from a mockup-style description, placed by a frame. */
+  private pose(c: Cam, f: Frame): Pose {
+    const at = (p: V3) => new T.Vector3(f.x + f.k * (f.c * p[0] - f.s * p[2]), p[1] * f.k, f.z + f.k * (f.s * p[0] + f.c * p[2]));
+    const o = at(c.o), z = at(c.t).sub(o).normalize(), x = new T.Vector3().crossVectors(z, UP).normalize(), y = new T.Vector3().crossVectors(x, z);
     if (c.roll) { const a = c.roll, X = x.clone(); x.multiplyScalar(Math.cos(a)).addScaledVector(y, -Math.sin(a)); y.multiplyScalar(Math.cos(a)).addScaledVector(X, Math.sin(a)); }
     // a window narrower than the mockup's shape gets a wider view, so the subject still fits
-    const asp = this.w / this.h, want = this.layout === 'tall' ? .462 : 1.6, k = Math.min(1, asp / want);
+    const want = this.layout === 'tall' ? .462 : 1.6, k = Math.min(1, this.w / this.h / want);
     return { o, q: new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z.negate())), f: c.f * k, sx: c.sh[0] * k, sy: c.sh[1] };
   }
   private blend(a: Pose, b: Pose, t: number): Pose { return { o: a.o.clone().lerp(b.o, t), q: a.q.clone().slerp(b.q, t), f: a.f * (b.f / a.f) ** t, sx: mix(a.sx, b.sx, t), sy: mix(a.sy, b.sy, t) }; }
-
-  /** The moon hangs at a fixed place in a stop's picture. Each leg has its own axes, so its direction is worked out again for the leg in use. */
-  private aimMoon(s: StopScene, frame: { x: number; z: number; c: number; s: number; k: number }) {
-    if (!s.moon) return; let m = this.moons.get(s.id);
-    const p = this.pose(s.cam, frame), k = p.f / s.cam.f, r = s.moon.r * k, X = new T.Vector3(1, 0, 0).applyQuaternion(p.q), Y = new T.Vector3(0, 1, 0).applyQuaternion(p.q), Z = new T.Vector3(0, 0, -1).applyQuaternion(p.q);
-    if (!m) {
-      const made: Moon = m = { mesh: null, at: new T.Vector4(), c: new T.Vector3(), x: new T.Vector3(), y: new T.Vector3(), own: { uSky: { value: 1 } } }, { at, hide } = s.moon, R = s.moon.r; this.moons.set(s.id, made);
-      moon(this.shared, this.base + 'lap/' + s.moon.file, made, made.own, Math.PI * (r * 450) ** 2, hide && ((u, v) => hide(at[0] + u * R, at[1] + v * R))).then(mesh => { if (this.moons.get(s.id) !== made) { mesh.geometry.dispose(); return; } made.mesh = mesh; this.scene.add(mesh); }).catch(() => { made.missing = true; });
-    }
-    m.c.copy(Z).multiplyScalar(p.f).addScaledVector(X, s.moon.at[0] * k - p.sx).addScaledVector(Y, s.moon.at[1] - p.sy); m.x.copy(X).multiplyScalar(r); m.y.copy(Y).multiplyScalar(r);
-    const D = m.c.length(); m.at.set(m.c.x / D, m.c.y / D, m.c.z / D, Math.cos(Math.atan(r / D))); return m;
+  /** Behind the car, on the road: it trails along the line the car took and looks into the corner ahead. */
+  private chase(s: number, pit: boolean): Pose {
+    const tall = this.layout === 'tall', back = tall ? 9.4 : 7.8, far = tall ? 10 : 15, at = (d: number, k: number, y: number): V3 => { const p = beside(d, lane(d, pit) * k); return [p[0], y, p[1]]; };
+    // looks at the middle of a long stretch of road ahead, so quick left-rights do not throw the view about
+    let bx = 0, bz = 0, b = 0, w = 0; for (let k = -2; k <= 2; k++) { const g = 1 - Math.abs(k) / 3.2, q = at(s + far + k * 6.5, .8, 0); bx += q[0] * g; bz += q[2] * g; b += read(BEND, s + 14 + k * 6) * g; w += g; }
+    const bend = b / w, o = at(s - back, .92, tall ? 3 : 2.45), t: V3 = [bx / w, tall ? 1.6 : 1.0, bz / w];
+    return this.pose({ o, t, f: tall ? 1.45 : 1.66, sh: [0, tall ? .10 : -.10], roll: bend * .7 }, { x: 0, z: 0, c: 1, s: 0, k: 1 });
   }
-
-  private partsOf(s: StopScene) { let p = this.parts.get(s.id); if (!p && s.build) { p = s.build(); p.group.matrixAutoUpdate = false; this.parts.set(s.id, p); this.scene.add(p.group); } return p; }
+  /** Looking from `o` at the car, `up` metres above the road. */
+  private watch(o: T.Vector3, car: { x: number; z: number }, up: number) { const w = new T.Vector3(o.x - car.x, o.y - up, o.z - car.z).normalize(), x = new T.Vector3().crossVectors(UP, w).normalize(); return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, new T.Vector3().crossVectors(w, x), w)); }
+  /** Where the car was in the last picture: -1..1 across and up, and how far away in metres. */
+  get carInView() { const S = this.shared as Record<string, { value: any }>, c = S.uCar!.value, v = new T.Vector4(c.x, .5, c.y, 1).applyMatrix4(S.uView!.value), far = -v.z; v.applyMatrix4(S.uProj!.value); return [v.x / v.w, v.y / v.w, far] as const; }
+  private aimMoon(a: Stop['moon'], b: Stop['moon'], t: number, up: number) {
+    const D = Math.PI / 180, az = mix(a.at[0], b.at[0], t) * D, el = mix(a.at[1], b.at[1], t) * D, r = mix(a.r, b.r, t), c = new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)), x = new T.Vector3().crossVectors(c, UP).normalize(), y = new T.Vector3().crossVectors(x, c);
+    const m: Moon = { c, x: x.multiplyScalar(r), y: y.multiplyScalar(r), at: this.moonAt.value.set(c.x, c.y, c.z, Math.cos(Math.atan(r))), show: a.show && b.show ? 1 : mix(a.show ? 1 - ss(.3, .6, t) : 0, b.show ? 1 : 0, ss(.35, .6, t)) };
+    if (m.show < .5) this.moonAt.value.w = 0; this.shared.uGlint!.value.set(Math.sin(az), -Math.cos(az), Math.atan(r), m.show); this.moon?.set(m, up); return m;
+  }
+  private partsOf(i: number) { const s = this.stops[i]!, f = this.frames[i]; if (!s.set || !f) return; let p = this.parts.get(s.id); if (!p) { p = s.set.build(); p.group.matrixAutoUpdate = false; p.group.matrix.set(f.k * f.c, 0, -f.k * f.s, f.x, 0, f.k, 0, 0, f.k * f.s, 0, f.k * f.c, f.z, 0, 0, 0, 1); p.group.matrixWorld.copy(p.group.matrix); this.parts.set(s.id, p); this.scene.add(p.group); } return p; }
 
   /** Makes a stop's dots and draws it once unseen. Done for every stop before the live view shows: the browser finishes shaders at their first use, which would stutter mid-drive. */
   build(i: number) { if (this.stops[i]) this.cost(i, 0, 0); }
   /** Draws one picture and waits for the graphics chip to finish it: the true cost in ms. */
   cost(pos: number, time: number, fade: number) { const g = this.renderer.getContext(), px = new Uint8Array(4), sync = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); sync(); const t = performance.now(); this.draw(pos, time, fade); sync(); return performance.now() - t; }
-
-  /** Gets the land of a leg ready ahead of time. */
-  prepare(i: number) { if (this.legs[i]) this.ground.prepare(this.legs[i]); }
-  ready(i: number) { const s = this.stops[i]; return !!this.car && (this.parts.get(s.id)?.ready?.() ?? true) && (!s.moon || !!(this.moons.get(s.id)?.mesh || this.moons.get(s.id)?.missing)); }
+  ready(i: number) { const s = this.stops[i]!; return !!this.car && !!this.side && (this.parts.get(s.id)?.ready?.() ?? true) && (!s.moon.show || !!this.moon || this.moonMissing); }
 
   /** Draws the lap at `pos` (0 = first stop, 1.5 = halfway from the second to the third). */
   draw(pos: number, time: number, fade = 1) {
-    const S = this.shared, last = this.legs.length, i = Math.min(last - 1, Math.floor(Math.max(0, pos))), t = Math.min(1, Math.max(0, pos - i)), leg = this.legs[i], A = leg.from, B = leg.to;
-    const go = this.ground.use(leg), cut = !!(A.cut || B.cut), m = cut ? (t < .5 ? 0 : 1) : ss(.22, .8, t), e = ss(0, 1, t), cs = mix(leg.carA, leg.carB, e), car = onRoad(leg, cs);
-    S.uTime.value = time; S.uMix.value = m;
-    [[A, leg.a, S.uLampA] as const, [B, leg.b, S.uLampB] as const].forEach(([s, f, L], k) => {
-      S.uKind.value[k] = HEIGHTS[s.height]; S.uFrame.value[k].set(f.x, f.z, f.c, f.s); S.uK.value[k] = f.k; S.uEdge.value[k] = s.edge; const d = turn(f, [s.light[0], s.light[2]]); S.uL.value[k].set(d[0], s.light[1], d[1]).normalize();
-      if (s.height === 'flat') { const bay = (k ? S.uBayB : S.uBayA).value; s.lamps.forEach((l, j) => bay[j].set(...l)); L.value.forEach((l: T.Vector4) => l.set(0, 0, 0, 0)); return; }
-      const near = k ? t : 1 - t; for (let j = 0; j < 5; j++) { const l = s.lamps[j]; if (!l) { L.value[j].set(0, 0, 0, 0); continue; } const q = place(f, [l[0], l[2]]); L.value[j].set(q[0], l[1] * f.k, q[1], l[3] * Math.min(1, Math.max(0, (near - .34 - j * .09) / .22))); }
-    });
-    // height of the road under the car, on the same blend the ground uses
-    const lx = A.height === 'chase' ? Math.max(0, car.x / leg.a.k - 16) : 0; S.uCarY.value = (1 - m) * .00033 * lx * lx * (1 - ss(300, 380, car.x)) ;
-    S.uCar.value.set(car.x, car.z, car.c, car.s);
-    const from = ss(.12, .5, t), to = ss(.5, .88, t), near0 = t < .5 ? A : B, streak = cut ? near0.streak : A.streak === B.streak ? A.streak : A.streak ? 1 - to : from; S.uBody.value = 1 - streak; S.uHead.value = mix(A.headlight, B.headlight, ss(.3, .85, t)); S.uTar.value = mix(A.height === 'dune' ? 0 : 1, B.height === 'dune' ? 0 : 1, m);
-    // three camera poses: leaving, following above the road, arriving
-    const at = (s: StopScene, f: Leg['a']) => s.onCar ? this.pose(s.cam, { x: car.x, z: car.z, c: car.c, s: car.s, k: s.scale }) : this.pose(s.cam, f);
-    const tall = this.layout === 'tall', pa = at(A, leg.a), pb = at(B, leg.b), above = this.pose({ o: [-19, 7.5, 3], t: [24, 0, 0], f: tall ? 1.75 : 1.8, sh: [0, 0] }, { x: car.x, z: car.z, c: car.c, s: car.s, k: 1 });
-    // arrive only as the car does: the closer the car is to its stop, the more the view belongs to that stop
-    const rest = Math.max(0, leg.carB - cs - 4), join = ss(0, .35, t), lift = S.uCarY.value;
-    const stop = onRoad(leg, leg.carB), side = tall || B.cam.f > 6, reach = side ? Math.max(10, Math.hypot(pb.o.x - stop.x, pb.o.z - stop.z) * .18) : 0;
-    const wo = join / (1 + (rest / (side ? reach : 11)) ** 1.6), wq = join / (1 + (rest / (side ? reach * .85 : 22)) ** 1.8);
-    if (A.onCar) pa.o.y += lift; above.o.y += lift; if (B.onCar) pb.o.y += lift;
-    const g = this.blend(pa, above, ss(.05, .55, t)), p = cut ? (t < .5 ? pa : pb) : this.blend(g, pb, wo);
-    // tall screens see little to the sides, so on them the view keeps turning towards the car on the way in
-    if (cut) { const lift2 = t < .5 ? ss(0, .5, t) * .5 : (1 - ss(.5, 1, t)) * -14; p.o.y += lift2; if (t < .5) p.f *= 1 - .12 * ss(0, .5, t); } // one place fades out, the next fades in with a slow rise
-    else if (tall || B.cam.f > 6 || A.cam.f > 6) { const see = new T.Matrix4().lookAt(p.o, new T.Vector3(car.x + car.c * 6, lift + 1, car.z + car.s * 6), new T.Vector3(0, 1, 0)); g.q.slerp(new T.Quaternion().setFromRotationMatrix(see), ss(.1, .4, t)); }
-    if (!cut) p.q.copy(g.q).slerp(pb.q, wq);
+    const S = this.shared as Record<string, { value: any }>, last = this.stops.length - 1, i = Math.min(last - 1, Math.floor(Math.max(0, pos))), t = Math.min(1, Math.max(0, pos - i)), A = this.stops[i]!, B = this.stops[i + 1]!, tall = this.layout === 'tall';
+    const pit = i >= 3, s = run(i, t), car = carAt(s, pit), onCar: Frame = { ...car, k: 1 }, end = B.on === 'lap', e = ss(.2, .8, t);
+    S.uTime!.value = time; S.uCar!.value.set(car.x, car.z, car.c, car.s); S.uHead!.value = mix(A.headlight, B.headlight, end ? ss(.55, .9, t) : e) + (A.on === 'lap' ? 0 : .45 * ss(.05, .3, t) * (1 - ss(.7, .95, t)) * (A.headlight < .9 ? 1 : 0));
+    // camera: leave the stop, drive behind the car, arrive. At a project it rides along beside the car, so the car can never outrun it
+    const at = (n: Stop, j: number): Pose => { const q = this.pose(n.cam, n.on === 'car' ? onCar : n.on === 'set' ? this.frames[j]! : { x: 0, z: 0, c: 1, s: 0, k: UNIT }); if (n.on === 'set') { const h = carAt(n.s, pit); q.o.x += car.x - h.x; q.o.z += car.z - h.z; } return q; }, behind = this.chase(s, pit);
+    const out = ss(0, .2, t), into = end ? 0 : ss(.74, 1, t);
+    let p = t <= 0 ? at(A, i) : this.blend(at(A, i), behind, out); if (into > 0) p = this.blend(p, at(B, i + 1), into);
+    // while the camera swings between a stop and the car's back, it keeps its eye on the car
+    const swing = Math.max(A.on === 'set' ? 1 - Math.abs(2 * out - 1) : 0, B.on === 'set' ? 1 - Math.abs(2 * into - 1) : 0); if (swing > 0) p.q.slerp(this.watch(p.o, car, tall ? 1.2 : 2.2), ss(0, .8, swing) * .8);
+    if (end) { // the crane: up and back while it keeps watching the car, then it turns to the whole lap and the bay
+      const k = ss(.40, 1, t), z = at(B, i + 1), y = p.o.y, q = p.q; p = this.blend(p, z, k); p.o.y = y * (z.o.y / y) ** ss(.24, .72, t);
+      const turn = ss(.58, 1, t);
+      p.q = q.clone().slerp(this.watch(p.o, car, .8), ss(.24, .42, t)).slerp(z.q, turn); p.sx = mix(behind.sx, z.sx, turn); p.sy = mix(behind.sy, z.sy, turn); }
     const view = new T.Matrix4().compose(p.o, p.q, new T.Vector3(1, 1, 1)).invert(), asp = this.w / this.h, n = .12, far = 4000;
-    S.uCam.value.copy(p.o); S.uView.value.copy(view); S.uF.value = p.f * 450; S.uProj.value.set(p.f / asp, 0, -p.sx / asp, 0, 0, p.f, -p.sy, 0, 0, 0, -(far + n) / (far - n), -2 * far * n / (far - n), 0, 0, -1, 0);
-    const look = new T.Vector3(0, 0, -1).applyQuaternion(p.q), down = Math.atan((1 + p.sy) / p.f) - Math.asin(look.y), bottom = down > .01 ? p.o.y / Math.tan(Math.min(1.5, down)) : 1e4;
-    this.ground.hides = near0.height !== 'flat'; // from high above, the black land would cover the city
-    this.ground.update(leg, t < .5 ? 'from' : 'to', { cam: p.o, look, bottom, f: p.f, asp, sx: p.sx, dens: S.uDens.value, F: p.f * 450 }, this.step.dots);
-    if (this.car) { this.car.group.visible = near0.car3d !== false; const c = this.car.own; const back = (s: StopScene) => s.streak ? s : null, sk = back(B) ?? back(A) ?? B; const near = t < .5 ? A : B, st = (near.studio ?? A.studio); c.uMoon.value.set(...st.moon).normalize(); c.uFill.value.set(...st.fill).normalize(); c.uStudio.value.set(...st.strip); c.uStreak.value = streak;
-      c.uTailK.value = A.streak && B.streak ? mix(A.scale, B.scale, ss(.3, .7, t)) : sk.scale; c.uTail.value = (A.streak && B.streak ? mix(A.tail * A.scale, B.tail * B.scale, ss(.3, .7, t)) : sk.tail * sk.scale); c.uCarS.value = cs; c.tPath.value = go.path; c.uPath.value.set(leg.step, leg.n);
-      if (this.lastS !== null && Math.abs(cs - this.lastS) < 20) this.roll -= (cs - this.lastS) / .335; this.lastS = cs; c.uRoll.value = this.roll % 6.28318; this.car.update(this.step.dots); }
-    for (const [k, s, f, near] of [[i, A, leg.a, 1 - t], [i + 1, B, leg.b, t]] as const) { const q = this.partsOf(s); if (q) { q.group.matrix.set(f.k * f.c, 0, -f.k * f.s, f.x, 0, f.k, 0, 0, f.k * f.s, 0, f.k * f.c, f.z, 0, 0, 0, 1); q.group.matrixWorld.copy(q.group.matrix); q.update(near, time); } void k; }
+    // the car stays clear of the edges: on a narrow phone the picture slides over a little when it would not
+    const c = new T.Vector3(car.x, .5, car.z).applyMatrix4(view), u = (p.f * c.x / -c.z + p.sx) / asp, edge = tall ? .45 : .55; if (c.z < -1 && Math.abs(u) > edge) p.sx -= (u - Math.sign(u) * edge) * asp * .9;
+    S.uCam!.value.copy(p.o); S.uView!.value.copy(view); S.uF!.value = p.f * 450; S.uProj!.value.set(p.f / asp, 0, -p.sx / asp, 0, 0, p.f, -p.sy, 0, 0, 0, -(far + n) / (far - n), -2 * far * n / (far - n), 0, 0, -1, 0);
+    const look = new T.Vector3(0, 0, -1).applyQuaternion(p.q), down = Math.atan((1 + p.sy) / p.f) - Math.asin(look.y), bottom = down > .01 ? p.o.y / Math.tan(Math.min(1.5, down)) : 1e4, high = p.o.y;
+    // the projects: lamps on the ground and dots, brighter the closer the car is
+    const fin = this.stops[last]!, dir = [fin.cam.t[0] - fin.cam.o[0], fin.cam.t[2] - fin.cam.o[2]]; S.uBay!.value.set(dir[0], dir[1], (tall ? 14.5 : 10.2) * UNIT, 0);
+    [[i, S.uLampA!], [i + 1, S.uLampB!]].forEach(([j, L], k) => { const stop = this.stops[j as number]!, f = this.frames[j as number], near = 1 - Math.min(1, Math.abs(s - stop.s) / 150), lamps = (L as { value: T.Vector4[] }).value; S.uK!.value[k] = f?.k ?? 1; for (let q = 0; q < 5; q++) { const l = stop.set?.lamps[q]; if (!l || !f) { lamps[q]!.set(0, 0, 0, 0); continue; } lamps[q]!.set(f.x + f.k * (f.c * l[0] - f.s * l[2]), l[1] * f.k, f.z + f.k * (f.s * l[0] + f.c * l[2]), l[3] * Math.min(1, Math.max(0, (near - .3 - q * .09) / .22))); } this.partsOf(j as number)?.update(near, time); });
     for (const [id, q] of this.parts) if (id !== A.id && id !== B.id) q.group.visible = false;
-    const ma = this.aimMoon(A, A.onCar ? { ...onRoad(leg, leg.carA), k: 1 } : leg.a), mb = this.aimMoon(B, leg.b);
-    for (const [id, q] of this.moons) if (q.mesh) { const v = id === A.id ? 1 - ss(.45, .8, t) : id === B.id ? ss(.55, .95, t) : 0; q.mesh.visible = v > 0; q.own.uSky.value = v; }
-    this.sky.uTurn.value.set(Math.cos(this.turns[i]), Math.sin(this.turns[i]));
-    this.sky.uMoonAt.value.copy((t < .5 ? ma : mb)?.at ?? new T.Vector4(0, 1, 0, 0));
-    this.finish.render(this.renderer, this.scene, this.cam3, this.step.glow, fade * (cut ? ss(0, .22, Math.abs(t - .5)) : 1));
+    // the road point nearest the camera, for the walls
+    let best = 1e9, cs = s; for (let k = -140; k <= 60; k += 2) { const q = POINTS[((Math.round((s + k) / STEP) % N) + N) % N]!, d = Math.hypot(q[0] - p.o.x, q[1] - p.o.z); if (d < best) { best = d; cs = s + k; } }
+    const h = heading(cs), v = { cam: p.o, look, bottom, f: p.f, asp, sx: p.sx, dens: S.uDens!.value, F: p.f * 450 };
+    this.ground.update(v, this.step.dots); this.walls.update(cs, h[0] * look.x + h[1] * look.z, high, this.step.dots); this.side?.update(v, this.step.dots, 1);
+    this.above.show(ss(22, 110, high)); this.sky.own.uAll.value = mix(A.city, B.city, e); this.sky.own.uHigh.value = ss(20, 120, high); this.aimMoon(A.moon, B.moon, end ? ss(.3, 1, t) : t, high > 20 ? -high / 1500 : -.002);
+    if (this.car) {
+      const c = this.car.own, w = end ? 0 : ss(.3, .7, t), u = (k: 'moon' | 'fill') => A.studio[k].map((q, j) => mix(q, B.studio[k][j]!, w)) as V3; c.uMoon!.value.set(...u('moon')).normalize(); c.uFill!.value.set(...u('fill')).normalize(); c.uStudio!.value.set(...A.studio.strip.map((q, j) => mix(q, B.studio.strip[j]!, w)));
+      // the mast ahead sweeps its light over the car as it passes
+      const q = near0(s) / MAST_GAP, d = (Math.round(q) - q) * MAST_GAP, inPit = pit && near0(s) > -150 && near0(s) < -20; c.uSweep!.value.set(d, 9, inPit ? -3 : 3, inPit ? .5 : .75);
+      const ds = this.lastS === null ? 0 : s - this.lastS; if (Math.abs(ds) < 20) this.roll -= ds / .335; this.lastS = s; c.uRoll!.value = this.roll % 6.28318; c.uSteer!.value = Math.atan(3.6 * read(BEND, s + 2)) * 1.3; c.uWake!.value = .5 * ss(.02, .25, t) * (1 - ss(.75, .98, t)) + (i === 0 && t < .2 ? .25 : 0); this.car.update(this.step.dots); }
+    this.finish.render(this.renderer, this.scene, this.cam3, this.step.glow, fade);
   }
-  dispose() { for (const p of this.parts.values()) p.dispose(); for (const m of this.moons.values()) m.mesh?.geometry.dispose(); this.car?.dispose(); this.ground.dispose(); this.finish.dispose(); this.renderer.dispose(); }
+  dispose() { this.gone = true; for (const p of this.parts.values()) p.dispose(); this.moon?.dispose(); this.side?.dispose(); this.sky?.dispose(); this.above?.dispose(); this.car?.dispose(); this.walls.dispose(); this.ground.dispose(); this.finish.dispose(); this.renderer.dispose(); }
 }

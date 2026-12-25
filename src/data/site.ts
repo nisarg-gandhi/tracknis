@@ -5,8 +5,10 @@ export const GITHUB = 'https://github.com/nisarg-gandhi';
 export const LINKEDIN = 'https://www.linkedin.com/in/gandhi-nisarg';
 export const TRACK_SOURCE = 'https://github.com/bacinger/f1-circuits';
 
-/** Turn on only when the pit lane has music or photos. While false, nothing on the site mentions or links to it. */
-export const pitLaneOpen: boolean = false;
+/** A Spotify playlist, album or song address (https://open.spotify.com/playlist/...). While empty, the music garage says it is not open yet. */
+export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? '';
+export const PIT_LINE = 'A few smaller things I’ve built are in the workshop.';
+export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 
 export const HEADLINE = 'I’m looking for an AI and machine learning internship for summer 2027.';
 export const LAP_HEADLINE = 'I’m Nisarg. I’m looking for an AI and machine learning internship for summer 2027.';

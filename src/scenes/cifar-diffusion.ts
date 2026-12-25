@@ -2,7 +2,7 @@
 // Each pixel follows the real rule of a diffusion model: picture x sqrt(a) + noise x sqrt(1 - a), with the standard linear schedule.
 import * as T from 'three';
 import { blackMaterial, dotMaterial, gauss, points, seeded, solid, type Uniforms } from '../stage/shared';
-import type { Layout, SceneParts, StopScene, V2, V4 } from './types';
+import type { SceneParts, Set, V4 } from './types';
 
 const STEPS = [1000, 400, 200, 80, 0];
 const kept = (t: number) => { let a = 1; for (let i = 0; i < t; i++) a *= 1 - (1e-4 + (.02 - 1e-4) * i / 999); return a; };
@@ -13,17 +13,12 @@ function picture(u: number, v: number) {
   const hx = (u - .56) / .33, hy = (v - .665) / .10; if (hy > 0 && hy < 1 && abs(hx + .02) < 1 - .35 * hy) l = hy < .25 ? .95 : .04 + .02 * hy; if (abs(u - .555) < .010 && v > .14 && v < .67) l = .9;
   if (v > .16 && v < .625) { const k = (v - .16) / .465; if (u < .54 && u > .54 - .23 * k) l = .95 - .35 * (.54 - u) / .23; if (u > .575 && u < .575 + .27 * k ** 1.15) l = .62 - .35 * (u - .575) / .27; } return l * 2 - 1;
 }
-export function cifarDiffusion(layout: Layout, shared: Uniforms): StopScene {
-  const tall = layout === 'tall'; let screens: V4[], S: number; const road: V2[] = [];
-  if (tall) { S = 4; const f = 2.38, sz = [.115, .16, .215, .285, .67], vx = [-.14, .33, .10, -.24, 0]; screens = sz.map((s, i) => { const d = S * f / s; return [vx[i] * d / f, S / 2 + .12, 14 - d, S] as V4; }); for (let x = -19; x <= 22; x += .4) road.push([x, 14 - 7.6 * f / 1.52 + .2 * Math.sin(x * .3 + .2)]); }
-  else { S = 8.8; const Z = [-27, -13, -2, 7, 13.5], w = Z.map(z => S * 1.9 / (31 - z)), gap = .13, tot = w.reduce((a, b) => a + b) + gap * 4; let u = -tot / 2; screens = Z.map((z, i) => { const v = u + w[i] / 2; u += w[i] + gap; return [v * (31 - z) / 1.9, S / 2 + .35, z, S] as V4; }); for (let x = -42; x <= 46; x += .5) road.push([x, 21.5 + .5 * Math.sin(x * .10 + .2)]); }
-  return {
-    id: 'cifar-diffusion', scale: tall ? 7.4 : 3.26, road, car: tall ? (1.2 + 19) / .4 : (4 + 42) / .5, height: 'plain', seed: 5.2, light: [-.4, .75, .2], edge: tall ? .5 : .42, streak: 1, tail: tall ? 4.5 : 16, headlight: 0,
-    lamps: screens.map((p, i) => tall ? [p[0], 1.2, p[2] + 1.9, .13 + .02 * i] : [p[0], 2.2, p[2] + 3.4, .17 + .03 * i]),
-    cam: tall ? { o: [0, 7.6, 14], t: [0, 7.6, 0], f: 2.05, sh: [0, .76] } : { o: [0, 4.3, 31], t: [0, 4.9, 0], f: 1.9, sh: [0, .02] },
-    studio: { moon: [.98, .20, -.12], fill: [-.80, .42, .62], strip: [.25, .42, .42, .62] },
-    build: () => build(tall, screens, S, shared),
-  };
+export function cifarDiffusion(tall: boolean, shared: Uniforms): Set {
+  let screens: V4[], S: number;
+  if (tall) { // four small ones in a row high up, the finished picture large below them; seen from [1.2, 1.15, 19.2]
+    S = 6; const f = 1.5, sz = [.15, .17, .19, .215, .56], vx = [-.345, -.15, .066, .305, 0]; screens = sz.map((s, i) => { const d = S * f / s, v = i < 4 ? .665 + s / 2 : .06 + s / 2; return [1.2 - 1.2 * d / 19.2 + vx[i]! * d / f, 1.15 + v * d / f, 19.2 - d, S] as V4; }); }
+  else { S = 8.8; const Z = [-27, -13, -2, 7, 13.5], w = Z.map(z => S * 1.9 / (31 - z)), gap = .13, tot = w.reduce((a, b) => a + b) + gap * 4; let u = -tot / 2; screens = Z.map((z, i) => { const v = u + w[i] / 2; u += w[i] + gap; return [v * (31 - z) / 1.9, S / 2 + .35, z, S] as V4; }); }
+  return { lamps: screens.map((p, i) => tall ? [p[0], 1.2, p[2] + 1.9, .13 + .02 * i] : [p[0], 2.2, p[2] + 3.4, .17 + .03 * i]), build: () => build(tall, screens, S, shared) };
 }
 function build(tall: boolean, screens: V4[], S: number, shared: Uniforms): SceneParts {
   const group = new T.Group(), r = seeded(29), own: Uniforms = { uModel: { value: new T.Matrix4() }, uShow: { value: new Float32Array(5) } };

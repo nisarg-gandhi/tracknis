@@ -8,6 +8,9 @@ interface LapOptions {
   canvas: HTMLCanvasElement;
   stops: HTMLElement[];
   onStop(id: string): void;
+  names: Record<string, string>;
+  more: string[];
+  photos: string[];
   onProgress(p: number): void;
   onFail(reason: string): void;
 }
@@ -46,7 +49,7 @@ export function createLap(failed: (reason: string) => void) {
     queued = false;
     if (moving()) {
       place = progressAt(scrollY, tops);
-      stops.forEach((s, i) => s.style.setProperty('--text', textOpacity(place, i).toFixed(3)));
+      stops.forEach((s, i) => s.style.setProperty('--text', textOpacity((scrollY - tops[i]!) / innerHeight).toFixed(3)));
       if (handle) return;
       draw(settle(place));
       setCurrent(STOPS[Math.round(place)]!);
@@ -85,8 +88,9 @@ export function createLap(failed: (reason: string) => void) {
     try {
       const { mountLap } = await load();
       if (mine !== run || !moving()) return;
+      const canvas = one<HTMLCanvasElement>('#lap');
       const made = await mountLap({
-        canvas: one<HTMLCanvasElement>('#lap'),
+        canvas, ...JSON.parse(canvas.dataset.signs!),
         stops,
         onStop: (id) => { if (mine === run && isStop(id)) setCurrent(id); },
         onProgress: (p) => { if (mine === run) draw(p); },

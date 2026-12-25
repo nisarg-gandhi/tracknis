@@ -1,0 +1,33 @@
+// How the car drives the lap: where it stops, and how fast it goes in between. Slow through corners, quick on the straights.
+import { BEND, LENGTH, PIT, STAGE, read } from './circuit';
+
+/** The stops in metres along the lap, in order: start, the three projects, the pit box, just past the line. */
+export const AT = [-9, STAGE['serving-labs'], STAGE.stylelens, STAGE['cifar-diffusion'], LENGTH + PIT.box, LENGTH + 34];
+/** Metres a second and metres a second squared: top speed, grip in corners, pulling away, braking. */
+const TOP = 92, GRIP = 70, PULL = 34, BRAKE = 76;
+/** The last leg is short, but the camera climbs above the whole lap while it lasts. */
+const LAST = 6;
+const STEPS = 480;
+
+/** One leg: seconds it takes at full speed, and the distance after each equal share of that time. */
+function leg(from: number, to: number) {
+  const n = Math.ceil((to - from) * 2), d = (to - from) / n, v = Array.from({ length: n + 1 }, (_, j) => Math.min(TOP, Math.sqrt(GRIP / Math.max(1e-4, Math.abs(read(BEND, from + j * d))))));
+  v[0] = v[n] = 2.5;
+  for (let j = 1; j <= n; j++) v[j] = Math.min(v[j]!, Math.sqrt(v[j - 1]! ** 2 + 2 * PULL * d));
+  for (let j = n - 1; j >= 0; j--) v[j] = Math.min(v[j]!, Math.sqrt(v[j + 1]! ** 2 + 2 * BRAKE * d));
+  const time = [0]; for (let j = 0; j < n; j++) time.push(time[j]! + 2 * d / (v[j]! + v[j + 1]!));
+  const total = time[n]!, at = new Float64Array(STEPS + 1); let j = 0;
+  for (let i = 0; i <= STEPS; i++) { const t = i / STEPS * total; while (j < n - 1 && time[j + 1]! < t) j++; at[i] = from + d * (j + Math.min(1, (t - time[j]!) / (time[j + 1]! - time[j]!))); }
+  return { seconds: total, at };
+}
+const legs = AT.slice(1).map((to, i) => leg(AT[i]!, to));
+/** The shortest time each leg takes, however fast the page is scrolled. */
+export const SECONDS = legs.map((l, i) => (i === legs.length - 1 ? LAST : l.seconds));
+/** Where the car is after a share `t` of the time between stop `i` and the next. */
+export function run(i: number, t: number) { const a = legs[i]!.at, u = Math.min(1, Math.max(0, t)) * STEPS, k = Math.min(STEPS - 1, Math.floor(u)); return a[k]! + (a[k + 1]! - a[k]!) * (u - k); }
+/** The same as a share of the road between the two stops. */
+export const share = (i: number, t: number) => (run(i, t) - AT[i]!) / (AT[i + 1]! - AT[i]!);
+
+/** Screens of scrolling before the car leaves a stop, and in all for each leg. */
+export const HOLD = .35;
+export const SCREENS = SECONDS.map(s => Math.round((HOLD + s / 3.4) * 20) / 20);
