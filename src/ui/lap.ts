@@ -1,6 +1,6 @@
-import type { WheelHandle } from '../lap/index';
+import type { High, WheelHandle } from '../lap/index';
 import type { Report } from '../race/wheel';
-import { STOPS, isStop, type StopId } from '../data/stops';
+import { STOPS, isStop, type Place } from '../data/stops';
 import { all, isOpen, moving, one, root } from './dom';
 import { outline } from './outline';
 import { progressAt, scrollAt, settle, textOpacity } from './progress';
@@ -15,6 +15,7 @@ interface LapOptions {
   photos: string[];
   onProgress(p: number): void;
   onFail(reason: string): void;
+  onHigh(v: High | null): void;
   onWheel(report: Report | null): void;
   playing(): boolean;
   from?: number;
@@ -28,14 +29,14 @@ const load = import.meta.env.PUBLIC_LAP === 'test'
   : Object.values(import.meta.glob<LapModule>('../lap/index.ts'))[0];
 
 /** The page as a lap: which stop we are at, how far along, text fades, and the 3D when it is running. */
-export function createLap(failed: (reason: string) => void, wheel: (report: Report | null) => void, ready: () => void) {
-  const stops = all<HTMLElement>('[data-stop]');
+export function createLap(failed: (reason: string) => void, wheel: (report: Report | null) => void, ready: () => void, landing: { show(v: High | null): void; rest(): void }) {
+  const stops = all<HTMLElement>('[data-stop]'), high = one('#landing');
   const draw = outline();
-  let tops: number[] = [], place = 0, current: StopId = 'start', handle: LapHandle | undefined, run = 0, queued = false, moved = 0;
+  let tops: number[] = [], place = 0, current: Place = 'landing', handle: LapHandle | undefined, run = 0, queued = false, moved = 0;
 
   const measure = () => { tops = stops.map((s) => s.offsetTop); };
 
-  function setCurrent(id: StopId) {
+  function setCurrent(id: Place) {
     // The address names a stop only while the visitor is there, so a reload later does not go back to it. Waits, because places change quickly after a jump.
     if (id !== current) {
       clearTimeout(moved);
@@ -46,6 +47,7 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     }
     current = id;
     root.dataset.now = id;
+    high.toggleAttribute('data-current', id === 'landing');
     for (const s of stops) s.toggleAttribute('data-current', s.dataset.stop === id);
     // On the map, the finish is the start line.
     const spot = id === 'finish' ? 'start' : id;
@@ -58,6 +60,8 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     }
   }
 
+  const placed = (p: number): Place => (p < -.5 ? 'landing' : STOPS[Math.max(0, Math.round(p))]!);
+
   function update() {
     queued = false;
     if (moving()) {
@@ -65,15 +69,15 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
       stops.forEach((s, i) => s.style.setProperty('--text', textOpacity((scrollY - tops[i]!) / innerHeight).toFixed(3)));
       if (handle) return;
       draw(settle(place));
-      setCurrent(STOPS[Math.round(place)]!);
+      setCurrent(placed(place));
     } else {
       // The still version: the section that has reached the upper part of the window.
-      let i = 0;
+      let i = high.getBoundingClientRect().bottom > innerHeight * 0.45 ? -1 : 0;
       stops.forEach((s, j) => { if (s.offsetParent && s.getBoundingClientRect().top < innerHeight * 0.45) i = j; });
       if (scrollY + innerHeight >= root.scrollHeight - 2) i = stops.length - 1;
       place = i;
-      draw(i);
-      setCurrent(STOPS[i]!);
+      draw(Math.max(0, i));
+      setCurrent(placed(i));
     }
   }
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
@@ -87,15 +91,15 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     later();
   });
 
-  function jump(id: StopId) {
-    const i = STOPS.indexOf(id), s = stops[i]!;
-    if (moving()) scrollTo({ top: tops[i]!, behavior: 'instant' });
-    else if (id === 'start') scrollTo({ top: 0, behavior: 'instant' });
+  function jump(id: Place) {
+    const i = id === 'landing' ? -1 : STOPS.indexOf(id), s = stops[i];
+    if (!s) scrollTo({ top: 0, behavior: 'instant' });
+    else if (moving()) scrollTo({ top: tops[i]!, behavior: 'instant' });
     else s.scrollIntoView({ behavior: 'instant' });
     update();
   }
 
-  /** `from`: where the car waits, if not where the page is. */
+  /** `from`: where the visitor is when it appears, if not where the page is. */
   async function mount(from?: number) {
     if (!load || handle) return;
     const mine = ++run;
@@ -107,7 +111,8 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
         canvas, ...JSON.parse(canvas.dataset.signs!),
         stops,
         from,
-        onStop: (id) => { if (mine === run && isStop(id)) setCurrent(id); },
+        onStop: (id) => { if (mine === run && (id === 'landing' || isStop(id))) setCurrent(id); },
+        onHigh: (v) => { if (mine === run) landing.show(v); },
         onProgress: (p) => { if (mine === run) draw(p); },
         onFail: (reason) => { if (mine === run) failed(reason); },
         playing: () => root.hasAttribute('data-playing'),
@@ -127,6 +132,7 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     const old = handle;
     handle = undefined;
     delete root.dataset.lap;
+    landing.rest();
     if (root.dataset.drive) wheel(null);
     for (const s of stops) s.style.removeProperty('--still');
     try { old?.destroy(); } catch (error) { console.error(error); }
@@ -141,8 +147,8 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     /** Only while the 3D runs. */
     get wheel() { return handle?.wheel; },
     /** Where the scroll is, even if the 3D is still catching up. */
-    get near() { return STOPS[Math.round(moving() ? progressAt(scrollY, tops) : place)]!; },
-    goTo(id: StopId) { handle ? handle.goTo(id) : jump(id); },
+    get near() { return placed(moving() ? progressAt(scrollY, tops) : place); },
+    goTo(id: Place) { handle ? handle.goTo(id) : jump(id); },
   };
 }
 export type Lap = ReturnType<typeof createLap>;

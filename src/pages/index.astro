@@ -7,6 +7,7 @@ import TrackLines from '../components/TrackLines.astro';
 import TrackMenu from '../components/TrackMenu.astro';
 import Race from '../components/Race.astro';
 import Icon from '../components/Icon.astro';
+import Landing from '../components/Landing.astro';
 import motion from '../ui/motion-early.js?raw';
 import { EMAIL, GITHUB, HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, SUBLINE, TRACK_SOURCE, url } from '../data/site';
 import { PHOTOS } from '../data/photos';
@@ -22,19 +23,17 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', 'about': 'About m
   <button class="mini" type="button" data-map-open aria-haspopup="dialog" aria-label="Open the track menu"><TrackLines /></button>
   <canvas id="lap" aria-hidden="true" data-signs={JSON.stringify(signs)}></canvas>
   <main>
-    <section data-stop="start" id="start" style={long(0)} data-current>
+    <Landing projects={work.map((p) => ({ id: p.id, title: p.data.title, line: p.data.line }))} />
+
+    <section data-stop="start" id="start" style={long(0)}>
       <div class="run"><div class="pin"><div class="text w" data-clear>
-        <h1>{NAME}</h1>
-        <div class="row if-still">
-          <a class="btn full" href={url('pit-lane/#about')}>About me</a><a class="btn" href={RESUME}>Resume</a><a class="btn" href="#finish">Contact</a>
-          <button class="btn" type="button" data-motion-switch hidden>Turn motion on</button>
-        </div>
+        <h2 class="sr">Start</h2>
         <div class="row if-lap begin">
           <button class="btn full" type="button" data-race="take">Take the wheel</button><button class="btn" type="button" data-race="board">Fastest laps</button>
           <p class="hint"><span class="when-live">or scroll to drive <span aria-hidden="true">↓</span></span><span class="until-live">Getting the car ready…</span></p>
         </div>
       </div></div></div>
-      <div class="still" data-still><Still name="start" alt="A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead." sizes="max(100vw, 445px)" first lap /></div>
+      <div class="still" data-still><Still name="start" alt="A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead." sizes="max(100vw, 445px)" lap /></div>
     </section>
 
     {work.map((p, i) => (

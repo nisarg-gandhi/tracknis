@@ -17,6 +17,12 @@ export function placeFromScroll(tops: number[], hold: number, y: number): number
   return tops.length - 1;
 }
 
+/** The same with the landing page, which lies above the first stop: -1 there, -0.5 halfway down to the start. `wait` is how long it stays still. */
+export function placeOnPage(tops: number[], hold: number, wait: number, y: number): number {
+  const top = tops[0]!; // a window with odd zoom can stop a part of a pixel short of a stop
+  return top > 0 && y < top - 1 ? Math.max(0, y - wait) / Math.max(1, top - wait) - 1 : placeFromScroll(tops, hold, y);
+}
+
 export interface Follow { pos: number; vel: number; fade: number; phase: 'drive' | 'out' | 'in' }
 export const startFollow = (pos = 0): Follow => ({ pos, vel: 0, fade: 1, phase: 'drive' });
 

@@ -1,5 +1,6 @@
-import { STOPS, isStop, type StopId } from '../data/stops';
+import { STOPS, isStop, type Place, type StopId } from '../data/stops';
 import { all, isOpen, moving, one, plain, root } from './dom';
+import { createLanding } from './landing';
 import { createLap } from './lap';
 import { createMap } from './map';
 import { createPanel } from './panel';
@@ -14,10 +15,11 @@ const home = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const notice = one('.notice');
 const switches = all('[data-motion-switch]');
 
+const landing = createLanding();
 const lap = createLap((reason) => {
   setMotion(false);
   say(reason === 'slow' ? 'The drive was too slow on this device, so this is the still version.' : 'The drive could not run here, so this is the still version.');
-}, (report) => race.show(report), () => { release(); race.ready(); });
+}, (report) => race.show(report), () => { release(); race.ready(); }, landing);
 const race = createRace(lap);
 const map = createMap();
 // The pit lane can be opened from the menu too: the menu goes away first.
@@ -32,7 +34,7 @@ function say(text: string) {
 }
 
 /**
- * Someone who arrives at the start waits on the grid until the car is ready, so the lap begins at the line and not wherever
+ * Someone who arrives waits on the landing page until the track is ready, so it is seen first and not wherever
  * the page has been scrolled to meanwhile. Following a link, or a slow connection, lets the page go.
  */
 let fresh = false, patience = 0;
@@ -41,21 +43,21 @@ const stay = () => { if (scrollY) scrollTo({ top: 0, behavior: 'instant' }); };
 function hold() { fresh = true; root.dataset.hold = ''; addEventListener('scroll', stay); patience = window.setTimeout(release, 9000); }
 function release() { clearTimeout(patience); removeEventListener('scroll', stay); delete root.dataset.hold; }
 
-function go(id: StopId) {
+function go(id: Place) {
   release();
   fresh = false;
   if (!race.driving) lap.goTo(id);
 }
 
 /** Chosen by the visitor: go there, put it in the address, and carry on with the keyboard from there. */
-function choose(id: StopId, step = false) {
+function choose(id: Place, step = false) {
   map.close(false);
   panel.hide(false);
-  const to = id === 'start' ? home : `${home}#${id}`;
+  const to = id === 'landing' ? home : `${home}#${id}`;
   if (location.pathname + location.hash !== to) history[step ? 'replaceState' : 'pushState'](null, '', to);
   if (race.driving) lap.wheel?.leave(id);
   go(id);
-  const section = one(`[data-stop="${id}"]`);
+  const section = one(`#${id}`);
   section.tabIndex = -1;
   section.focus({ preventScroll: true });
 }
@@ -78,7 +80,7 @@ function label() {
 /** The 3D comes after the page has been drawn and the browser has a moment. */
 function start() {
   const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200));
-  requestAnimationFrame(() => idle(() => { if (moving()) lap.mount(fresh ? 0 : undefined); }));
+  requestAnimationFrame(() => idle(() => { if (moving()) lap.mount(fresh ? -1 : undefined); }));
 }
 
 const able = moving() || window.canMove();
@@ -96,9 +98,10 @@ for (const b of switches) {
 
 document.addEventListener('click', (e) => {
   const el = (e.target as Element).closest<HTMLElement>('[data-go]');
-  if (!el || !plain(e) || !isStop(el.dataset.go!)) return;
+  const to = el?.dataset.go;
+  if (!to || !plain(e) || !(isStop(to) || to === 'landing') || !document.getElementById('landing')) return;
   e.preventDefault();
-  choose(el.dataset.go);
+  choose(to);
 });
 
 const more = one('.more'), moreOpen = one('.more-open');
@@ -117,13 +120,14 @@ document.addEventListener('keydown', (e) => {
   if (!more.classList.contains('open') && race.key(e)) return;
   if (e.key === 'Escape' && more.classList.contains('open')) { showMore(false); moreOpen.focus(); return; }
   if (!moving() || isOpen() || e.shiftKey) return;
+  if (lap.near === 'landing') return void landing.key(e);
   const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-  const to = step && STOPS[STOPS.indexOf(lap.near) + step];
-  if (to) { e.preventDefault(); choose(to, true); }
+  const at = STOPS.indexOf(lap.near as StopId) + step, to: Place | undefined = at < 0 ? 'landing' : STOPS[at];
+  if (step && to) { e.preventDefault(); choose(to, true); }
 });
 
 label();
-// A reload begins again at the line, unless the address names a stop. Going back in history still returns to the old place.
+// A reload begins again on the landing page, unless the address names a stop. Going back in history still returns to the old place.
 const again = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 if (moving() && again && !location.hash) scrollTo({ top: 0, behavior: 'instant' });
 lap.update();

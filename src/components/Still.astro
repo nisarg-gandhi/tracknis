@@ -2,13 +2,15 @@
 // One picture for both layouts. The plain HTML shows the wide picture. In the lap layout a tall one is used when the
 // window is taller than it is wide: the small script turns that source on before the (lazy) picture starts to load.
 import { url } from '../data/site';
-interface Props { name: string; alt: string; sizes: string; first?: boolean; lap?: boolean }
-const { name, alt, sizes, first, lap } = Astro.props;
+/** `tall`: a window that is taller than wide gets the tall picture in the plain version too. */
+interface Props { name: string; alt: string; sizes: string; first?: boolean; lap?: boolean; tall?: boolean }
+const { name, alt, sizes, first, lap, tall } = Astro.props;
 const set = (shape: string, widths: number[], type: string) => widths.map((w) => `${url(`stills/${name}-${shape}-${w}.${type}`)} ${w}w`).join(', ');
 const W = [800, 1600, 2400], T = [585, 880];
 const types = ['avif', 'webp'];
 ---
 <picture>
+  {tall && types.map((t) => <source type={`image/${t}`} media="(orientation: portrait)" srcset={set('tall', T, t)} sizes={sizes} />)}
   {lap && types.map((t) => <source type={`image/${t}`} media="not all" data-lap-media="(orientation: portrait)" srcset={set('tall', T, t)} sizes="max(100vw, 47svh)" />)}
   {types.map((t) => <source type={`image/${t}`} srcset={set('wide', W, t)} sizes={sizes} data-lap-sizes={lap && 'max(100vw, 178svh)'} />)}
   <img src={url(`stills/${name}-wide-800.webp`)} alt={alt} width="1600" height="900" loading="lazy" decoding="async" fetchpriority={first ? 'high' : undefined} />

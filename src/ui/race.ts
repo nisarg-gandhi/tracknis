@@ -35,7 +35,7 @@ export function createRace(lap: Lap) {
   function show(r: Report | null) {
     const before = shown; shown = r; sound.hear(r);
     if (!r) { hud.hidden = true; result.hidden = true; delete root.dataset.drive; one('main').inert = isOpen(); down.clear(); return; }
-    if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); }
+    if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); press(); }
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r.ms); else result.hidden = true; }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; park.hidden = !r.near || ['about', 'music', 'pit-lane'].includes(r.near) || r.kmh < 9; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));

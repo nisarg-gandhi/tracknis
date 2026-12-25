@@ -25,7 +25,7 @@ export function stops(layout: Layout, shared: Uniforms): Stop[] {
     { id: 'cifar-diffusion', s: AT[3]!, on: 'set', headlight: .55, city: 0, studio: SIDE, moon: away, set: { ...cifarDiffusion(tall, shared), scale: 2.2, road: tall ? 12.5 : 25.4, car: tall ? .85 : 4.4 },
       cam: tall ? { o: [1.2, 1.15, 19.2], t: [0, 1.15, 0], f: 1.5, sh: [0, -.06] } : { o: [6.6, 2, 31.5], t: [1.6, 3.9, 0], f: 1.62, sh: [0, -.06] } },
     { id: 'pit-lane', s: AT[4]!, on: 'car', headlight: .15, city: .9, studio: BOX, moon: { at: [9, 17], r: .21, show: 1 },
-      cam: tall ? { o: [-8.7, 2.2, 2.65], t: [0, 2.2, .26], f: 1.42, sh: [0, -.12] } : { o: [-8.3, 1.95, 3.35], t: [0, 1.95, .49], f: 1.75, sh: [0, -.16] } },
+      cam: tall ? { o: [-8.7, 2.2, 2.65], t: [0, 2.2, .26], f: 1.42, sh: [0, .10] } : { o: [-8.3, 1.95, 3.35], t: [0, 1.95, .49], f: 1.75, sh: [0, -.10] } },
     { id: 'finish', s: AT[5]!, on: 'lap', headlight: 0, city: 1, studio: NIGHT, moon: end,
       cam: { o: v.o, t: [v.o[0] + v.d[0], v.o[1], v.o[2] + v.d[1]], f: v.f, sh: [0, v.sh] } },
   ];

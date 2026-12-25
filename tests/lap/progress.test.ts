@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { follow, placeFromScroll, startFollow, type Follow } from '../../src/lap/progress';
+import { follow, placeFromScroll, placeOnPage, startFollow, type Follow } from '../../src/lap/progress';
 import { FrameClock, Governor, judge, STEPS } from '../../src/lap/quality';
 
 const run = (s: Follow, target: number, max = 20) => { let t = 0; const seen: Follow[] = []; while (t < max && !(s.pos === target && s.fade === 1)) { s = follow(s, target, 1 / 60); t += 1 / 60; seen.push(s); } return { s, t, seen }; };
@@ -8,6 +8,13 @@ describe('place on the lap', () => {
   const tops = [0, 2000, 4000];
   it('holds at a stop, then moves', () => { expect(placeFromScroll(tops, 500, 0)).toBe(0); expect(placeFromScroll(tops, 500, 500)).toBe(0); expect(placeFromScroll(tops, 500, 1250)).toBeCloseTo(.5); expect(placeFromScroll(tops, 500, 2000)).toBe(1); });
   it('stays inside the lap', () => { expect(placeFromScroll(tops, 500, -80)).toBe(0); expect(placeFromScroll(tops, 500, 9999)).toBe(2); });
+});
+
+describe('the landing page above the lap', () => {
+  const tops = [900, 2900, 4900];
+  it('is -1 until the scroll begins, and 0 at the first stop', () => { expect([-30, 0, 40, 470, 900, 1400].map(y => placeOnPage(tops, 500, 40, y))).toEqual([-1, -1, -1, -.5, 0, 0]); expect(placeOnPage(tops, 500, 40, 2150)).toBeCloseTo(.5); });
+  it('a zoomed window that stops a part of a pixel early is still at the stop', () => { expect(placeOnPage(tops, 500, 40, 899.3)).toBe(0); });
+  it('without a landing page nothing changes', () => { expect(placeOnPage([0, 2000], 500, 40, 0)).toBe(0); });
 });
 
 describe('follower', () => {
