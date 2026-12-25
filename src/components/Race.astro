@@ -2,6 +2,9 @@
 // Everything on screen while a visitor drives: speed, lap clock, start lights, touch pedals, the result and the board.
 import Icon from './Icon.astro';
 import { BOARD, url } from '../data/site';
+import { VOICES } from '../sound/motor';
+/** Trying the engines side by side is for this computer only. Visitors get the one that `voice` in ui/sound.ts names. */
+const tryout = import.meta.env.DEV || !!import.meta.env.PUBLIC_LAB;
 const { projects } = Astro.props as { projects: { id: string; title: string }[] };
 ---
 <div class="hud" role="region" aria-label="Driving" data-board-at={BOARD} hidden>
@@ -11,6 +14,7 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     <button class="btn" type="button" data-race="board"><span>Fastest<span class="roomy"> laps</span></span> <kbd>L</kbd></button>
     <button class="btn" type="button" data-race="leave"><span>Leave<span class="wide-only"> the car</span></span> <kbd>Esc</kbd></button>
   </div>
+  {tryout && <div class="engines" role="group" aria-label="Engine">{VOICES.map((v, i) => <button class="btn" type="button" data-engine={v.id} aria-pressed="false">{v.name} <kbd>{i + 1}</kbd></button>)}</div>}
   <div class="clock-box" aria-hidden="true"><p class="lamps"><i></i><i></i><i></i><i></i><i></i></p><p class="wait">Go when the lights go out</p><p class="clock">0:00.0</p></div>
   <p class="speed" aria-hidden="true"><b>0</b><span>km/h</span><i class="gear">Gear 1</i><em hidden>Pit limiter on</em></p>
   <p class="howto"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>or arrows to drive</span><span><kbd>R</kbd>back on the road</span></p>

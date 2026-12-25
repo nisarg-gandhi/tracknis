@@ -239,7 +239,10 @@ test('on a phone, About me is in the menu', async ({ browser }) => {
 
 test.describe('pit lane', () => {
   // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
-  const quiet = (page: Page) => page.route('https://open.spotify.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>player</title>' }));
+  /** Stands in for Spotify: its script, and a player that does what it is told. */
+  const quiet = (page: Page) => page.route('https://open.spotify.com/**', (r) => r.request().url().endsWith('/iframe-api/v1') ? r.fulfill({ contentType: 'text/javascript', body: `
+    onSpotifyIframeApiReady({ createController(at, o, ready) { const f = document.createElement('iframe'), on = {}, say = (isPaused) => on.playback_update?.({ data: { isPaused } }); f.src = o.url.replace('.com/', '.com/embed/'); at.replaceWith(f);
+      const c = window.spotify = { play: () => say(false), resume: () => say(false), pause: () => say(true), destroy: () => f.remove(), addListener: (e, g) => { on[e] = g; } }; ready(c); setTimeout(() => on.ready({}), 30); } })` }) : r.fulfill({ contentType: 'text/html', body: '<title>player</title><button>Pause</button>' }));
   test('opens over the lap, and songs play only when asked and keep going', async ({ page }) => {
     const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1') || r.url().endsWith('.mp3')) asked.push(r.url()); });
     await quiet(page); await lapMode(page); await page.goto('/#pit-lane');
@@ -258,12 +261,29 @@ test.describe('pit lane', () => {
     await page.getByRole('button', { name: 'Play Cool down' }).click(); await expect(dock).toContainText('Cool down'); await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Out lap');
     await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeFocused();
   });
-  test('a song that can’t load says so, and a playlist takes over from the songs', async ({ page }) => {
+  test('Spotify loads only when asked, plays while driving, and hands the keys back', async ({ page }) => {
+    const asked: string[] = []; page.on('request', (r) => { if (r.url().includes('spotify')) asked.push(r.url()); });
+    await quiet(page); await lapMode(page); await page.goto('/pit-lane/#music'); const dock = page.getByRole('complementary', { name: 'Music' }), html = page.locator('html'), play = page.getByRole('button', { name: 'Play from Spotify' });
+    await expect(play).toBeVisible(); await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/test123'); expect(asked).toEqual([]);
+    await play.click(); await expect(dock.locator('iframe')).toHaveAttribute('title', 'Spotify player'); await expect(dock.locator('iframe')).toHaveAttribute('src', /embed\/playlist\/test123/); await expect(html).toHaveAttribute('data-playing', ''); expect(await axe(page)).toEqual([]);
+    // what is pressed inside Spotify's player counts too
+    await page.evaluate(() => (window as any).spotify.pause()); await expect(html).not.toHaveAttribute('data-playing', ''); await page.evaluate(() => (window as any).spotify.play()); await expect(html).toHaveAttribute('data-playing', '');
+    await page.getByRole('button', { name: 'Close Spotify' }).click(); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', '');
+    await page.getByRole('button', { name: 'Play Out lap' }).click(); await play.click(); await expect(dock).toHaveCount(1); await expect(dock.locator('iframe')).toBeVisible(); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeVisible(); await expect(html).toHaveAttribute('data-playing', '');
+    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(play).toBeFocused();
+    // closed again before it had come
+    await play.click(); await page.getByRole('button', { name: 'Close Spotify' }).click(); await page.waitForTimeout(200); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', '');
+  });
+  test('without Spotify the garage says so and its own songs still play', async ({ page }) => {
+    await page.route('https://open.spotify.com/**', (r) => r.abort()); await page.goto('/pit-lane/'); const dock = page.getByRole('complementary', { name: 'Music' });
+    await page.getByRole('button', { name: 'Play from Spotify' }).click(); await expect(page.locator('#music .said')).toHaveText('Spotify can’t be reached right now.'); await expect(dock).toHaveCount(0);
+    await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(page.locator('#music .said')).toBeEmpty();
+  });
+  test('a song that can’t load says so, and the next one still plays', async ({ page }) => {
     await quiet(page); await page.route('**/night-stint.mp3', (r) => r.abort()); await page.goto('/pit-lane/');
     const dock = page.getByRole('complementary', { name: 'Music' });
     await page.getByRole('button', { name: 'Play Night stint' }).click(); await expect(page.locator('#music .said')).toHaveText('That song can’t be played right now.'); await expect(dock).toHaveCount(0);
     await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(page.locator('#music .said')).toBeEmpty();
-    await page.getByRole('button', { name: 'Play my playlist' }).click(); await expect(dock).toHaveCount(1); await expect(dock.locator('iframe')).toHaveAttribute('src', 'https://open.spotify.com/embed/playlist/test123?theme=0'); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeVisible();
     await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0);
   });
   test('photos hang on the wall with their captions, and carry no camera details', async ({ page }) => {
@@ -307,7 +327,7 @@ test.describe('at the wheel', () => {
   });
   test('engine sound is off until asked for, and the choice is remembered', async ({ page }) => {
     const seen: string[] = []; page.on('request', (r) => { if (/engine/.test(r.url())) seen.push(r.url()); });
-    await page.goto('/'); await live(page); await page.keyboard.press('w'); const ear = page.getByRole('button', { name: 'Engine sound' }); await expect(ear).toHaveAttribute('aria-pressed', 'false'); await tell(page, { kmh: 120, gas: true, hit: 0, kerb: 0, slide: 0 }); expect(seen).toEqual([]);
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); const ear = page.getByRole('button', { name: 'Engine sound' }); await expect(ear).toHaveAttribute('aria-pressed', 'false'); await tell(page, { kmh: 120, gas: true, hit: 0, kerb: 0, slide: 0 }); expect(seen).toEqual([]); await expect(page.locator('.engines')).toHaveCount(0);
     await page.keyboard.press('m'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await tell(page, { kmh: 121 }); await expect.poll(() => seen.length).toBe(1); await tell(page, { kmh: 122 });
     await page.reload(); await live(page); await page.keyboard.press('w'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await ear.click(); await expect(ear).toHaveAttribute('aria-pressed', 'false'); expect(await page.evaluate(() => localStorage.getItem('sound'))).toBe('off'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
   });

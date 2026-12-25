@@ -14,7 +14,8 @@ const WHY: Record<string, string> = { code: 'Please pick three other letters.', 
 export function createRace(lap: Lap) {
   const hud = one('.hud'), board = one('.board'), result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), store = times(hud.dataset.boardAt!);
   const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
-  const down = new Set<string>(), ear = one('[data-race="sound"]', hud), heard = () => ear.setAttribute('aria-pressed', String(sound.on)); heard();
+  const down = new Set<string>(), ear = one('[data-race="sound"]', hud), engines = all('[data-engine]', hud), heard = () => { ear.setAttribute('aria-pressed', String(sound.on)); engines.forEach((b) => b.setAttribute('aria-pressed', String(sound.on && b.dataset.engine === sound.voice))); }; heard();
+  for (const b of engines) b.addEventListener('click', () => { sound.pick(b.dataset.engine!); heard(); b.blur(); });
   let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null;
 
   function press() {
@@ -120,6 +121,7 @@ export function createRace(lap: Lap) {
       if (e.repeat) return true;
       if (e.key === 'Escape') { e.preventDefault(); leave(); }
       else if (e.code === 'KeyM') { sound.toggle(); heard(); }
+      else if (/^Digit[1-9]$/.test(e.code)) engines[Number(e.code.slice(5)) - 1]?.click();
       else if (e.code === 'KeyT') timed();
       else if (e.code === 'KeyR') shown.phase === 'free' ? lap.wheel?.reset() : timed();
       else if (e.code === 'KeyL') openBoard(null);

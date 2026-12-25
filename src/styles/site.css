@@ -144,6 +144,8 @@ html[data-lap='live'] .until-live, html:not([data-lap='live']) .when-live { disp
 @media (hover: none) { .hud .btn:not(.full):hover { background: #000b; color: var(--ink); } }
 .btn kbd { margin: 0; color: inherit; border-color: currentColor; opacity: .75; }
 .acts { position: absolute; right: var(--edge); top: 12px; display: flex; gap: 12px; }
+/* Only while choosing an engine on this computer */
+.engines { position: absolute; left: var(--edge); top: 78px; display: none; gap: 8px; } html[data-drive='free'] .engines { display: flex; } .engines .btn { height: 40px; padding: 0 14px; font-size: 14px; } .engines [aria-pressed='true'] { background: var(--ink); color: #000; }
 .ear svg { margin-right: 2px; } .ear[aria-pressed='true'] .cross, .ear[aria-pressed='false'] .waves { display: none; }
 html:not([data-drive='free']) .if-free, html[data-drive='free'] .if-timed { display: none; }
 .clock-box { position: absolute; left: 50%; top: 92px; translate: -50%; display: grid; justify-items: center; gap: 12px; text-align: center; }
@@ -265,14 +267,18 @@ th:first-child { text-align: left; padding-left: 0; }
 .songs button { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--ink); border-radius: 50%; color: var(--ink); }
 .songs button:hover, .songs .on button { background: var(--ink); color: #000; }
 :is(.songs, .dock) svg { fill: currentColor; } .dock .thin { fill: none; stroke: currentColor; stroke-width: 1.7; }
-.songs + .said { margin-top: 12px; }
+.songs + .said { margin-top: 12px; } #music .row + p { margin-top: 26px; }
 .songs ~ p:not(.said) { margin-top: 20px; }
 .dock { position: fixed; z-index: 26; right: var(--edge); top: 78px; display: flex; align-items: center; padding: 0 4px; background: #070707e6; border: 1px solid var(--line); border-radius: 26px; }
 .dock > button:not(.btn) { width: 44px; height: 48px; display: grid; place-items: center; color: var(--ink); }
 .dock > button:not(.btn):hover { color: #fff; background: #ffffff1c; border-radius: 24px; }
 .dock p { color: var(--ink); padding: 0 8px 0 4px; white-space: nowrap; }
-.dock.wide { gap: 12px; padding: 8px; border-radius: 20px; }
-.dock iframe { display: block; width: min(320px, 100vw - 150px); height: 80px; border: 0; border-radius: 12px; }
+/* With Spotify's player in it: slim while driving, with the list of songs beside the open garage */
+.dock.wide { gap: 2px; padding: 6px 4px 6px 6px; border-radius: 18px; align-items: flex-start; }
+.dock .spotify, .dock iframe { display: block; width: 320px; height: 80px; border: 0; border-radius: 12px; } .dock .spotify { overflow: hidden; background: #1c1c1c; }
+.dock.wide [data-dock='play'] { display: none; }
+html[data-panel] .dock.wide :is(.spotify, iframe) { width: clamp(240px, 100vw - max(61.25vw, 620px) - var(--edge) - 74px, 400px); height: 352px; }
+.project .dock.wide { top: auto; bottom: 24px; } .project .dock.wide :is(.spotify, iframe) { height: 152px; }
 html[data-panel] .dock { right: auto; left: var(--edge); top: auto; bottom: 24px; }
 
 .project main { padding: 90px 0 48px; }
@@ -342,6 +348,8 @@ html[data-panel] .dock { right: auto; left: var(--edge); top: auto; bottom: 24px
   .keys { display: none; }
 
   html[data-panel] .dock { left: auto; right: 12px; top: 74px; bottom: auto; }
+  :is(html[data-panel], .project) .dock.wide { left: 12px; right: 12px; top: auto; bottom: 12px; }
+  :is(html[data-panel], .project) .dock.wide .spotify { flex: 1; width: auto; } :is(html[data-panel], .project) .dock.wide :is(.spotify, iframe) { height: 152px; } :is(html[data-panel], .project) .dock.wide .spotify iframe { width: 100%; }
   .panel { inset: 132px 0 0; width: auto; border: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; }
   @keyframes slide { from { transform: translateY(100%); } }
   .panel .write-up { padding: 0 20px 28px; max-width: 720px; margin: 0 auto; }
@@ -431,12 +439,14 @@ html[data-panel] .dock { right: auto; left: var(--edge); top: auto; bottom: 24px
   html[data-drive] { overscroll-behavior: none; }
   .speed { bottom: 116px; }
   html[data-drive]:not([data-panel]) .dock { top: auto; bottom: 122px; right: 14px; } html[data-drive]:not([data-panel]) .dock p { display: none; }
-  .nearby { left: 50%; translate: -50%; bottom: 204px; }
+  html[data-drive]:not([data-panel]) .dock.wide { align-items: center; } html[data-drive]:not([data-panel]) .dock.wide :is(.spotify, iframe) { width: 80px; pointer-events: none; } html[data-drive]:not([data-panel]) .dock.wide [data-dock='play'] { display: grid; }
+  .nearby { left: 50%; translate: -50%; bottom: 204px; } body:has(.dock.wide) .nearby { bottom: 226px; }
   html[data-drive='done'] .pads { visibility: hidden; }
 }
 @media (max-width: 899px) {
   html[data-drive] .bar .name { visibility: hidden; }
   .acts { left: 12px; right: 12px; justify-content: space-between; gap: 6px; }
+  .engines { left: 12px; top: 72px; width: 230px; flex-wrap: wrap; gap: 6px; } .engines .btn { padding: 0 11px; }
   .acts .btn { padding: 0 clamp(9px, 3.4vw, 14px); font-size: 15px; }
   .clock-box { top: 80px; }
   .result { left: 50%; translate: -50%; top: 76px; max-height: calc(100svh - 96px); padding: 22px 22px 24px; }
@@ -462,3 +472,7 @@ html[data-panel] .dock { right: auto; left: var(--edge); top: auto; bottom: 24px
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
+
+/* Spotify's player: slim on a sideways phone, and as wide as it goes on the smallest ones, or it drops its pause button ("Close Spotify" is on the page) */
+@media (max-height: 500px) { :is(html[data-panel], .project) .dock.wide :is(.spotify, iframe) { height: 80px; } }
+@media (max-width: 350px) { :is(html[data-panel], .project) .dock.wide { padding: 6px; } :is(html[data-panel], .project) .dock.wide [data-dock='stop'] { display: none; } }
