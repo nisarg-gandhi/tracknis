@@ -46,7 +46,7 @@ export class Engine {
 
   hear(h: Heard, at = this.ctx.currentTime) {
     const dt = this.last < 0 ? .03 : Math.min(.1, Math.max(0, at - this.last)), G = this.g, to = (p: AudioParam, v: number, t: number) => { p.setTargetAtTime(v, at, t); }, waiting = h.phase === 'lights'; this.last = at;
-    const want = waiting ? (h.gas ? GRID : IDLE) : revs(h.kmh, h.gear, h.gas), shifted = h.gear !== this.gear && h.gear > 0 && this.gear > 0 && !waiting && h.kmh > 20, quick = shifted ? .02 : waiting ? (h.gas ? .22 : .38) : .07;
+    const want = waiting ? (h.gas ? GRID : IDLE) : revs(h.kmh, h.gear, h.gas), shifted = h.gear !== this.gear && h.gear > 0 && this.gear > 0 && !waiting && h.kmh > 20, quick = waiting ? (h.gas ? .22 : .38) : .075;
     this.rpm += (want - this.rpm) * (1 - Math.exp(-dt / quick)); const { idle, top } = this.v, fast = Math.min(1, Math.abs(h.kmh) / 300);
     this.say({ rpm: idle + (top - idle) * (this.rpm - IDLE) / (SHIFT - IDLE), load: Number(h.gas), limiter: h.limiter && h.gas, ...(shifted && { shift: h.gear > this.gear ? 'up' as const : 'down' as const }) });
     to(G.wind.gain, .13 * fast * fast, .12); to(this.air.frequency, 300 + 500 * fast, .12); to(G.road.gain, .40 * fast, .12); to(G.slide.gain, .30 * h.slide, .05); to(this.squeal.frequency, 620 + 260 * h.slide, .08); to(G.kerb.gain, .26 * h.kerb, .02); to(this.bumps.frequency, Math.max(12, Math.abs(h.kmh) / 3.6 / 1.3), .03);

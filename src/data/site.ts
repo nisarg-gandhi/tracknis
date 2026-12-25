@@ -5,8 +5,7 @@ export const GITHUB = 'https://github.com/nisarg-gandhi';
 export const LINKEDIN = 'https://www.linkedin.com/in/gandhi-nisarg';
 export const TRACK_SOURCE = 'https://github.com/bacinger/f1-circuits';
 
-/** What the music garage plays from Spotify: the address of a playlist, album or song. If empty, it only has the songs made for this site (see music.ts).
- *  For now this is Formula 1's own public playlist, standing in until Nisarg picks one. */
+/** The playlist on Spotify that the music garage links to; what it plays is in songs.ts. Empty: no link. For now Formula 1's own, standing in like the songs. */
 export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? 'https://open.spotify.com/playlist/1gH4FFUMWSI98MKPeBaa8x';
 /** Where lap times are shared, with a slash at the end. Empty: every visitor only sees their own. While the site runs on this computer it keeps them itself. */
 export const BOARD: string = import.meta.env.PUBLIC_BOARD ?? (import.meta.env.DEV ? '/api/laps/' : '');

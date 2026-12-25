@@ -7,7 +7,7 @@ import { SHARES } from '../../src/data/outline';
 import { STOPS, isStop } from '../../src/data/stops';
 import { workSchema } from '../../src/data/work-schema';
 import { HOLD } from '../../src/world/drive';
-import { isSpotify } from '../../src/ui/spotify';
+import { SONGS } from '../../src/data/songs';
 import { drivenAt, progressAt, scrollAt, settle, textOpacity } from '../../src/ui/progress';
 
 const dir = 'src/content/work/';
@@ -50,10 +50,8 @@ describe('scroll arithmetic', () => {
     expect(drivenAt(5, SHARES)).toBe(1);
     expect(drivenAt(1.5, SHARES)).toBeCloseTo((SHARES[1]! + SHARES[2]!) / 2);
   });
-  it('knows a Spotify address', () => {
-    expect(isSpotify('https://open.spotify.com/playlist/37i9dQ?si=abc')).toBe(true);
-    expect(isSpotify('https://open.spotify.com/intl-de/track/1x')).toBe(true);
-    expect(isSpotify('https://example.com/playlist/1')).toBe(false);
+  it('names each song once, with a YouTube id and a length', () => {
+    expect(new Set(SONGS.map((s) => s.id)).size).toBe(SONGS.length); expect(new Set(SONGS.map((s) => s.name)).size).toBe(SONGS.length); for (const s of SONGS) { expect(s.id).toMatch(/^[\w-]{11}$/); expect(s.time).toMatch(/^\d+:[0-5]\d$/); expect(s.by).not.toBe(''); }
   });
   it('knows its stops', () => { expect(isStop('finish')).toBe(true); expect(isStop('toString')).toBe(false); });
 });

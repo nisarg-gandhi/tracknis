@@ -239,10 +239,11 @@ test('on a phone, About me is in the menu', async ({ browser }) => {
 
 test.describe('pit lane', () => {
   // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
-  /** Stands in for Spotify: its script, and a player that does what it is told. */
-  const quiet = (page: Page) => page.route('https://open.spotify.com/**', (r) => r.request().url().endsWith('/iframe-api/v1') ? r.fulfill({ contentType: 'text/javascript', body: `
-    onSpotifyIframeApiReady({ createController(at, o, ready) { const f = document.createElement('iframe'), on = {}, say = (isPaused) => on.playback_update?.({ data: { isPaused } }); f.src = o.url.replace('.com/', '.com/embed/'); at.replaceWith(f);
-      const c = window.spotify = { play: () => say(false), resume: () => say(false), pause: () => say(true), destroy: () => f.remove(), addListener: (e, g) => { on[e] = g; } }; ready(c); setTimeout(() => on.ready({}), 30); } })` }) : r.fulfill({ contentType: 'text/html', body: '<title>player</title><button>Pause</button>' }));
+  /** Stands in for YouTube: its script, and a player that does what it is told. `refuse` are songs it will not play. */
+  const quiet = (page: Page, refuse = '') => page.route(/youtube(-nocookie)?\.com/, (r) => r.request().url().endsWith('/iframe_api') ? r.fulfill({ contentType: 'text/javascript', body: `
+    window.YT = { Player: function (at, o) { const f = document.createElement('iframe'); f.src = o.host + '/embed/' + o.videoId; f.title = o.videoId; at.replaceWith(f); let id = o.videoId; const say = (data) => setTimeout(() => o.events.onStateChange({ data }), 5);
+      const start = () => '${refuse}'.includes(id) ? setTimeout(() => o.events.onError({ data: 150 }), 5) : say(1);
+      Object.assign(this, { playVideo: start, pauseVideo: () => say(2), loadVideoById: (x) => { id = f.title = x; start(); }, destroy: () => f.remove(), getIframe: () => f, end: () => say(0) }); window.film = this; setTimeout(() => o.events.onReady({}), 30); } }; setTimeout(() => onYouTubeIframeAPIReady(), 5);` }) : r.fulfill({ contentType: 'text/html', body: '<title>player</title><button>Pause</button>' }));
   test('opens over the lap, and songs play only when asked and keep going', async ({ page }) => {
     const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1') || r.url().endsWith('.mp3')) asked.push(r.url()); });
     await quiet(page); await lapMode(page); await page.goto('/#pit-lane');
@@ -261,23 +262,29 @@ test.describe('pit lane', () => {
     await page.getByRole('button', { name: 'Play Cool down' }).click(); await expect(dock).toContainText('Cool down'); await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Out lap');
     await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeFocused();
   });
-  test('Spotify loads only when asked, plays while driving, and hands the keys back', async ({ page }) => {
-    const asked: string[] = []; page.on('request', (r) => { if (r.url().includes('spotify')) asked.push(r.url()); });
-    await quiet(page); await lapMode(page); await page.goto('/pit-lane/#music'); const dock = page.getByRole('complementary', { name: 'Music' }), html = page.locator('html'), play = page.getByRole('button', { name: 'Play from Spotify' });
-    await expect(play).toBeVisible(); await expect(page.getByRole('link', { name: 'Open in Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/test123'); expect(asked).toEqual([]);
-    await play.click(); await expect(dock.locator('iframe')).toHaveAttribute('title', 'Spotify player'); await expect(dock.locator('iframe')).toHaveAttribute('src', /embed\/playlist\/test123/); await expect(html).toHaveAttribute('data-playing', ''); expect(await axe(page)).toEqual([]);
-    // what is pressed inside Spotify's player counts too
-    await page.evaluate(() => (window as any).spotify.pause()); await expect(html).not.toHaveAttribute('data-playing', ''); await page.evaluate(() => (window as any).spotify.play()); await expect(html).toHaveAttribute('data-playing', '');
-    await page.getByRole('button', { name: 'Close Spotify' }).click(); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', '');
-    await page.getByRole('button', { name: 'Play Out lap' }).click(); await play.click(); await expect(dock).toHaveCount(1); await expect(dock.locator('iframe')).toBeVisible(); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeVisible(); await expect(html).toHaveAttribute('data-playing', '');
-    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(play).toBeFocused();
-    // closed again before it had come
-    await play.click(); await page.getByRole('button', { name: 'Close Spotify' }).click(); await page.waitForTimeout(200); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', '');
+  test('YouTube loads only when asked, plays while driving, and goes on to the next song', async ({ page }) => {
+    const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1')) asked.push(r.url()); });
+    await quiet(page); await lapMode(page); await page.goto('/pit-lane/#music'); const dock = page.getByRole('complementary', { name: 'Music' }), html = page.locator('html'), film = dock.locator('iframe'), play = (name: string) => page.getByRole('button', { name: `Play ${name}` });
+    await expect(play('Sunshine')).toBeVisible(); await expect(page.getByRole('link', { name: 'The playlist on Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/test123'); expect(asked).toEqual([]);
+    await play('Sunshine').click(); await expect(film).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/5f3sMmdG2sg'); await expect(html).toHaveAttribute('data-playing', ''); await expect(dock).toContainText('Sunshine'); expect(await axe(page)).toEqual([]);
+    // YouTube asks for a picture of at least 200 by 200 that nothing covers
+    for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [844, 390]] as const) { await page.setViewportSize({ width, height }); const b = (await film.boundingBox())!; expect(b.width).toBeGreaterThanOrEqual(200); expect(b.height).toBeGreaterThanOrEqual(200); expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height); expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [b.x + b.width / 2, b.y + b.height / 2])).toBe('IFRAME'); }
+    // what is pressed inside the player counts too
+    await page.evaluate(() => (window as any).film.pauseVideo()); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Sunshine')).toBeVisible(); await dock.getByRole('button', { name: 'Play music' }).click(); await expect(html).toHaveAttribute('data-playing', '');
+    await page.evaluate(() => (window as any).film.end()); await expect(film).toHaveAttribute('title', 'Y9oQFpblqzM'); await expect(dock).toContainText('Mother Never Told You'); await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Marianne'); await expect(html).toHaveAttribute('data-playing', '');
+    // one of the site's own pieces takes over, and the other way round
+    await play('Out lap').click(); await expect(film).toHaveCount(0); await expect(dock).toContainText('Out lap'); await play('Housewife').click(); await expect(dock).toHaveCount(1); await expect(film).toHaveAttribute('title', 'DPEodkHzH-s');
+    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Housewife')).toBeFocused();
+    // closed again, or changed, before it had come
+    await play('Sunshine').click(); await dock.getByRole('button', { name: 'Stop music' }).click(); await page.waitForTimeout(200); await expect(dock).toHaveCount(0); await expect(html).not.toHaveAttribute('data-playing', '');
+    await play('Sunshine').click(); await play('Raindance').click(); await expect(film).toHaveAttribute('title', 'SOJpE1KMUbo'); await expect(dock).toContainText('Raindance'); await expect(html).toHaveAttribute('data-playing', '');
   });
-  test('without Spotify the garage says so and its own songs still play', async ({ page }) => {
-    await page.route('https://open.spotify.com/**', (r) => r.abort()); await page.goto('/pit-lane/'); const dock = page.getByRole('complementary', { name: 'Music' });
-    await page.getByRole('button', { name: 'Play from Spotify' }).click(); await expect(page.locator('#music .said')).toHaveText('Spotify can’t be reached right now.'); await expect(dock).toHaveCount(0);
-    await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(page.locator('#music .said')).toBeEmpty();
+  test('a song YouTube won’t show is passed over, and without YouTube the garage says so', async ({ page }) => {
+    await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const dock = page.getByRole('complementary', { name: 'Music' }), said = page.locator('#music .said');
+    await page.getByRole('button', { name: 'Play Mother Never Told You' }).click(); await expect(dock).toContainText('Marianne'); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.');
+    await page.unroute(/youtube(-nocookie)?\.com/); await page.route(/youtube(-nocookie)?\.com/, (r) => r.abort()); await page.reload();
+    await page.getByRole('button', { name: 'Play Sunshine' }).click(); await expect(said).toHaveText('YouTube can’t be reached right now.'); await expect(dock).toHaveCount(0);
+    await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(said).toBeEmpty();
   });
   test('a song that can’t load says so, and the next one still plays', async ({ page }) => {
     await quiet(page); await page.route('**/night-stint.mp3', (r) => r.abort()); await page.goto('/pit-lane/');
