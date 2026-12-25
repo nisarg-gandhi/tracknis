@@ -1,15 +1,13 @@
 // What every dot shader shares: camera, sizes, time, noise pictures.
 import * as T from 'three';
 import { COMMON, DOT_FRAG, EMIT } from '../dots/glsl';
+import { gauss, seeded } from '../dots/random';
+export { gauss, seeded };
 
 const noiseTexture = (size: number, at: (x: number, y: number) => number) => {
   const d = new Uint8Array(size * size); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) d[y * size + x] = Math.round(255 * Math.max(0, Math.min(1, at(x, y))));
   const t = new T.DataTexture(d, size, size, T.RedFormat, T.UnsignedByteType); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
 };
-/** A small seeded random source, so every visit draws the same picture. */
-export function seeded(seed = 7) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
-export const gauss = (r: () => number) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.2832 * r());
-
 function makeNoise() {
   const r = seeded(11), g = Float32Array.from({ length: 65536 }, () => r());
   const value = (x: number, y: number, period: number, off: number) => { const X = Math.floor(x), Y = Math.floor(y); let f = x - X, h = y - Y; f = f * f * (3 - 2 * f); h = h * h * (3 - 2 * h); const at = (a: number, b: number) => g[(((b % period) * 257 + (a % period) + off * 7919) & 65535)]; return (at(X, Y) * (1 - f) + at(X + 1, Y) * f) * (1 - h) + (at(X, Y + 1) * (1 - f) + at(X + 1, Y + 1) * f) * h; };

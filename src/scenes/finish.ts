@@ -14,7 +14,7 @@ const inward = (u: number, e = .003): V2 => { const a = at(u - e), b = at(u + e)
 interface View { o: [number, number, number]; d: [number, number]; f: number; sh: number; moon: [number, number, number]; shore: number; city: [base: number, k: number, x0: number, x1: number, hotel: number, wheel: number] }
 const VIEWS: Record<Layout, View> = {
   wide: { o: [.4, 11.5, 22.5], d: [0, -1], f: 1.68, sh: .50, moon: [.66, .55, .50], shore: 10.2, city: [.215, 1.2, -2.4, 2.4, .50, -.70] },
-  tall: { o: [29.5, 22, 0], d: [-1, 0], f: .80, sh: .70, moon: [.10, .74, .235], shore: 14.5, city: [.525, .58, -.6, .6, .03, -.24] },
+  tall: { o: [29.5, 22, 0], d: [-1, 0], f: .80, sh: .80, moon: [.10, .74, .235], shore: 14.5, city: [.525, .58, -.6, .6, .03, -.24] },
 };
 export function finish(layout: Layout, shared: Uniforms): StopScene {
   const v = VIEWS[layout], away = v.o[1] * v.f / (v.sh - v.city[0]);

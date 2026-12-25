@@ -7,8 +7,8 @@ export function start(layout: Layout): StopScene {
   const tall = layout === 'tall';
   return {
     id: 'start', scale: 1, road, car: 30, onCar: true, height: 'chase', seed: 0, light: [.98, .20, -.12], lamps: [], edge: 0, streak: 0, tail: 0, headlight: 1,
-    cam: tall ? { o: [-8.4, 2.45, 1.35], t: [9, .75, -.9], f: 1.72, sh: [.11, .07] } : { o: [-6.7, 2.35, 2.75], t: [9, .75, -1.7], f: 1.9, sh: [-.34, -.12] },
+    cam: tall ? { o: [-8.4, 2.45, 1.35], t: [9, .75, -.9], f: 1.5, sh: [.10, .19] } : { o: [-6.7, 2.35, 2.75], t: [9, .75, -1.7], f: 1.9, sh: [-.34, -.12] },
     studio: { moon: [.98, .20, -.12], fill: [-.80, .42, .62], strip: [.25, .42, .42, .62] },
-    moon: tall ? { file: 'moon-start.webp', at: [.10, .61], r: .352 } : { file: 'moon-start.webp', at: [.12, .34], r: .59 },
+    moon: tall ? { file: 'moon-start.webp', at: [.10, .64], r: .33 } : { file: 'moon-start.webp', at: [.12, .34], r: .59 },
   };
 }

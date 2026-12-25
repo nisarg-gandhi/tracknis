@@ -27,4 +27,4 @@ export interface StopScene {
   /** Dots and black shapes that belong to this place, in its own units. */
   build?: () => SceneParts;
 }
-export interface SceneParts { group: Object3D; /** near: 0 far away .. 1 at the stop */ update(near: number, time: number): void; dispose(): void }
+export interface SceneParts { group: Object3D; /** Absent when the dots are there from the start. */ ready?: () => boolean; /** near: 0 far away .. 1 at the stop */ update(near: number, time: number): void; dispose(): void }

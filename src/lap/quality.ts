@@ -25,28 +25,26 @@ export function judge(meanMs: number, step: number, last: number, device: Device
 /** Average frame time over two-second windows. */
 export class FrameClock {
   private sum = 0; private n = 0;
-  add(ms: number): number | null {
-    if (ms > 250) return null; // the tab was away, or something else held the machine up
-    this.sum += ms; this.n++;
-    if (this.sum < 2000) return null;
-    const mean = this.sum / this.n; this.reset(); return mean;
-  }
+  add(ms: number): number | null { this.sum += ms; this.n++; if (this.sum < 2000) return null; const mean = this.sum / this.n; this.reset(); return mean; }
   reset() { this.sum = 0; this.n = 0; }
 }
 
-/** Watches frame times and picks the quality step. */
+/** Watches frame times and picks the quality step.
+ *  Slow frames alone prove nothing: battery savers and covered windows slow every page down. So before acting it times one real picture with `work`. */
 export class Governor {
-  step = 0; private clock = new FrameClock(); private before: number | null = null; private settled = false;
+  step = 0; private clock = new FrameClock(); private fine = 0; private wait = 0;
   constructor(readonly steps: Step[], readonly device: Device) {}
   get now() { return this.steps[this.step]!; }
+  private get last() { return this.steps.length - 1; }
+  /** Before anything is shown: finds the first step that is fast enough. False when none is. `work` draws at `now`. */
+  begin(work: () => number): boolean { for (;;) { const v = judge(work(), this.step, this.last, this.device); if (v === 'keep') return true; if (v === 'give-up') return false; this.step++; } }
   /** Call once per frame. 'changed' means: apply `now`. */
-  frame(ms: number): 'keep' | 'changed' | 'give-up' {
-    const mean = this.clock.add(ms); if (mean === null) return 'keep';
-    // A step that did not help means the browser itself limits the rate (battery saver does this). Take the better picture back.
-    if (this.before !== null) { const helped = mean < this.before * .93; const even = mean < 36; this.before = null; if (!helped && even) { this.step--; this.settled = true; return 'changed'; } }
-    const v = judge(mean, this.step, this.steps.length - 1, this.device); if (v === 'give-up') return v;
-    if (v === 'keep' || (this.settled && mean < 36)) return 'keep';
-    this.before = mean; this.settled = false; this.step++; return 'changed';
+  frame(ms: number, work: () => number): 'keep' | 'changed' | 'give-up' {
+    const mean = this.clock.add(ms); if (mean === null || judge(mean, this.step, this.last, this.device) === 'keep') return 'keep';
+    // timing a picture costs a frame or two, so after a good answer it asks again only if things get worse, or after half a minute
+    if (mean < this.fine * 1.25 && this.wait-- > 0) return 'keep';
+    const v = judge(work(), this.step, this.last, this.device); this.clock.reset(); this.fine = v === 'keep' ? mean : 0; this.wait = 15; if (v !== 'down') return v;
+    this.step++; return 'changed';
   }
   rest() { this.clock.reset(); }
 }

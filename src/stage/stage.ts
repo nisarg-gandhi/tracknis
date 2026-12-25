@@ -68,9 +68,14 @@ export class Stage {
 
   private partsOf(s: StopScene) { let p = this.parts.get(s.id); if (!p && s.build) { p = s.build(); p.group.matrixAutoUpdate = false; this.parts.set(s.id, p); this.scene.add(p.group); } return p; }
 
-  /** Gets a stop's dots ready ahead of time, so arriving never stutters. */
-  prepare(i: number) { const s = this.stops[i]; if (s) this.partsOf(s); if (this.legs[i]) this.ground.prepare(this.legs[i]); }
-  ready(i: number) { const s = this.stops[i]; return !!this.car && (!s.moon || !!(this.moons.get(s.id)?.mesh || this.moons.get(s.id)?.missing)); }
+  /** Makes a stop's dots and draws it once unseen. Done for every stop before the live view shows: the browser finishes shaders at their first use, which would stutter mid-drive. */
+  build(i: number) { if (this.stops[i]) this.cost(i, 0, 0); }
+  /** Draws one picture and waits for the graphics chip to finish it: the true cost in ms. */
+  cost(pos: number, time: number, fade: number) { const g = this.renderer.getContext(), px = new Uint8Array(4), sync = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); sync(); const t = performance.now(); this.draw(pos, time, fade); sync(); return performance.now() - t; }
+
+  /** Gets the land of a leg ready ahead of time. */
+  prepare(i: number) { if (this.legs[i]) this.ground.prepare(this.legs[i]); }
+  ready(i: number) { const s = this.stops[i]; return !!this.car && (this.parts.get(s.id)?.ready?.() ?? true) && (!s.moon || !!(this.moons.get(s.id)?.mesh || this.moons.get(s.id)?.missing)); }
 
   /** Draws the lap at `pos` (0 = first stop, 1.5 = halfway from the second to the third). */
   draw(pos: number, time: number, fade = 1) {

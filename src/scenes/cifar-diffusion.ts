@@ -20,7 +20,7 @@ export function cifarDiffusion(layout: Layout, shared: Uniforms): StopScene {
   return {
     id: 'cifar-diffusion', scale: tall ? 7.4 : 3.26, road, car: tall ? (1.2 + 19) / .4 : (4 + 42) / .5, height: 'plain', seed: 5.2, light: [-.4, .75, .2], edge: tall ? .5 : .42, streak: 1, tail: tall ? 4.5 : 16, headlight: 0,
     lamps: screens.map((p, i) => tall ? [p[0], 1.2, p[2] + 1.9, .13 + .02 * i] : [p[0], 2.2, p[2] + 3.4, .17 + .03 * i]),
-    cam: tall ? { o: [0, 7.6, 14], t: [0, 7.6, 0], f: 2.05, sh: [0, .70] } : { o: [0, 4.3, 31], t: [0, 4.9, 0], f: 1.9, sh: [0, .02] },
+    cam: tall ? { o: [0, 7.6, 14], t: [0, 7.6, 0], f: 2.05, sh: [0, .76] } : { o: [0, 4.3, 31], t: [0, 4.9, 0], f: 1.9, sh: [0, .02] },
     studio: { moon: [.98, .20, -.12], fill: [-.80, .42, .62], strip: [.25, .42, .42, .62] },
     build: () => build(tall, screens, S, shared),
   };
