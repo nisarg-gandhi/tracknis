@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { follow, placeFromScroll, startFollow, type Follow } from '../../src/lap/progress';
-import { judge, FrameClock } from '../../src/lap/quality';
+import { FrameClock, Governor, judge, STEPS } from '../../src/lap/quality';
 
 const run = (s: Follow, target: number, max = 20) => { let t = 0; const seen: Follow[] = []; while (t < max && !(s.pos === target && s.fade === 1)) { s = follow(s, target, 1 / 60); t += 1 / 60; seen.push(s); } return { s, t, seen }; };
 
@@ -22,4 +22,11 @@ describe('follower', () => {
 describe('quality', () => {
   it('drops on slow frames and gives up only at the bottom', () => { expect(judge(16, 0, 3, 'laptop')).toBe('keep'); expect(judge(23, 0, 3, 'laptop')).toBe('down'); expect(judge(30, 3, 3, 'laptop')).toBe('keep'); expect(judge(41, 3, 3, 'laptop')).toBe('give-up'); expect(judge(33, 0, 3, 'phone')).toBe('keep'); });
   it('ignores time spent in a hidden tab', () => { const c = new FrameClock(); expect(c.add(5000)).toBeNull(); let m = null; for (let i = 0; i < 130 && m === null; i++) m = c.add(16); expect(m).toBeCloseTo(16); });
+});
+
+describe('quality governor', () => {
+  const feed = (g: Governor, ms: (step: number) => number, seconds: number) => { const out: string[] = []; for (let t = 0; t < seconds * 1000;) { const m = ms(g.step); t += m; const r = g.frame(m); if (r !== 'keep') out.push(r); } return out; };
+  it('stops stepping once a step is fast enough', () => { const g = new Governor(STEPS, 'laptop'); feed(g, s => [30, 18, 14, 10][s]!, 20); expect(g.step).toBe(1); });
+  it('keeps the good picture when the browser is limited to 30 a second', () => { const g = new Governor(STEPS, 'laptop'); feed(g, () => 33.3, 30); expect(g.step).toBe(0); });
+  it('gives up when even the lightest picture is too slow', () => { const g = new Governor(STEPS, 'laptop'); expect(feed(g, s => 90 - s * 10, 12)).toContain('give-up'); });
 });

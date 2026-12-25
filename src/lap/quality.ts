@@ -33,3 +33,20 @@ export class FrameClock {
   }
   reset() { this.sum = 0; this.n = 0; }
 }
+
+/** Watches frame times and picks the quality step. */
+export class Governor {
+  step = 0; private clock = new FrameClock(); private before: number | null = null; private settled = false;
+  constructor(readonly steps: Step[], readonly device: Device) {}
+  get now() { return this.steps[this.step]!; }
+  /** Call once per frame. 'changed' means: apply `now`. */
+  frame(ms: number): 'keep' | 'changed' | 'give-up' {
+    const mean = this.clock.add(ms); if (mean === null) return 'keep';
+    // A step that did not help means the browser itself limits the rate (battery saver does this). Take the better picture back.
+    if (this.before !== null) { const helped = mean < this.before * .93; const even = mean < 36; this.before = null; if (!helped && even) { this.step--; this.settled = true; return 'changed'; } }
+    const v = judge(mean, this.step, this.steps.length - 1, this.device); if (v === 'give-up') return v;
+    if (v === 'keep' || (this.settled && mean < 36)) return 'keep';
+    this.before = mean; this.settled = false; this.step++; return 'changed';
+  }
+  rest() { this.clock.reset(); }
+}

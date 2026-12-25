@@ -4,7 +4,7 @@ import * as T from 'three';
 import { GROUND, WORLD } from '../dots/glsl';
 import { HEIGHTS } from '../scenes/types';
 import { onRoad, type Leg } from '../scenes/leg';
-import { blackMaterial, dotMaterial, points, seeded, solid, type Uniforms } from './shared';
+import { blackMaterial, dotMaterial, seeded, solid, type Uniforms } from './shared';
 
 const TILES = [14, 28, 56, 112, 224, 448, 896, 1792], COUNTS = [60, 80, 90, 90, 90, 100, 110, 150].map(n => n * 1000), MAX = 150000;
 const GRID = 8; // every tile is cut into 8 x 8 cells, and only cells in view are drawn
@@ -15,7 +15,7 @@ float s_(float a,float b,float x){x=clamp((x-a)/(b-a),0.,1.);return x*x*(3.-2.*x
 float chase(vec2 p,float dd){float a=p.x*.018,b=p.y*.022;float h=.5+.5*sin(a*1.7+1.3*sin(b*1.4)+1.);h=h*.6+.4*(1.-abs(sin(a*2.6+b*1.9+sin(b*3.))));h+=.12*sin(a*9.+b*7.+sin(b*11.));h+=.035*sin(a*31.+2.*sin(b*17.))*sin(b*27.);
  float e=max(p.x-16.,0.);return .00033*e*e*(1.-s_(300.,380.,p.x))+s_(6.5,75.,dd)*(5.+.085*max(p.x,0.))*h*1.15-.10*s_(6.,7.5,dd);}
 float plain(vec2 p,float w){float f=s_(55.,190.,length(p-vec2(0.,10.)));float h=.5+.5*sin(p.x*.031+1.3*sin(p.y*.027)+w);h=.55*h+.45*(1.-abs(sin(p.x*.047+p.y*.039+sin(p.y*.05)+w)));h+=.09*sin(p.x*.16+p.y*.13+sin(p.y*.2))+.03*sin(p.x*.5+2.*sin(p.y*.3));return f*24.*h*h;}
-float dune(vec2 p){float a=s_(2.6,16.,abs(p.y))*(3.4+.9*sin(p.x*.32+p.y*.2)+.5*sin(p.x*.9-p.y*.6));float far=s_(4.,30.,abs(p.x));return -a+far*(.12*sin(p.x*.17+1.)-.05);}
+float dune(vec2 p){float a=s_(2.6,16.,abs(p.y))*(3.4+.9*sin(p.x*.32+p.y*.2)+.5*sin(p.x*.9-p.y*.6));float far=s_(4.,30.,abs(p.x));return -a+far*(.12*sin(p.x*.17+1.)-.05)-max(abs(p.y)-12.,0.)*.14;}
 float at(int i,vec2 P,float dd){vec2 q=P-uFr[i].xy;vec2 p=vec2(q.x*uFr[i].z+q.y*uFr[i].w,-q.x*uFr[i].w+q.y*uFr[i].z)/uKk[i];int k=uHk[i];
  if(k==0)return chase(p,dd);if(k==1)return plain(p,uSeed[i])*uKk[i]*s_(8.,45.,dd);if(k==2)return dune(p)*uKk[i];return 0.;}
 void main(){vec4 r=texelFetch(tRoad,ivec2(gl_FragCoord.xy),0);float dd=r.r;if(r.b<.5)dd=999.;o=vec4(at(0,vP,abs(dd)),at(1,vP,abs(dd)),dd,r.g);}`;
@@ -30,11 +30,11 @@ export class Ground {
   private cache = new Map<Leg, { tex: T.WebGLRenderTarget; path: T.DataTexture }>();
   private lev = TILES.map(() => new T.Vector3()); private rho = new Float32Array(TILES.length);
   private anchor = new T.Vector4(0, 0, 1, 0);
-  private black: T.Mesh; private look = { value: new T.Vector2(1, 0) };
+  private black: T.Mesh; set hides(on: boolean) { this.black.visible = on; } private look = { value: new T.Vector2(1, 0) };
   constructor(private r: T.WebGLRenderer, private shared: Uniforms) {
     // one evenly spread square of points; brightest-needed points first inside every cell
     const X = new Float32Array(MAX), Y = new Float32Array(MAX), rnd = seeded(5); let x = .5, y = .5;
-    for (let i = 0; i < MAX; i++) { x = (x + .7548776662466927) % 1; y = (y + .5698402909980532) % 1; const j = .5 / Math.sqrt(i + 1); X[i] = (x + (rnd() - .5) * j + 2) % 1; Y[i] = (y + (rnd() - .5) * j + 2) % 1; }
+    for (let i = 0; i < MAX; i++) { x = (x + .7548776662466927) % 1; y = (y + .5698402909980532) % 1; const j = .36 / Math.sqrt(i + 1); X[i] = (x + (rnd() - .5) * j + 2) % 1; Y[i] = (y + (rnd() - .5) * j + 2) % 1; }
     const packs = new Map<number, { uv: T.BufferAttribute; xi: T.BufferAttribute; first: Int32Array; size: Int32Array }>();
     const pack = (n: number) => { let k = packs.get(n); if (k) return k; const cell = new Uint8Array(n), size = new Int32Array(GRID * GRID), first = new Int32Array(GRID * GRID), at = new Int32Array(GRID * GRID), uv = new Uint16Array(n * 2), xi = new Uint16Array(n); for (let i = 0; i < n; i++) size[cell[i] = Math.floor(Y[i] * GRID) * GRID + Math.floor(X[i] * GRID)]++; for (let c = 1; c < first.length; c++) first[c] = first[c - 1] + size[c - 1]; at.set(first); for (let i = 0; i < n; i++) { const o = at[cell[i]]++; uv[o * 2] = X[i] * 65535; uv[o * 2 + 1] = Y[i] * 65535; xi[o] = i / n * 65535; } k = { uv: new T.BufferAttribute(uv, 2, true), xi: new T.BufferAttribute(xi, 1, true), first, size }; packs.set(n, k); return k; };
     TILES.forEach((tile, i) => {
@@ -92,7 +92,7 @@ void main(){vec2 q=aUv*uTile;q+=uTile*floor((uSnap-q)/uTile+.5);
     const h = Math.hypot(v.look.x, v.look.z) || 1, dx = v.look.x / h, dz = v.look.z / h; this.look.value.set(dx, dz);
     const flat = (x: number, z: number) => [x * f.c + z * f.s, -x * f.s + z * f.c]; // leg -> anchored
     const [ax, az] = flat(v.cam.x - f.x, v.cam.z - f.z), [lx, lz] = flat(dx, dz), rx = -lz, rz = lx, B = v.bottom;
-    this.levels.forEach((l, i) => { const far = Math.max(l.tile * .38, B * .9 + l.tile * .42); this.lev[i].set(ax + lx * far, az + lz * far, l.tile / 2); this.rho[i] = l.tile > B * .55 ? l.count * dots / (l.tile * l.tile) : 0; });
+    this.levels.forEach((l, i) => { const far = Math.max(l.tile * .38, B * .9 + l.tile * .42); this.lev[i].set(ax + lx * far, az + lz * far, l.tile / 2); this.rho[i] = l.tile > Math.min(B * .55, B * 1.7 * v.asp / v.f) ? l.count * dots / (l.tile * l.tile) : 0; });
     const tanL = (v.asp + Math.abs(v.sx)) / v.f, tan = tanL * 1.12, slope = Math.hypot(1, tan);
     this.levels.forEach((l, i) => {
       const m = l.mesh; m._multiDrawCount = 0; m.visible = this.rho[i] > 0; if (!m.visible) return; l.own.uCount.value = dots;
@@ -108,5 +108,6 @@ void main(){vec2 q=aUv*uTile;q+=uTile*floor((uSnap-q)/uTile+.5);
       m._multiDrawCount = k;
     });
   }
+  forget() { for (const v of this.cache.values()) { v.tex.dispose(); v.path.dispose(); } this.cache.clear(); }
   dispose() { for (const v of this.cache.values()) { v.tex.dispose(); v.path.dispose(); } this.group.traverse(o => { const m = o as T.Mesh; m.geometry?.dispose(); (m.material as T.Material)?.dispose?.(); }); }
 }

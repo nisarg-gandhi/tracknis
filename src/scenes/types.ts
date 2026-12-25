@@ -19,7 +19,11 @@ export interface StopScene {
   streak: number; tail: number;
   headlight: number;
   studio: { moon: V3; fill: V3; strip: V4 };
-  moon?: { file: string; at: V2; r: number };
+  /** True when the view fades to black on the way here instead of driving. */
+  cut?: boolean;
+  /** False when the car itself is not part of this scene. */
+  car3d?: boolean;
+  moon?: { file: string; at: V2; r: number; hide?: (x: number, y: number) => boolean };
   /** Dots and black shapes that belong to this place, in its own units. */
   build?: () => SceneParts;
 }
