@@ -1,0 +1,31 @@
+---
+import TrackLines from './TrackLines.astro';
+import Icon from './Icon.astro';
+import { DOTS, PIT_DOT, WIDTH, HEIGHT } from '../data/outline';
+import { RESUME, pitLaneOpen, url } from '../data/site';
+const NAMES: Record<string, string> = { 'start': 'Start and finish', 'moon-crossing': 'Moon crossing', 'pit-lane': 'Pit lane' };
+const dots = pitLaneOpen ? [...DOTS, PIT_DOT] : DOTS;
+const pc = (v: number, of: number) => `${((v / of) * 100).toFixed(2)}%`;
+---
+<div class="map" id="map" role="dialog" aria-modal="true" aria-label="Track menu" hidden>
+  <button class="btn map-close" type="button" data-map-close>Close <Icon name="cross" /></button>
+  <div class="map-body">
+    <div class="map-art">
+      <TrackLines />
+      <ul class="stops">
+        {dots.map((d) => (
+          <li data-at={d.id} style={`--x:${pc(d.at[0], WIDTH)};--y:${pc(d.at[1], HEIGHT)}`}>
+            <a href={d.id === 'pit-lane' ? url('pit-lane/') : `#${d.id}`} data-go={d.id === 'pit-lane' ? undefined : d.id}>
+              <span class="label"><span class="stop-name">{NAMES[d.id] ?? d.id}</span>{d.id === 'pit-lane' ? <span class="note">Music and photos</span> : <span class="note here-note" hidden>You are here</span>}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="map-links"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href="#finish" data-go="finish">Contact</a></div>
+  </div>
+  <div class="map-foot">
+    <button class="btn" type="button" data-motion-switch>Turn motion off</button>
+    <p class="keys"><span><kbd>←</kbd><kbd>→</kbd>move between stops</span><span><kbd>Enter</kbd>open</span><span><kbd>Esc</kbd>close</span></p>
+  </div>
+</div>

@@ -1,0 +1,24 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Bar from '../../components/Bar.astro';
+import Article from '../../components/Article.astro';
+import Still from '../../components/Still.astro';
+export async function getStaticPaths() {
+  const all = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
+  return all.map((entry, i) => ({ params: { slug: entry.id }, props: { entry, next: all[(i + 1) % all.length], count: all.length } }));
+}
+const { entry, next, count } = Astro.props;
+---
+<Base title={entry.data.title} description={entry.data.line} image={entry.id} page="project">
+  <Bar />
+  <main class="w">
+    <div class={`banner ${entry.id}`}><Still name={entry.id} alt={entry.data.alt} sizes="(min-width: 1320px) 1240px, 100vw" first /></div>
+    <Article entry={entry} next={next} count={count} />
+  </main>
+  <script>
+    // An address changed by the lap page can come back to this document. Load the right page for it.
+    const here = location.pathname;
+    addEventListener('popstate', () => { if (location.pathname !== here) location.reload(); });
+  </script>
+</Base>

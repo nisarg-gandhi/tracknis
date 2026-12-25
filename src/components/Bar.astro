@@ -1,0 +1,14 @@
+---
+import { NAME, RESUME, pitLaneOpen, url } from '../data/site';
+const { home = false } = Astro.props as { home?: boolean };
+---
+<header class="bar">
+  <a class="name" href={home ? '#start' : url()} data-go="start">{NAME}</a>
+  <nav aria-label="Main">
+    <a href={home ? '#serving-labs' : url('#serving-labs')} data-go="serving-labs">Work</a>
+    {pitLaneOpen && <a href={url('pit-lane/')}>Pit lane</a>}
+    <a href={RESUME}>Resume</a>
+    <a href={home ? '#finish' : url('#finish')} data-go="finish">Contact</a>
+  </nav>
+  {home && <button class="menu-open" type="button" data-map-open aria-haspopup="dialog">Menu</button>}
+</header>

@@ -1,0 +1,13 @@
+---
+import Base from '../layouts/Base.astro';
+import Bar from '../components/Bar.astro';
+import { url } from '../data/site';
+---
+<Base title="Page not found" description="There is no page at this address." noindex page="plain">
+  <Bar />
+  <main class="w lost">
+    <h1>There is no page here.</h1>
+    <p class="lead">The address may be wrong, or the page may have moved.</p>
+    <div class="row"><a class="btn full" href={url()}>Go to the start</a><a class="btn" href={url('#serving-labs')}>See my work</a></div>
+  </main>
+</Base>

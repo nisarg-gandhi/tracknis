@@ -1,0 +1,82 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Bar from '../components/Bar.astro';
+import Still from '../components/Still.astro';
+import TrackLines from '../components/TrackLines.astro';
+import TrackMenu from '../components/TrackMenu.astro';
+import Icon from '../components/Icon.astro';
+import motion from '../ui/motion-early.js?raw';
+import { EMAIL, GITHUB, HEADLINE, LAP_HEADLINE, LINKEDIN, MORE, RESUME, SUBLINE, TRACK_SOURCE, pitLaneOpen, url } from '../data/site';
+const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
+---
+<Base description={`${HEADLINE} ${SUBLINE}`} image="start" page="home">
+  <script is:inline slot="head" set:html={motion} />
+  <Bar home />
+  <button class="mini" type="button" data-map-open aria-haspopup="dialog" aria-label="Open the track menu"><TrackLines /></button>
+  <canvas id="lap" aria-hidden="true"></canvas>
+  <main>
+    <section data-stop="start" id="start" data-current>
+      <div class="run"><div class="pin"><div class="text w" data-clear>
+        <h1><span class="if-still">{HEADLINE}</span><span class="if-lap">{LAP_HEADLINE}</span></h1>
+        <p class="lead">{SUBLINE}</p>
+        <div class="row if-still">
+          <a class="btn full" href={RESUME}>Resume</a><a class="btn" href="#finish">Contact</a>
+          <button class="btn" type="button" data-motion-switch hidden>Turn motion on</button>
+        </div>
+        <p class="hint if-lap">Scroll to drive <span aria-hidden="true">↓</span></p>
+      </div></div></div>
+      <div class="still" data-still><Still name="start" alt="A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead." sizes="max(100vw, 445px)" first lap /></div>
+    </section>
+
+    {work.map((p) => (
+      <section data-stop={p.id} id={p.id} class="pj">
+        <div class="still" data-still><Still name={p.id} alt={p.data.alt} sizes="(min-width: 900px) min(760px, 57vw), 118vw" lap /></div>
+        <div class="run"><div class="pin"><div class="text" data-clear>
+          <h2>{p.data.title}</h2>
+          <p class="lead">{p.data.line}</p>
+          <p class="fact if-still">{p.data.fact}</p>
+          <a class="btn" href={url(`work/${p.id}/`)} data-read={p.id}>Read about it<span class="sr">: {p.data.title}</span></a>
+        </div></div></div>
+      </section>
+    ))}
+
+    <section data-stop="moon-crossing" id="moon-crossing">
+      <h2 class="sr">Moon crossing</h2>
+      <div class="still" data-still><Still name="moon-crossing" alt="A Formula 1 car passes in front of a huge moon." sizes="100vw" lap /></div>
+      <div class="run"><div class="pin">{pitLaneOpen && <div class="text pit-turn" data-clear><a class="btn" href={url('pit-lane/')}>Pit lane</a></div>}</div></div>
+    </section>
+
+    {pitLaneOpen && (
+      <section class="pit if-still w" id="pit-lane">
+        <h2>Pit lane</h2><p class="lead">Music I like and some of my photos, if you want a break.</p>
+        <p class="fact">Nothing plays until you press play.</p><a class="btn" href={url('pit-lane/')}>Open the pit lane</a>
+      </section>
+    )}
+
+    <section data-stop="finish" id="finish">
+      <div class="still" data-still><Still name="finish" alt="The whole lap seen from above at night, with the bay, the city and the moon behind it." sizes="100vw" lap /></div>
+      <div class="run"><div class="pin">
+        <div class="text end-head if-lap" data-clear><h2>{HEADLINE}</h2><p class="lead">{SUBLINE}</p></div>
+        <a class="again if-lap" href="#start" data-go="start" data-clear>Drive again <Icon name="again" /></a>
+        <div class="end w" data-clear>
+          <div class="contact">
+            <h2 class="if-still">Contact</h2>
+            <a class="mail" href={`mailto:${EMAIL}`} aria-label={`Email me at ${EMAIL}`}><span class="long">{EMAIL}</span><span class="short">Email me</span></a>
+            <div class="links"><a class="btn cv" href={RESUME}>Resume</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
+          </div>
+          <div class="more">
+            <h2 id="more-title">More projects</h2>
+            <button class="lnk more-open" type="button" aria-expanded="false" aria-controls="more-list">More projects</button>
+            <ul id="more-list" aria-labelledby="more-title">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span class="about">{m.about}</span></li>)}</ul>
+          </div>
+          <p class="credit">Track outline: <a href={TRACK_SOURCE}>bacinger/f1-circuits</a> (MIT)</p>
+        </div>
+      </div></div>
+    </section>
+  </main>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="write-title" hidden></div>
+  <TrackMenu />
+  <p class="notice" role="status"></p>
+  <script>import '../ui/boot';</script>
+</Base>

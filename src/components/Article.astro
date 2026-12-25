@@ -1,0 +1,28 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import Icon from './Icon.astro';
+import { bold } from '../data/format';
+import { url } from '../data/site';
+interface Props { entry: CollectionEntry<'work'>; next?: CollectionEntry<'work'>; count: number }
+const { entry, next, count } = Astro.props;
+const d = entry.data;
+---
+<article class="write-up" data-article={entry.id}>
+  <div class="write-top"><span class="soft">Project {d.order} of {count}</span><a class="btn back" href={url(`#${entry.id}`)} data-back>Back to the track <Icon name="cross" /></a></div>
+  <h1 id="write-title" tabindex="-1">{d.title}</h1>
+  <p class="lead">{d.line}</p>
+  <dl class="numbers">{d.numbers.map((n) => <div><dt>{n.label}</dt><dd>{n.value}</dd></div>)}</dl>
+  <div class={d.cost ? 'two' : 'one'}>
+    <section><h2>What I did</h2><p set:html={bold(d.did)} /></section>
+    {d.cost && <section><h2>What it cost</h2><p set:html={bold(d.cost)} /></section>}
+  </div>
+  {d.results && (
+    <table>
+      <caption class="sr">Results for {d.title}</caption>
+      <thead><tr>{d.results.columns.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+      <tbody>{d.results.rows.map((r, i) => <tr class:list={[{ on: d.results!.best === i + 1 }]}>{r.map((c, j) => (j ? <td>{c}</td> : <th scope="row">{c}</th>))}</tr>)}</tbody>
+    </table>
+  )}
+  <div class="write-end"><p>{d.results?.note ?? d.note}</p><a class="btn full" href={d.code}>See the code</a></div>
+  {next && <p class="next"><span class="soft">Next project</span><a class="lnk" href={url(`work/${next.id}/`)} data-read={next.id} data-next>{next.data.title}</a></p>}
+</article>

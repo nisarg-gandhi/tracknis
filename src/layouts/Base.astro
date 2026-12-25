@@ -1,0 +1,32 @@
+---
+import '../styles/site.css';
+import bodoni from '@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-opsz-normal.woff2?url';
+import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import { NAME, url } from '../data/site';
+interface Props { title?: string; description: string; image?: string; noindex?: boolean; page: string }
+const { title, description, image, noindex, page } = Astro.props;
+const full = title ? `${title} · ${NAME}` : NAME;
+const abs = (p: string) => new URL(p, Astro.site).href;
+---
+<!doctype html>
+<html lang="en" data-motion="off">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{full}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={abs(Astro.url.pathname)} />}
+    <meta property="og:title" content={full} />
+    <meta property="og:description" content={description} />
+    {image && <meta property="og:image" content={abs(url(`stills/${image}-wide-1600.webp`))} />}
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
+    <link rel="preload" href={bodoni} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
+    <slot name="head" />
+  </head>
+  <body class={page}>
+    <slot />
+  </body>
+</html>
