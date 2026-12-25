@@ -5,6 +5,7 @@ import Bar from '../components/Bar.astro';
 import Still from '../components/Still.astro';
 import TrackLines from '../components/TrackLines.astro';
 import TrackMenu from '../components/TrackMenu.astro';
+import Race from '../components/Race.astro';
 import Icon from '../components/Icon.astro';
 import motion from '../ui/motion-early.js?raw';
 import { EMAIL, GITHUB, HEADLINE, LAP_HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, SUBLINE, TRACK_SOURCE, url } from '../data/site';
@@ -29,7 +30,10 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...Object.fromEnt
           <a class="btn full" href={RESUME}>Resume</a><a class="btn" href="#finish">Contact</a>
           <button class="btn" type="button" data-motion-switch hidden>Turn motion on</button>
         </div>
-        <p class="hint if-lap">Scroll to drive <span aria-hidden="true">↓</span></p>
+        <div class="row if-lap begin">
+          <button class="btn full" type="button" data-race="take">Take the wheel</button><button class="btn wide-only" type="button" data-race="board">Fastest laps</button>
+          <p class="hint"><span class="when-live">or scroll to drive <span aria-hidden="true">↓</span></span><span class="until-live">Getting the car ready…</span></p>
+        </div>
       </div></div></div>
       <div class="still" data-still><Still name="start" alt="A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead." sizes="max(100vw, 445px)" first lap /></div>
     </section>
@@ -60,6 +64,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...Object.fromEnt
       <div class="run"><div class="pin">
         <div class="text end-head if-lap" data-clear><h2>{HEADLINE}</h2><p class="lead">{SUBLINE}</p></div>
         <a class="again if-lap" href="#start" data-go="start" data-clear>Drive again <Icon name="again" /></a>
+        <button class="again more-laps if-lap wide-only" type="button" data-race="timed" data-clear>Drive a timed lap</button>
         <div class="end w" data-clear>
           <div class="contact">
             <h2 class="if-still">Contact</h2>
@@ -78,6 +83,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...Object.fromEnt
   </main>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="write-title" hidden></div>
   <TrackMenu />
+  <Race projects={work.map((p) => ({ id: p.id, title: p.data.title }))} />
   <p class="notice" role="status"></p>
   <script>import '../ui/boot';</script>
 </Base>

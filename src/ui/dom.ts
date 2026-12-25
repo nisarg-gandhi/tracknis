@@ -9,7 +9,7 @@ export const plain = (e: MouseEvent) => !e.defaultPrevented && e.button === 0 &&
 /** Keeps Tab inside `box`. Call on every keydown while it is open. */
 export function keepInside(e: KeyboardEvent, box: HTMLElement) {
   if (e.key !== 'Tab') return;
-  const stops = all('a[href], button', box).filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  const stops = all('a[href], button, input', box).filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
   const first = stops[0], last = stops.at(-1), now = document.activeElement;
   if (!first || !last) return;
   const outside = !box.contains(now);
@@ -21,13 +21,14 @@ export function keepInside(e: KeyboardEvent, box: HTMLElement) {
 
 const open = new Set<string>();
 /** Marks the map or the panel as open: the page behind goes quiet and the 3D is told. */
-export function overlay(name: 'map' | 'panel', on: boolean) {
+export function overlay(name: 'map' | 'panel' | 'board', on: boolean) {
   const before = open.size > 0;
   if (on && !open.size) root.style.setProperty('--scrollbar', `${innerWidth - root.clientWidth}px`);
   root.toggleAttribute(`data-${name}`, on);
   on ? open.add(name) : open.delete(name);
   const now = open.size > 0;
-  for (const el of all('main, .mini')) el.inert = now;
+  for (const el of all('main, .mini')) el.inert = now || root.hasAttribute('data-drive');
+  for (const el of all('.hud')) el.inert = now;
   one('.panel').inert = open.has('map');
   if (before !== now) dispatchEvent(new CustomEvent('ui:overlay', { detail: { open: now } }));
 }

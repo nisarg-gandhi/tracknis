@@ -1,9 +1,11 @@
+import type { WheelHandle } from '../lap/index';
+import type { Report } from '../race/wheel';
 import { STOPS, isStop, type StopId } from '../data/stops';
-import { all, moving, one, root } from './dom';
+import { all, isOpen, moving, one, root } from './dom';
 import { outline } from './outline';
 import { progressAt, scrollAt, settle, textOpacity } from './progress';
 
-interface LapHandle { goTo(id: string): void; pause(): void; resume(): void; destroy(): void }
+interface LapHandle { goTo(id: string): void; pause(): void; resume(): void; destroy(): void; wheel?: WheelHandle }
 interface LapOptions {
   canvas: HTMLCanvasElement;
   stops: HTMLElement[];
@@ -13,6 +15,8 @@ interface LapOptions {
   photos: string[];
   onProgress(p: number): void;
   onFail(reason: string): void;
+  onWheel(report: Report | null): void;
+  from?: number;
 }
 type LapModule = { mountLap(o: LapOptions): Promise<LapHandle> };
 
@@ -23,14 +27,22 @@ const load = import.meta.env.PUBLIC_LAP === 'test'
   : Object.values(import.meta.glob<LapModule>('../lap/index.ts'))[0];
 
 /** The page as a lap: which stop we are at, how far along, text fades, and the 3D when it is running. */
-export function createLap(failed: (reason: string) => void) {
+export function createLap(failed: (reason: string) => void, wheel: (report: Report | null) => void, ready: () => void) {
   const stops = all<HTMLElement>('[data-stop]');
   const draw = outline();
-  let tops: number[] = [], place = 0, current: StopId = 'start', handle: LapHandle | undefined, run = 0, queued = false;
+  let tops: number[] = [], place = 0, current: StopId = 'start', handle: LapHandle | undefined, run = 0, queued = false, moved = 0;
 
   const measure = () => { tops = stops.map((s) => s.offsetTop); };
 
   function setCurrent(id: StopId) {
+    // The address names a stop only while the visitor is there, so a reload later does not go back to it. Waits, because places change quickly after a jump.
+    if (id !== current) {
+      clearTimeout(moved);
+      moved = window.setTimeout(() => {
+        const named = location.hash.slice(1);
+        if (moving() && !isOpen() && isStop(named) && named !== current) history.replaceState(history.state, '', location.pathname + location.search);
+      }, 1200);
+    }
     current = id;
     root.dataset.now = id;
     for (const s of stops) s.toggleAttribute('data-current', s.dataset.stop === id);
@@ -82,7 +94,8 @@ export function createLap(failed: (reason: string) => void) {
     update();
   }
 
-  async function mount() {
+  /** `from`: where the car waits, if not where the page is. */
+  async function mount(from?: number) {
     if (!load || handle) return;
     const mine = ++run;
     try {
@@ -92,13 +105,16 @@ export function createLap(failed: (reason: string) => void) {
       const made = await mountLap({
         canvas, ...JSON.parse(canvas.dataset.signs!),
         stops,
+        from,
         onStop: (id) => { if (mine === run && isStop(id)) setCurrent(id); },
         onProgress: (p) => { if (mine === run) draw(p); },
         onFail: (reason) => { if (mine === run) failed(reason); },
+        onWheel: (report) => { if (mine === run) wheel(report); },
       });
       if (mine !== run) return made.destroy();
       handle = made;
       root.dataset.lap = 'live';
+      ready();
     } catch (error) {
       console.error(error);
       if (mine === run) failed('error');
@@ -109,6 +125,7 @@ export function createLap(failed: (reason: string) => void) {
     const old = handle;
     handle = undefined;
     delete root.dataset.lap;
+    if (root.dataset.drive) wheel(null);
     for (const s of stops) s.style.removeProperty('--still');
     try { old?.destroy(); } catch (error) { console.error(error); }
   }
@@ -117,6 +134,10 @@ export function createLap(failed: (reason: string) => void) {
   return {
     measure, update, mount, unmount, jump,
     get current() { return current; },
+    /** Whether there is any 3D to wait for. */
+    waits: !!load,
+    /** Only while the 3D runs. */
+    get wheel() { return handle?.wheel; },
     /** Where the scroll is, even if the 3D is still catching up. */
     get near() { return STOPS[Math.round(place)]!; },
     goTo(id: StopId) { handle ? handle.goTo(id) : jump(id); },

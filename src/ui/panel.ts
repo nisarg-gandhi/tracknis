@@ -1,4 +1,4 @@
-import { keepInside, moving, one, overlay, plain } from './dom';
+import { keepInside, moving, one, overlay, plain, root } from './dom';
 import { isStop, type StopId } from '../data/stops';
 import { pitShown } from './pit';
 
@@ -17,6 +17,8 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
   const PIT = 'pit-lane';
   const address = (slug: string) => `${home}${slug === PIT ? '' : 'work/'}${slug}/`;
   const slugOf = (path: string) => (path === address(PIT) ? PIT : path.startsWith(`${home}work/`) ? path.slice(home.length + 5).replace(/\/$/, '') : '');
+  /** The address of a stop; plain while the visitor drives, because the car is wherever they left it. */
+  const stopAt = (slug: string) => (root.dataset.drive ? home : `${home}#${slug}`);
   const saved = () => (history.state ?? {}) as Saved;
 
   function get(slug: string) {
@@ -74,7 +76,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     leaving = shown;
     const { depth } = saved();
     if (depth) history.go(-depth);
-    else { history.replaceState(null, '', `${home}#${leaving}`); settle(); }
+    else { history.replaceState(null, '', stopAt(leaving)); settle(); }
   }
   /** Makes the page match the address after back, forward or "Back to the track". */
   function settle() {
@@ -84,7 +86,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     leaving = '';
     hide();
     if (from && isStop(from)) {
-      history.replaceState(null, '', `${home}#${from}`);
+      history.replaceState(null, '', stopAt(from));
       // The browser puts the old scroll position back just after this event.
       setTimeout(() => goTo(from));
     }

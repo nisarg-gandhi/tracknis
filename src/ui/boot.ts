@@ -3,6 +3,7 @@ import { all, isOpen, moving, one, plain, root } from './dom';
 import { createLap } from './lap';
 import { createMap } from './map';
 import { createPanel } from './panel';
+import { createRace } from './race';
 import './pit';
 
 declare global {
@@ -16,7 +17,8 @@ const switches = all('[data-motion-switch]');
 const lap = createLap((reason) => {
   setMotion(false);
   say(reason === 'slow' ? 'The drive was too slow on this device, so this is the still version.' : 'The drive could not run here, so this is the still version.');
-});
+}, (report) => race.show(report), () => { release(); race.ready(); });
+const race = createRace(lap);
 const map = createMap();
 const panel = createPanel(home, go);
 
@@ -27,7 +29,21 @@ function say(text: string) {
   quiet = window.setTimeout(() => (notice.textContent = ''), 10000);
 }
 
-function go(id: StopId) { lap.goTo(id); }
+/**
+ * Someone who arrives at the start waits on the grid until the car is ready, so the lap begins at the line and not wherever
+ * the page has been scrolled to meanwhile. Following a link, or a slow connection, lets the page go.
+ */
+let fresh = false, patience = 0;
+/** The browser may still put an old scroll position back while the page waits. */
+const stay = () => { if (scrollY) scrollTo({ top: 0, behavior: 'instant' }); };
+function hold() { fresh = true; root.dataset.hold = ''; addEventListener('scroll', stay); patience = window.setTimeout(release, 9000); }
+function release() { clearTimeout(patience); removeEventListener('scroll', stay); delete root.dataset.hold; }
+
+function go(id: StopId) {
+  release();
+  fresh = false;
+  if (!race.driving) lap.goTo(id);
+}
 
 /** Chosen by the visitor: go there, put it in the address, and carry on with the keyboard from there. */
 function choose(id: StopId, step = false) {
@@ -35,6 +51,7 @@ function choose(id: StopId, step = false) {
   panel.hide(false);
   const to = id === 'start' ? home : `${home}#${id}`;
   if (location.pathname + location.hash !== to) history[step ? 'replaceState' : 'pushState'](null, '', to);
+  if (race.driving) lap.wheel?.leave(id);
   go(id);
   const section = one(`[data-stop="${id}"]`);
   section.tabIndex = -1;
@@ -44,6 +61,7 @@ function choose(id: StopId, step = false) {
 function setMotion(on: boolean) {
   const at = lap.near;
   root.dataset.motion = on ? 'on' : 'off';
+  release();
   document.querySelectorAll('picture').forEach(window.lapPictures);
   if (!on) lap.unmount();
   lap.measure();
@@ -58,7 +76,7 @@ function label() {
 /** The 3D comes after the page has been drawn and the browser has a moment. */
 function start() {
   const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200));
-  requestAnimationFrame(() => idle(() => { if (moving()) lap.mount(); }));
+  requestAnimationFrame(() => idle(() => { if (moving()) lap.mount(fresh ? 0 : undefined); }));
 }
 
 const able = moving() || window.canMove();
@@ -93,6 +111,8 @@ document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   if (map.isOpen) return map.key(e);
   if (panel.isOpen) return panel.key(e);
+  if (race.boardOpen) return race.boardKey(e);
+  if (!more.classList.contains('open') && race.key(e)) return;
   if (e.key === 'Escape' && more.classList.contains('open')) { showMore(false); moreOpen.focus(); return; }
   if (!moving() || isOpen() || e.shiftKey) return;
   const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -101,10 +121,14 @@ document.addEventListener('keydown', (e) => {
 });
 
 label();
+// A reload begins again at the line, unless the address names a stop. Going back in history still returns to the old place.
+const again = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+if (moving() && again && !location.hash) scrollTo({ top: 0, behavior: 'instant' });
 lap.update();
 if (moving()) {
   // The browser jumped to #place before the lap was laid out by script; make sure it is exact.
   const id = location.hash.slice(1);
   if (isStop(id) && !history.state) lap.jump(id);
+  else if (!id && scrollY < 2 && lap.waits) hold();
   start();
 }

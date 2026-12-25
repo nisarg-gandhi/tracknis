@@ -243,6 +243,87 @@ test.describe('pit lane', () => {
   });
 });
 
+test.describe('at the wheel', () => {
+  type Fake = { calls: string[]; pressed: { steer: number; gas: boolean; brake: boolean }; tell(r: object | null): void };
+  const fake = (page: Page) => page.addInitScript(() => {
+    const w = window as never as Record<string, unknown>, calls: string[] = [];
+    let report: object | null = null;
+    w.calls = calls;
+    w.testLap = async () => ({ mountLap: async (o: { onWheel(r: object | null): void; from?: number }) => {
+      w.from = o.from;
+      w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, ...report, ...r }));
+      const say = (name: string, r?: object | null) => (a?: unknown) => { calls.push(a === undefined ? name : `${name} ${a}`); if (r !== undefined) (w.tell as (r: object | null) => void)(r); };
+      return { goTo: say('goTo'), pause() {}, resume() {}, destroy() {}, wheel: { take: (timed?: boolean) => say(timed ? 'take timed' : 'take', { phase: timed ? 'lights' : 'free' })(), press: (p: unknown) => { w.pressed = p; }, timed: say('timed', { phase: 'lights' }), free: say('free', { phase: 'free' }), reset: say('reset'), leave: say('leave', null), tape: () => [40, 5] } };
+    } });
+  });
+  const calls = (page: Page) => page.evaluate(() => (window as never as Fake).calls), pressed = (page: Page) => page.evaluate(() => (window as never as Fake).pressed), tell = (page: Page, r: object | null) => page.evaluate((r) => (window as never as Fake).tell(r), r);
+  test.beforeEach(async ({ page }) => { await lapMode(page); await fake(page); });
+  const live = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-lap', 'live');
+
+  test('W A S D and the arrows drive, Escape leaves, and the page stays put', async ({ page }) => {
+    await page.goto('/'); await live(page);
+    await page.keyboard.down('w');
+    await expect(page.locator('.hud')).toBeVisible(); await expect(page.locator('#start h1')).toBeHidden();
+    expect(await pressed(page)).toEqual({ steer: 0, gas: true, brake: false });
+    await page.keyboard.down('ArrowLeft'); expect(await pressed(page)).toEqual({ steer: -8, gas: true, brake: false });
+    await page.keyboard.up('w'); await page.keyboard.up('ArrowLeft'); await page.keyboard.down('Space'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: true }); await page.keyboard.up('Space');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('r'); await page.mouse.wheel(0, 900); expect(await page.evaluate(() => scrollY)).toBe(0);
+    await tell(page, { kmh: 214 }); await expect(page.locator('.speed b')).toHaveText('214');
+    await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start h1')).toBeVisible();
+    expect(await calls(page)).toEqual(['take', 'reset', 'leave']);
+  });
+  test('a project beside the car can be opened, and closing it goes back to the car', async ({ page }) => {
+    await page.goto('/'); await live(page); await page.getByRole('button', { name: 'Take the wheel' }).click();
+    await tell(page, { near: 'stylelens' }); await expect(page.getByRole('link', { name: 'Read about stylelens E' })).toBeVisible();
+    await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await page.keyboard.press('w');
+    await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
+    await tell(page, { near: 'pit-lane' }); await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'Pit lane' })).toBeVisible();
+  });
+  test('a timed lap ends with the time, the letters and the board', async ({ page }) => {
+    const sent: Record<string, unknown>[] = []; let answer: [number, object] = [200, { ms: 41203, best: 41203, place: 2, laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203 }] }];
+    await page.route('**/api/laps/', (r) => { if (r.request().method() === 'GET') return r.fulfill({ json: { laps: [{ code: 'ABC', ms: 40000 }] } }); sent.push(r.request().postDataJSON()); return r.fulfill({ status: answer[0], json: answer[1] }); });
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t');
+    await tell(page, { lights: 3 }); await expect(page.locator('.lamps .on')).toHaveCount(3);
+    await tell(page, { phase: 'timed', ms: 12345, lights: 0 }); await expect(page.locator('.clock')).toHaveText('0:12.3');
+    await tell(page, { phase: 'done', ms: 41203 }); await expect(page.getByRole('heading', { name: '0:41.203' })).toBeVisible(); await expect(page.locator('.versus')).toHaveText('Your first timed lap.');
+    const box = page.getByLabel('Three letters for the board'); await expect(box).toBeFocused(); expect(await axe(page)).toEqual([]);
+    await page.keyboard.type('n'); await page.keyboard.press('Enter'); await expect(page.locator('.result .said')).toHaveText('Please type three letters.'); expect(sent).toHaveLength(0);
+    await page.keyboard.type('s1g'); await expect(box).toHaveValue('NSG'); answer = [429, { why: 'busy' }]; await page.keyboard.press('Enter'); await expect(page.locator('.result .said')).toContainText('try again');
+    answer = [200, { ms: 41203, best: 41203, place: 2, laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203 }] }]; await page.getByRole('button', { name: 'Save my time' }).click();
+    await expect(page.locator('.result .said')).toHaveText('You are 2nd on the board.'); await expect(page.locator('.result .you')).toContainText('NSG'); await expect(box).toBeHidden();
+    expect(Object.keys(sent[1]!).sort()).toEqual(['code', 'driver', 'rules', 'tape']); expect(sent[1]).toMatchObject({ code: 'NSG', tape: [40, 5] }); expect(sent[1]!.driver).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    await page.keyboard.press('r'); expect((await calls(page)).at(-1)).toBe('timed'); await expect(page.locator('.result')).toBeHidden();
+    await tell(page, { phase: 'timed' }); await tell(page, { phase: 'done', ms: 42000 }); await expect(page.locator('.versus')).toHaveText('0.797 seconds off your best.'); await expect(box).toBeHidden();
+  });
+  test('the board opens from the start, also when it can’t be reached', async ({ page }) => {
+    await page.route('**/api/laps/', (r) => r.fulfill({ json: { laps: [{ code: 'ABC', ms: 40000 }, { code: 'XYZ', ms: 61500 }] } }));
+    await page.goto('/'); await live(page); const open = page.locator('#start').getByRole('button', { name: 'Fastest laps' }); await open.click();
+    const board = page.getByRole('dialog', { name: 'Fastest laps' }); await expect(board.getByRole('listitem')).toHaveCount(2); await expect(board).toContainText('1:01.500'); await expect(board).toContainText('+21.500'); await page.waitForTimeout(300); expect(await axe(page)).toEqual([]);
+    await page.keyboard.press('w'); expect(await calls(page)).toEqual([]); await page.keyboard.press('Escape'); await expect(board).toBeHidden(); await expect(open).toBeFocused();
+    await page.unroute('**/api/laps/'); await page.route('**/api/laps/', (r) => r.abort()); await open.click(); await expect(board).toContainText('can’t be reached'); await board.getByRole('button', { name: 'Drive a timed lap' }).click(); await expect(board).toBeHidden(); expect(await calls(page)).toEqual(['take timed']);
+  });
+  test('touch pedals work together, and everything fits', async ({ browser }) => {
+    const c = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/'); await live(page); await page.getByRole('button', { name: 'Take the wheel' }).tap();
+    const spot = async (k: string) => { const b = (await page.locator(`[data-pad="${k}"]`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, cdp = await c.newCDPSession(page), go = await spot('gas'), left = await spot('left');
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...go, id: 1 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...go, id: 1 }, { ...left, id: 2 }] }); expect(await pressed(page)).toEqual({ steer: -8, gas: true, brake: false });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
+    await tell(page, { near: 'cifar-diffusion', limiter: true });
+    const inside = () => page.evaluate(() => [...document.querySelectorAll('.hud :is(button, a, p, h2, input)')].filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)).map(([t]) => t));
+    expect(await inside()).toEqual([]); await tell(page, { phase: 'done', near: null, ms: 65432 }); await expect(page.locator('.result')).toBeVisible(); expect(await inside()).toEqual([]); await c.close();
+  });
+  test('the lap waits on the grid, and a reload begins there again', async ({ page }) => {
+    await page.addInitScript(() => { const w = window as never as { testLap: () => Promise<unknown>; go: () => void }, soon = w.testLap; const wait = new Promise<void>((ok) => { w.go = ok; }); w.testLap = async () => { await wait; return soon(); }; });
+    const go = () => page.evaluate(() => (window as never as { go(): void }).go()), y = () => page.evaluate(() => Math.round(scrollY)), from = () => page.evaluate(() => (window as never as { from: unknown }).from);
+    await page.goto('/'); await page.mouse.move(400, 400); await page.mouse.wheel(0, 2500); await page.waitForTimeout(300); expect(await y()).toBe(0); await expect(page.getByText('Getting the car ready')).toBeVisible();
+    await go(); await live(page); expect(await from()).toBe(0); await page.mouse.wheel(0, 2500); await expect.poll(y).toBeGreaterThan(2000);
+    await page.reload(); await page.waitForTimeout(300); expect(await y()).toBe(0); await go(); await live(page); expect(await from()).toBe(0);
+    // an address that names a stop goes there straight away, and following a link does not wait
+    await page.goto('/#stylelens'); await expect.poll(() => top(page, 'stylelens')).toBe(0); await page.reload(); await expect.poll(() => top(page, 'stylelens')).toBe(0); await go(); await live(page); expect(await from()).toBeUndefined();
+    await page.goto('about:blank'); await page.goto('/'); await page.locator('nav').getByRole('link', { name: 'Contact' }).click(); expect(await top(page, 'finish')).toBe(0);
+    await page.mouse.wheel(0, -12000); await expect.poll(y).toBe(0); await expect(page).toHaveURL('/', { timeout: 4000 });
+  });
+});
+
 test('the 3D gets what it needs, and a failure gives the still version at the same place', async ({ page }) => {
   await lapMode(page);
   await page.addInitScript(() => {

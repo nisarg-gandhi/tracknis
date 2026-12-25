@@ -7,6 +7,8 @@ export const TRACK_SOURCE = 'https://github.com/bacinger/f1-circuits';
 
 /** A Spotify playlist, album or song address (https://open.spotify.com/playlist/...). While empty, the music garage says it is not open yet. */
 export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? '';
+/** Where lap times are shared, with a slash at the end. Empty: every visitor only sees their own. While the site runs on this computer it keeps them itself. */
+export const BOARD: string = import.meta.env.PUBLIC_BOARD ?? (import.meta.env.DEV ? '/api/laps/' : '');
 export const PIT_LINE = 'A few smaller things I’ve built are in the workshop.';
 export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 

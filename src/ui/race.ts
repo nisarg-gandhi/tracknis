@@ -1,0 +1,129 @@
+import type { Pedals } from '../race/car';
+import { clock, goodCode, tidyCode, type Row } from '../race/board';
+import { times } from '../race/times';
+import type { Report } from '../race/wheel';
+import { all, isOpen, keepInside, moving, one, overlay, root } from './dom';
+import type { Lap } from './lap';
+
+const KEYS: Record<string, 'gas' | 'brake' | 'left' | 'right'> = { KeyW: 'gas', KeyS: 'brake', KeyA: 'left', KeyD: 'right', ArrowUp: 'gas', ArrowDown: 'brake', ArrowLeft: 'left', ArrowRight: 'right', Space: 'brake' };
+const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+const WHY: Record<string, string> = { code: 'Please pick three other letters.', busy: 'That was a lot of laps in a minute. Please try again shortly.', rules: 'The track has changed since you opened the page. Reload it to save new times.', lap: 'The board could not check this lap, so it was not saved.' };
+
+/** The visitor at the wheel: keys and touch, what is on screen, the timed lap and the board. */
+export function createRace(lap: Lap) {
+  const hud = one('.hud'), board = one('.board'), result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), store = times(hud.dataset.boardAt!);
+  const speed = one('.speed b', hud), limiter = one('.speed em', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
+  const down = new Set<string>();
+  let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null;
+
+  function press() {
+    const on = (k: string) => [...down].some((d) => d === k || KEYS[d] === k), p: Pedals = { steer: 8 * (Number(on('right')) - Number(on('left'))), gas: on('gas'), brake: on('brake') };
+    lap.wheel?.press(p);
+  }
+  const let_go = () => { down.clear(); all('[data-pad]', hud).forEach((b) => b.classList.remove('on')); press(); };
+
+  /** Takes the wheel, or remembers to as soon as the 3D is there. */
+  function take(timed = false) {
+    shut(false);
+    if (lap.wheel) { waiting = null; lap.wheel.take(timed); press(); } else if (moving()) waiting = timed ? 'timed' : 'take';
+  }
+  function timed() { shut(false); let_go(); result.hidden = true; shown ? lap.wheel?.timed() : take(true); }
+  function leave() { lap.wheel?.leave(); }
+
+  /** Called for every picture while driving, and with null when it ends. */
+  function show(r: Report | null) {
+    const before = shown; shown = r;
+    if (!r) { hud.hidden = true; result.hidden = true; delete root.dataset.drive; one('main').inert = isOpen(); down.clear(); return; }
+    if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); }
+    if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r.ms); else result.hidden = true; }
+    const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); limiter.hidden = !r.limiter; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
+    for (const a of near) a.hidden = a.dataset.near !== r.near;
+  }
+
+  function finished(ms: number) {
+    const best = store.add(ms), gap = best === null ? 0 : Math.abs(ms - best); tape = lap.wheel?.tape() ?? null; let_go();
+    one('#result-time').textContent = clock(ms);
+    one('.versus', result).textContent = best === null ? 'Your first timed lap.' : ms < best ? `Your best yet, by ${(gap / 1000).toFixed(3)} seconds.` : gap ? `${(gap / 1000).toFixed(3)} seconds off your best.` : 'Exactly your best time again.';
+    form.hidden = !store.shared || !tape || (store.sent !== null && ms >= store.sent); field.value = store.code; say(result, store.shared ? '' : 'Your time is kept on this device.'); rows(result, []);
+    result.hidden = false;
+    // wait until the driving keys are up before typing can go into the box
+    setTimeout(() => { if (!result.hidden && !isOpen()) (form.hidden || matchMedia('(pointer: coarse)').matches ? one('#result-time') : field).focus({ preventScroll: true }); }, 700);
+    if (form.hidden && store.shared) store.top().then((l) => rows(result, l.slice(0, 5)), () => {});
+  }
+  const say = (box: Element, text: string) => { one('.said', box).textContent = text; };
+  function rows(box: Element, laps: Row[]) {
+    let mine = false;
+    one('.rows', box).replaceChildren(...laps.map((l, i) => {
+      const li = document.createElement('li'), cell = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; li.append(e); };
+      cell('span', String(i + 1)); cell('b', l.code); cell('span', i ? `+${((l.ms - laps[0]!.ms) / 1000).toFixed(3)}` : ''); cell('span', clock(l.ms));
+      if (!mine && l.code === store.code && l.ms === store.sent) { mine = true; li.className = 'you'; const s = document.createElement('span'); s.className = 'sr'; s.textContent = ' (you)'; li.children[1]!.append(s); }
+      return li;
+    }));
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = tidyCode(field.value), button = one<HTMLButtonElement>('button', form), mine = tape; field.value = code;
+    const short = code.length < 3; if (!goodCode(code)) { say(result, short ? 'Please type three letters.' : WHY.code!); field.focus(); return; }
+    if (!mine) return;
+    button.disabled = true; say(result, 'Saving…');
+    try { const saved = await store.send(code, mine); if (tape !== mine) return; form.hidden = true; say(result, `You are ${nth(saved.place)} on the board.`); rows(result, saved.laps.slice(0, 5)); one('#result-time').focus({ preventScroll: true }); }
+    catch (error) { if (tape === mine) say(result, WHY[(error as Error).message] ?? 'The board can’t be reached right now. Your time is kept on this device.'); }
+    finally { button.disabled = false; }
+  });
+  field.addEventListener('input', () => { const t = tidyCode(field.value); if (t !== field.value) field.value = t; });
+
+  function openBoard(from: HTMLElement | null) {
+    if (isOpen()) return;
+    opener = from; let_go(); board.hidden = false; overlay('board', true); one('#board-title').focus({ preventScroll: true });
+    const own = store.best === null ? 'You haven’t set a time yet.' : `Your best is ${clock(store.best)}.`; one('.own', board).textContent = own; rows(board, []);
+    if (!store.shared) { say(board, 'Times are kept on this device for now.'); rows(board, store.laps.map((ms) => ({ code: store.code || 'YOU', ms }))); return; }
+    say(board, 'Loading…');
+    store.top().then((l) => { say(board, l.length ? '' : 'No times yet. Yours could be the first.'); rows(board, l); }, () => { say(board, 'The board can’t be reached right now.'); });
+  }
+  function shut(giveBack = true) { if (board.hidden) return; board.hidden = true; overlay('board', false); if (shown) one('main').inert = true; if (giveBack) opener?.focus({ preventScroll: true }); }
+
+  document.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-race]'); if (!b) return;
+    ({ take: () => take(), timed, board: () => openBoard(b), leave, free: () => { result.hidden = true; lap.wheel?.free(); b.blur(); }, shut: () => shut() } as Record<string, () => void>)[b.dataset.race!]?.();
+    if (b.dataset.race !== 'board' && b.dataset.race !== 'shut') b.blur();
+  });
+  for (const pad of all('[data-pad]', hud)) {
+    const k = pad.dataset.pad!, off = () => { down.delete(k); pad.classList.remove('on'); press(); };
+    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } down.add(k); pad.classList.add('on'); press(); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, off);
+    pad.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  document.addEventListener('keyup', (e) => { if (down.delete(e.code)) press(); });
+  addEventListener('blur', let_go);
+  addEventListener('ui:overlay', () => let_go());
+
+  return {
+    show,
+    get driving() { return !!shown; },
+    /** The 3D has just appeared. */
+    ready() { if (waiting && !isOpen()) take(waiting === 'timed'); waiting = null; },
+    get boardOpen() { return !board.hidden; },
+    boardKey(e: KeyboardEvent) { keepInside(e, board); if (e.key === 'Escape' || e.code === 'KeyL') { e.preventDefault(); shut(); } },
+    /** A key pressed while nothing lies over the lap. True when it was for the car. */
+    key(e: KeyboardEvent): boolean {
+      const typing = (e.target as Element).closest?.('input'), k = KEYS[e.code];
+      if (typing) { if (e.key === 'Escape') { e.preventDefault(); field.blur(); return true; } return !!shown; }
+      if (!shown) {
+        if (!k || !e.code.startsWith('Key') || !moving()) return false;
+        e.preventDefault(); if (!e.repeat) { down.add(e.code); take(); } return true;
+      }
+      // Enter and Space still press a button that has been reached with Tab
+      if ((e.key === 'Enter' || e.code === 'Space') && (e.target as Element).closest?.('button, a')) return true;
+      if (k) { e.preventDefault(); if (shown.phase === 'done') return true; if (!e.repeat) { down.add(e.code); press(); } return true; }
+      if (e.repeat) return true;
+      if (e.key === 'Escape') { e.preventDefault(); leave(); }
+      else if (e.code === 'KeyT') timed();
+      else if (e.code === 'KeyR') shown.phase === 'free' ? lap.wheel?.reset() : timed();
+      else if (e.code === 'KeyL') openBoard(null);
+      else if (e.code === 'KeyE') near.find((a) => !a.hidden)?.click();
+      else return e.key !== 'Tab';
+      return true;
+    },
+  };
+}

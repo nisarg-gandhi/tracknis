@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { keep } from '../../src/race/keep';
+import { TimedLap } from '../../src/race/lap';
+import { handle } from '../../src/race/server';
+import { pilot } from '../race/pilot';
 const live = (p: Page) => expect(p.locator('html')).toHaveAttribute('data-lap', 'live', { timeout: 25_000 });
 const at = (p: Page, id: string, timeout = 9000) => expect(p.locator('html')).toHaveAttribute('data-now', id, { timeout });
 const top = (p: Page, id: string) => p.evaluate(id => (document.querySelector(`[data-stop="${id}"]`) as HTMLElement).offsetTop, id);
@@ -36,7 +40,7 @@ test('turning a phone keeps the place and stays live', async ({ browser }) => {
 test('project address, then Back, and a refresh keep the stop', async ({ page }) => {
   await page.goto('/work/stylelens/'); await page.getByRole('link', { name: /Back to the track/ }).first().click(); await live(page); await at(page, 'stylelens'); await page.reload(); await live(page); await at(page, 'stylelens'); });
 test('the write-up pauses the drive and gives focus back', async ({ page }) => {
-  await page.goto('/#serving-labs'); await live(page); await at(page, 'serving-labs'); const open = page.locator('[data-read="serving-labs"]'); await open.click(); await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goto('/#serving-labs'); await live(page); await at(page, 'serving-labs'); const open = page.locator('main [data-read="serving-labs"]'); await open.click(); await expect(page.getByRole('dialog')).toBeVisible();
   const frames = () => page.evaluate(async () => { const c = document.querySelector<HTMLCanvasElement>('#lap')!.getContext('webgl2')!; let n = 0; const d = c.drawArrays; c.drawArrays = function (...a) { n++; return d.apply(c, a); }; await new Promise(r => setTimeout(r, 500)); c.drawArrays = d; return n; });
   expect(await frames()).toBe(0); await page.keyboard.press('Escape'); await expect(open).toBeFocused(); expect(await frames()).toBeGreaterThan(5); });
 test('turning motion off and on again works', async ({ page }) => { await page.goto('/'); await live(page); for (let i = 0; i < 2; i++) { await page.getByRole('button', { name: 'Open the track menu' }).click(); await page.getByRole('button', { name: 'Turn motion off' }).click(); await page.getByRole('button', { name: 'Turn motion on' }).first().click(); await live(page); } expect(errors).toEqual([]); });
@@ -45,3 +49,21 @@ test('stays inside the size budget', async ({ page }) => {
   await page.goto('/'); await live(page); await page.waitForTimeout(1500); const sum = (f: (u: string) => boolean) => Object.entries(by).filter(([u]) => f(u)).reduce((s, [, n]) => s + n, 0) / 1024;
   const js = sum(u => u.endsWith('.js')), all = sum(() => true); console.log('KB: scripts', js.toFixed(0), 'everything', all.toFixed(0), 'as served (uncompressed if the test server does not compress)'); expect(all).toBeLessThan(3072); });
 test('opening the site at stylelens shows the clothes, even when they are slow to arrive', async ({ page }) => { await page.route('**/clothes.worker*', async r => { await new Promise(ok => setTimeout(ok, 2500)); await r.continue(); }); await page.goto('/#stylelens'); await live(page); await at(page, 'stylelens'); await page.waitForTimeout(600); expect(await lit(page)).toBeGreaterThan(.08); expect(errors).toEqual([]); });
+
+const kmh = (p: Page) => p.locator('.speed b').textContent().then(Number), driven = (p: Page) => p.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--driven')));
+test('W pulls away from the line, S stops, and leaving goes back to scrolling', async ({ page }) => {
+  await page.goto('/'); await page.mouse.move(600, 400); for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500); await live(page); expect(await page.evaluate(() => scrollY)).toBe(0); expect(await driven(page)).toBe(0);
+  await page.keyboard.down('w'); await page.waitForTimeout(1800); expect(await kmh(page)).toBeGreaterThan(90); expect(await driven(page)).toBeGreaterThan(.01); expect(await lit(page)).toBeGreaterThan(.02); await page.keyboard.up('w');
+  await page.keyboard.down('s'); await expect.poll(() => kmh(page), { intervals: [50] }).toBeLessThan(12); await page.keyboard.up('s'); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await at(page, 'start'); await page.waitForTimeout(700); expect(await lit(page)).toBeGreaterThan(.03); expect(errors).toEqual([]); });
+test('the wheel can be taken at a project, in the pit lane and at the end', async ({ page }) => {
+  for (const [id, near] of [['serving-labs', 'Read about serving-labs'], ['pit-lane', 'Look inside the pit lane'], ['finish', '']] as const) { await page.goto('about:blank'); await page.goto(`/#${id}`); await live(page); await at(page, id); await page.keyboard.press('w'); await page.waitForTimeout(1500); await expect(page.locator('.hud')).toBeVisible(); if (near) await expect(page.locator('.nearby').getByRole('link', { name: near })).toBeVisible(); expect(await lit(page), id).toBeGreaterThan(.02); }
+  expect(errors).toEqual([]); });
+test('a whole timed lap is driven, checked and put on the board', async ({ page }) => {
+  // the stand-in driver laps here, and the page is given the same keys, quicker than real time
+  const lap = new TimedLap(), press = pilot({ late: 14, brave: .85 }), store = keep(); while (!lap.over) lap.go(press(lap.car));
+  await page.route('**/api/laps/', async r => { const q = r.request(), a = await handle(new Request('http://x/', { method: q.method(), body: q.postData() ?? undefined }), store, 'x'); await r.fulfill({ status: a.status, json: await a.json() }); });
+  await page.goto('/'); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); await expect(page.locator('html')).toHaveAttribute('data-drive', 'lights'); await expect(page.locator('.lamps .on')).toHaveCount(5, { timeout: 8000 });
+  await page.evaluate(tape => { const w = (window as never as { lab: { wheel(): { phase: string; press: object; lap: TimedLap | null; advance(dt: number): void } } }).lab.wheel(), all: object[] = []; for (let i = 0; i < tape.length; i += 2) for (let k = 0; k < tape[i + 1]!; k++) all.push({ steer: (tape[i]! & 31) - 8, gas: !!(tape[i]! & 32), brake: !!(tape[i]! & 64) });
+    while (w.phase === 'lights') w.advance(1 / 240); const go = w.lap!.go.bind(w.lap); w.lap!.go = () => go(all[w.lap!.steps] as never); while (w.phase === 'timed') w.advance(1 / 60); }, lap.tape);
+  const s = lap.ms! / 1000, time = `0:${s.toFixed(3).padStart(6, '0')}`; await expect(page.getByRole('heading', { name: time })).toBeVisible(); await expect(page.getByLabel('Three letters for the board')).toBeFocused(); await page.keyboard.type('nsg'); await page.keyboard.press('Enter');
+  await expect(page.locator('.result .said')).toHaveText('You are 1st on the board.'); await expect(page.locator('.result .rows')).toContainText(time); expect(await store.top(5)).toEqual([{ code: 'NSG', ms: lap.ms }]); await page.waitForTimeout(1500); expect(await kmh(page)).toBeLessThan(200); expect(errors).toEqual([]); });

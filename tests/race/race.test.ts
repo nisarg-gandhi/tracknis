@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { GOAL, REST, STEP_S, grid, inPit, park, step, type Car, type Pedals } from '../../src/race/car';
+import { clock, goodCode, tidyCode } from '../../src/race/board';
+import { keep } from '../../src/race/keep';
+import { TimedLap, replay } from '../../src/race/lap';
+import { handle } from '../../src/race/server';
+import { PIT, near0, read, walls } from '../../src/world/circuit';
+import { pilot, type Skill } from './pilot';
+
+function drive(skill: Skill) { const lap = new TimedLap(), press = pilot(skill); let hits = 0, seenPit = false, top = 0; while (!lap.over) { lap.go(press(lap.car)); hits += lap.car.hit ? 1 : 0; seenPit ||= inPit(lap.car); top = Math.max(top, lap.car.v); } return { lap, hits, seenPit, top }; }
+const go = (c: Car, p: Partial<Pedals>, seconds: number) => { for (let i = 0; i < seconds / STEP_S; i++) step(c, { ...REST, ...p }); return c; };
+const quick = drive({ late: 12, brave: 1 }), calm = drive({ late: 30, brave: .4 });
+
+describe('driving', () => {
+  it('stands still on the grid until something is pressed', () => { const c = grid(), x = c.x; go(c, {}, 2); expect(c.x).toBe(x); expect(c.v).toBe(0); });
+  it('pulls away, brakes, and backs up slowly', () => { const c = go(grid(), { gas: true }, 2); expect(c.v).toBeGreaterThan(35); go(c, { brake: true }, 1.2); expect(c.v).toBeLessThan(1); go(c, { brake: true }, 3); expect(c.v).toBeLessThan(-5); expect(c.v).toBeGreaterThan(-9); go(c, { gas: true }, 1.5); expect(c.v).toBeGreaterThan(5); });
+  it('turns right to the right and left to the left', () => { for (const side of [1, -1]) { const c = go(grid(), { gas: true }, .8), before = c.off; go(c, { gas: true, steer: 8 * side }, .4); expect((c.off - before) * side).toBeGreaterThan(.5); } });
+  it('can be lapped cleanly by a quick and by a careful driver, and the quick one is quicker', () => { expect(quick.hits).toBe(0); expect(calm.hits).toBe(0); expect(quick.lap.ms!).toBeGreaterThan(35_000); expect(quick.lap.ms!).toBeLessThan(calm.lap.ms! - 8000); expect(calm.lap.ms!).toBeLessThan(70_000); });
+  it('can go through the pit lane, at no more than 80 there', () => { const c = grid(), press = pilot({ late: 14, brave: .8, pit: true }); let inside = 0, fast = 0; while (c.s < GOAL) { step(c, press(c)); if (inPit(c)) { inside++; if (near0(c.s) > PIT.from + 25) fast = Math.max(fast, c.v * 3.6); } } expect(inside * STEP_S).toBeGreaterThan(2); expect(fast).toBeLessThan(81); });
+  it('never leaves the track, whatever is pressed', () => {
+    let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const from of [-9, 100, 300, 700, 1020, 1395, 1600, 1665]) { const c = park(from); let p = REST;
+      for (let i = 0; i < 120 * 40; i++) { if (i % 30 === 0) p = { steer: Math.round(rnd() * 16) - 8, gas: rnd() < .8, brake: rnd() < .15 }; step(c, p); if (!(Number.isFinite(c.x + c.z + c.a + c.v) && c.off < read(walls.right, c.s) && c.off > -read(walls.left, c.s))) throw new Error(`left the track at ${c.s.toFixed(1)}, ${c.off.toFixed(1)}`); } }
+  });
+  it('slides along a wall instead of sticking to it', () => { const c = park(20); c.a += .5; go(c, { gas: true }, 3); expect(c.v).toBeGreaterThan(25); });
+  it('rewards braking over leaning on the walls', () => { const c = grid(), press = pilot({ late: 12, brave: 1 }); let n = 0; while (c.s < GOAL && n < 120 * 120) { step(c, { ...press(c), gas: true, brake: false }); n++; } expect(n * STEP_S * 1000).toBeGreaterThan(quick.lap.ms! + 2500); });
+  it('does not count a lap driven backwards', () => { const lap = new TimedLap(); for (let i = 0; i < 120 * 6; i++) lap.go({ steer: 0, gas: false, brake: true }); expect(lap.car.s).toBeLessThan(-20); expect(lap.ms).toBeNull(); });
+});
+
+describe('the tape', () => {
+  it('gives the same time again', () => { expect(replay(JSON.parse(JSON.stringify(quick.lap.tape)))).toBe(quick.lap.ms); });
+  it('is small', () => expect(JSON.stringify(quick.lap.tape).length).toBeLessThan(8000));
+  it('is refused when it is cut short, too long or nonsense', () => { const t = quick.lap.tape; for (const bad of [null, {}, [], [40], t.slice(0, -2), [...t, 40, 1], [40, 1e9], [200, 5], [40, -1], [40.5, 3], ['40', 3], [31, 5]]) expect(replay(bad)).toBeNull(); });
+});
+
+describe('the board', () => {
+  const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b';
+  const post = (store = keep(), body: unknown = {}, who = 'x') => handle(new Request('http://x/api/laps', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify({ rules: 1, driver: A, code: 'NSG', tape: quick.lap.tape, ...(body as object) }) }), store, who);
+  it('works out the time itself, and ranks', async () => {
+    const store = keep(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape, ms: 1 })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
+    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
+    const got = await (await handle(new Request('http://x/api/laps'), store, 'x')).text(); expect(JSON.parse(got).laps).toHaveLength(2); expect(got).not.toContain('0000');
+  });
+  it('keeps the better of two laps by one driver', async () => { const store = keep(); await post(store); expect(await (await post(store, { tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await store.top(9)).toHaveLength(1); });
+  it('turns away anything that is not a real lap', async () => { for (const [body, status] of [['{', 400], ['null', 400], [{ rules: 99 }, 409], [{ driver: 'me' }, 400], [{ code: 'KKK' }, 400], [{ code: 'nsg' }, 400], [{ code: '<b>' }, 400], [{ tape: [40, 500] }, 422], [' '.repeat(200_001), 413]] as const) expect((await post(keep(), body)).status).toBe(status); });
+  it('slows down someone who sends too many', async () => { const store = keep({}, () => {}, () => 1000, 2); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(429); expect((await post(store, {}, 'other')).status).toBe(200); });
+  it('writes times and codes plainly', () => { expect(clock(62483)).toBe('1:02.483'); expect(clock(40060, 1)).toBe('0:40.0'); expect(tidyCode('n s-g2x')).toBe('NSG'); expect(goodCode('NSG')).toBe(true); expect(goodCode('NS')).toBe(false); });
+});

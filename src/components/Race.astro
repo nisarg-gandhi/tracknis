@@ -1,0 +1,47 @@
+---
+// Everything on screen while a visitor drives: speed, lap clock, start lights, touch pedals, the result and the board.
+import Icon from './Icon.astro';
+import { BOARD, url } from '../data/site';
+const { projects } = Astro.props as { projects: { id: string; title: string }[] };
+---
+<div class="hud" role="region" aria-label="Driving" data-board-at={BOARD} hidden>
+  <div class="acts">
+    <button class="btn" type="button" data-race="timed"><span class="if-free">Timed lap</span><span class="if-timed">Restart lap</span> <kbd class="if-free">T</kbd><kbd class="if-timed">R</kbd></button>
+    <button class="btn" type="button" data-race="board">Fastest laps <kbd>L</kbd></button>
+    <button class="btn" type="button" data-race="leave"><span>Leave<span class="wide-only"> the car</span></span> <kbd>Esc</kbd></button>
+  </div>
+  <div class="clock-box" aria-hidden="true"><p class="lamps"><i></i><i></i><i></i><i></i><i></i></p><p class="wait">Go when the lights go out</p><p class="clock">0:00.0</p></div>
+  <p class="speed" aria-hidden="true"><b>0</b><span>km/h</span><em hidden>Pit limiter on</em></p>
+  <p class="howto"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>or arrows to drive</span><span><kbd>R</kbd>back on the road</span></p>
+  <div class="nearby">
+    {projects.map((p) => <a class="btn full" href={url(`work/${p.id}/`)} data-read={p.id} data-near={p.id} hidden>Read about {p.title} <kbd>E</kbd></a>)}
+    <a class="btn full" href={url('pit-lane/')} data-read="pit-lane" data-near="pit-lane" hidden>Look inside the pit lane <kbd>E</kbd></a>
+  </div>
+  <div class="pads" aria-hidden="true">
+    {[['left', 'M15 4L7 12l8 8'], ['right', 'M9 4l8 8-8 8']].map(([k, d]) => <button type="button" tabindex="-1" data-pad={k}><svg viewBox="0 0 24 24"><path d={d} /></svg></button>)}
+    <span></span>
+    <button type="button" tabindex="-1" data-pad="brake">Brake</button><button type="button" tabindex="-1" data-pad="gas" class="go">Go</button>
+  </div>
+  <section class="result" aria-labelledby="result-time" hidden>
+    <h2 id="result-time" tabindex="-1"></h2>
+    <p class="versus"></p>
+    <form class="sign" novalidate>
+      <label for="code">Three letters for the board</label>
+      <div class="row"><input id="code" name="code" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-note" /><button class="btn full" type="submit">Save my time</button></div>
+      <p id="code-note" class="small">Other visitors see these letters and your time, nothing else.</p>
+    </form>
+    <p class="said" role="status"></p>
+    <ol class="rows"></ol>
+    <div class="row"><button class="btn" type="button" data-race="timed">Go again <kbd>R</kbd></button><button class="btn" type="button" data-race="free">Keep driving</button></div>
+  </section>
+</div>
+<div class="board" role="dialog" aria-modal="true" aria-labelledby="board-title" hidden>
+  <div class="board-in">
+    <div class="write-top"><h2 id="board-title" tabindex="-1">Fastest laps</h2><button class="btn back" type="button" data-race="shut">Close <Icon name="cross" /></button></div>
+    <p class="lead">One lap from a standing start.</p>
+    <p class="said" role="status"></p>
+    <ol class="rows"></ol>
+    <p class="own"></p>
+    <button class="btn full" type="button" data-race="timed">Drive a timed lap</button>
+  </div>
+</div>
