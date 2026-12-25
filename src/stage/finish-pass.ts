@@ -1,0 +1,21 @@
+// Draws the dots into a picture, adds a soft glow at a quarter of the size, and puts the result on screen.
+import * as T from 'three';
+const VERT = 'in vec3 position;out vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
+export class Finish {
+  private full = new T.WebGLRenderTarget(1, 1, { depthBuffer: true, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); private a = new T.WebGLRenderTarget(1, 1, { depthBuffer: false }); private b = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  private tri = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); private s = new T.Scene(); private cam = new T.Camera();
+  private mat(frag: string, u: Record<string, { value: any }>) { return new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: 'precision highp float;' + VERT, fragmentShader: 'precision highp float;in vec2 v;out vec4 o;' + frag, uniforms: u, depthTest: false, depthWrite: false }); }
+  private down = this.mat('uniform sampler2D t;uniform vec2 d;void main(){o=.25*(texture(t,v+d)+texture(t,v-d)+texture(t,v+vec2(d.x,-d.y))+texture(t,v+vec2(-d.x,d.y)));}', { t: { value: this.full.texture }, d: { value: new T.Vector2() } });
+  private blur = this.mat('uniform sampler2D t;uniform vec2 d;void main(){o=texture(t,v)*.1964;o+=(texture(t,v+d*1.4118)+texture(t,v-d*1.4118))*.2969;o+=(texture(t,v+d*3.2941)+texture(t,v-d*3.2941))*.0945;o+=(texture(t,v+d*5.1765)+texture(t,v-d*5.1765))*.0104;}', { t: { value: null }, d: { value: new T.Vector2() } });
+  private out = this.mat('uniform sampler2D t,g;uniform float k,f;void main(){vec3 c=texture(t,v).rgb+texture(g,v).rgb*k;o=vec4(c*f,1.);}', { t: { value: this.full.texture }, g: { value: this.a.texture }, k: { value: .55 }, f: { value: 1 } });
+  private q = { w: 1, h: 1 };
+  constructor() { this.tri.frustumCulled = false; this.s.add(this.tri); }
+  resize(w: number, h: number) { this.full.setSize(w, h); this.q = { w: Math.max(1, w >> 2), h: Math.max(1, h >> 2) }; this.a.setSize(this.q.w, this.q.h); this.b.setSize(this.q.w, this.q.h); this.down.uniforms.d.value.set(1 / w, 1 / h); }
+  private pass(r: T.WebGLRenderer, m: T.Material, to: T.WebGLRenderTarget | null) { this.tri.material = m; r.setRenderTarget(to); r.render(this.s, this.cam); }
+  render(r: T.WebGLRenderer, scene: T.Scene, cam: T.Camera, glow: boolean, fade: number) {
+    r.setRenderTarget(this.full); r.clear(); r.render(scene, cam);
+    if (glow) { const px = this.q.h * 10 / 900 / 2.1; this.pass(r, this.down, this.a); for (const k of [1, 1.6]) { this.blur.uniforms.t.value = this.a.texture; this.blur.uniforms.d.value.set(px * k * .5 / this.q.w, 0); this.pass(r, this.blur, this.b); this.blur.uniforms.t.value = this.b.texture; this.blur.uniforms.d.value.set(0, px * k * .5 / this.q.h); this.pass(r, this.blur, this.a); } }
+    this.out.uniforms.k.value = glow ? .55 : 0; this.out.uniforms.f.value = fade; this.pass(r, this.out, null);
+  }
+  dispose() { this.full.dispose(); this.a.dispose(); this.b.dispose(); this.tri.geometry.dispose(); [this.down, this.blur, this.out].forEach(m => m.dispose()); }
+}
