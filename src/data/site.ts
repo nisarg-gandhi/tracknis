@@ -5,11 +5,11 @@ export const GITHUB = 'https://github.com/nisarg-gandhi';
 export const LINKEDIN = 'https://www.linkedin.com/in/gandhi-nisarg';
 export const TRACK_SOURCE = 'https://github.com/bacinger/f1-circuits';
 
-/** A Spotify playlist, album or song address (https://open.spotify.com/playlist/...). While empty, the music garage says it is not open yet. */
+/** A Spotify playlist, album or song address (https://open.spotify.com/playlist/...). While empty, the music garage only has the songs made for this site (see music.ts). */
 export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? '';
 /** Where lap times are shared, with a slash at the end. Empty: every visitor only sees their own. While the site runs on this computer it keeps them itself. */
 export const BOARD: string = import.meta.env.PUBLIC_BOARD ?? (import.meta.env.DEV ? '/api/laps/' : '');
-export const PIT_LINE = 'Who I am, and a few smaller things I’ve built.';
+export const PIT_LINE = 'Who I am, some music, and a few smaller things I’ve built.';
 export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 
 export const HEADLINE = 'I’m looking for an AI and machine learning internship for summer 2027.';

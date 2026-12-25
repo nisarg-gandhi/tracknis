@@ -6,9 +6,8 @@ import sharp from 'sharp';
 
 const FOLDER = process.env.PHOTOS_DIR ?? 'src/photos';
 const list = z.array(z.strictObject({ file: z.string().regex(/^[^/\\]+\.(jpe?g|png|webp)$/i), caption: z.string().trim().min(1) })).max(6);
-/** Longest side in pixels: for the wall, and opened. */
-export const SIZES = { small: 480, large: 1800 } as const;
-export type Size = keyof typeof SIZES;
+/** Longest side in pixels. */
+const SIZE = 960;
 
 export const PHOTOS = list.parse(JSON.parse(readFileSync(join(FOLDER, 'captions.json'), 'utf8'))).map((p, i) => {
   const path = join(FOLDER, p.file);
@@ -16,4 +15,4 @@ export const PHOTOS = list.parse(JSON.parse(readFileSync(join(FOLDER, 'captions.
   return { ...p, id: `${i + 1}`, path };
 });
 /** sharp turns the picture the right way up and drops everything that is not the picture itself. */
-export const copy = (path: string, size: Size) => sharp(path).rotate().resize(SIZES[size], SIZES[size], { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+export const copy = (path: string) => sharp(path).rotate().resize(SIZE, SIZE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();

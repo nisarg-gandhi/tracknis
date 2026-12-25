@@ -16,6 +16,7 @@ interface LapOptions {
   onProgress(p: number): void;
   onFail(reason: string): void;
   onWheel(report: Report | null): void;
+  playing(): boolean;
   from?: number;
 }
 type LapModule = { mountLap(o: LapOptions): Promise<LapHandle> };
@@ -109,6 +110,7 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
         onStop: (id) => { if (mine === run && isStop(id)) setCurrent(id); },
         onProgress: (p) => { if (mine === run) draw(p); },
         onFail: (reason) => { if (mine === run) failed(reason); },
+        playing: () => root.hasAttribute('data-playing'),
         onWheel: (report) => { if (mine === run) wheel(report); },
       });
       if (mine !== run) return made.destroy();
@@ -139,7 +141,7 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     /** Only while the 3D runs. */
     get wheel() { return handle?.wheel; },
     /** Where the scroll is, even if the 3D is still catching up. */
-    get near() { return STOPS[Math.round(place)]!; },
+    get near() { return STOPS[Math.round(moving() ? progressAt(scrollY, tops) : place)]!; },
     goTo(id: StopId) { handle ? handle.goTo(id) : jump(id); },
   };
 }

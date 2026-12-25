@@ -20,6 +20,8 @@ export interface WheelHandle { take(timed?: boolean): void; press(p: Pedals): vo
 export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; names: Record<string, string>; more: string[]; photos: string[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void;
   /** Every picture while the visitor drives, and null when they stop. */
   onWheel?(report: Report | null): void;
+  /** Whether music plays. */
+  playing?(): boolean;
   /** Where the car waits when the live picture appears, if not where the page is. */
   from?: number }
 
@@ -81,7 +83,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   const buildAll = async () => { for (let i = 0; i < o.stops.length && !signal.aborted; i++) { stage.build(i); await new Promise(r => setTimeout(r)); } };
 
   function frame(now: number) {
-    raf = requestAnimationFrame(frame); const ms = last ? now - last : 16.7; last = now; const dt = Math.min(ms / 1000, .1); clock += dt;
+    raf = requestAnimationFrame(frame); const ms = last ? now - last : 16.7; last = now; const dt = Math.min(ms / 1000, .1); clock += dt; stage.music = !!o.playing?.();
     if (cut) { veil -= dt / .22; if (veil <= 0) { veil = 0; const then = cut; cut = null; then(); } } else veil = Math.min(1, veil + dt / .45);
     if (wheel) {
       wheel.advance(dt); const d = wheel.view(); o.onProgress(mapped(d.s)); o.onWheel?.(wheel.report());
@@ -105,8 +107,8 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
     if (failed) throw new Error('context lost while starting');
     // the first picture also warms everything up, so it does not count
     stage.cost(() => stage.draw(f.pos, 0, 0)); const quick = () => gov.begin(() => { stage.quality(gov.now, devicePixelRatio); return work(0); });
-    // something else may have kept the computer busy just then, so a bad answer is checked once more a moment later
-    let able = quick(); if (!able) { await new Promise(r => setTimeout(r, 700)); if (signal.aborted) throw signal.reason; if (failed) throw new Error('context lost while starting'); gov.step = 0; able = quick(); }
+    // something else may be keeping the computer busy just now, so a bad answer is checked again, for about five seconds, while the still picture shows
+    let able = quick(); for (let n = 0; !able && n < 5; n++) { await new Promise(r => setTimeout(r, 900)); if (signal.aborted) throw signal.reason; if (failed) throw new Error('context lost while starting'); gov.step = 0; able = quick(); }
     if (!able) { fail('slow'); return { goTo() {}, pause() {}, resume() {}, destroy() { off.abort(); stage.dispose(); }, wheel: hands }; }
   } catch (e) { off.abort(); stop(); stage.dispose(); throw e; }
 

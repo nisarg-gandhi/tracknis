@@ -3,7 +3,9 @@
 import { seeded } from '../dots/random';
 export type V3 = [number, number, number];
 export interface Mask { w: number; h: number; data: Uint8Array }
-export interface Baked { pos: Float32Array; nor: Int8Array; own: Float32Array; tri: Float32Array; chunks: Chunk[] }
+export interface Baked { pos: Float32Array; nor: Int8Array; own: Float32Array; tri: Float32Array; chunks: Chunk[];
+  /** The record on the wall of the music garage: its middle, and which way is right along the wall. It is drawn separately, because it turns. */
+  record?: { at: V3; right: V3 } }
 /** One object: its dots, where it is, and how many dots are needed at 32 distances. */
 export interface Chunk { first: number; count: number; at: V3; r: number; steps: number[] }
 /** Largest distance a chunk's table covers, per unit of lens length. */

@@ -23,16 +23,18 @@ export function trackside(plan: Plan): Baked {
     const off = read(walls.right, m.s) + 1.3, h = 9.2, base = at(m.s, off, 0), top = at(m.s, off, h), tip = at(m.s, off - 6.2, h + .9); truss(base, top, .28, .42, 9); truss(top, tip, .2, .5, 9);
     for (let i = 0; i < 3; i++) { const c = at(m.s, off - 3.2 - i * 1.4, h + .28 + i * .2); lamp(c, mul(ahead(m.s), .5), mul(right(m.s), .85), 6.5); } k.end();
   }
+  // the start lights, on a thin beam over the line
+  { const s = LINE + 5, low = 5.6, L = -min(read(walls.left, s), 9.5) + .25, W = min(read(walls.right, s), 9.5) - .25, r = right(s);
+    truss(at(s, L, low + .1), at(s, W, low + .1), .26, .42, 9); for (const e of [L, W]) truss(at(s, e, 0), at(s, e, low + .36), .26, .42, 9);
+    for (let i = 0; i < 5; i++) { const x = (i - 2) * 1.05, c = at(s - .15, x, low); k.black([c[0] - r[0] * .38, c[1] - 1.1, c[2] - r[2] * .38], mul(r, .76), mul(UP, 1.1)); k.face([c[0] - r[0] * .38, c[1] - 1.1, c[2] - r[2] * .38], mul(r, .76), mul(UP, 1.1), 7, (a, b) => { const d = hypot((a - .5) * .76, ((b * 2) % 1 - .5) * .55); return d < .19 ? .95 : d < .23 ? .1 : .03; }); } k.end(); }
   // name gantries: what is coming next, written over the road
-  const gantry = (s: number, sign: string, low = 5.5, lights = false) => {
+  const gantry = (s: number, sign: string, low = 5.5) => {
     const mask = plan.signs[sign], wl = read(walls.left, s), wr = read(walls.right, s), L = -min(wl, 9.5) + .5, W = min(wr, 9.5) - .5 - L, r = right(s), h = ahead(s), high = 2.1, asp = mask.w / mask.h, th = high * .86, tw = th * asp, o = at(s, L, low);
     k.face(o, mul(r, W), mul(UP, high), 9, (a, b) => { const x = (a - .5) * W, y = (b - .5) * high; const ink = abs(x) < tw / 2 && abs(y) < th / 2 ? Kit.read(mask, x / tw + .5, y / th + .5) : 0; const e = min(a * W, (1 - a) * W, b * high, (1 - b) * high); return max(ink * .95, e < .06 ? .75 : .018); }, true, .7);
     const back = at(s + .9, L, low); k.black(back, mul(r, W), mul(UP, high)); k.face(at(s, L, low), mul(h, .9), mul(r, W), 7, (a, b) => .05 + .5 * exp(-(((b * 7) % 1 - .5) ** 2) * 60) * (abs(a - .5) < .2 ? 1 : 0)); k.black(at(s, L, low + high), mul(r, W), mul(h, .9));
     for (const e of [L - .25, L + W + .25]) { truss(at(s + .4, e, 0), at(s + .4, e, low + high), .34, .5, 8); }
-    if (lights) for (let i = 0; i < 5; i++) { const x = (i - 2) * 1.05, c = at(s - .15, x, low - .75); k.face([c[0] - r[0] * .38, c[1] - .55, c[2] - r[2] * .38], mul(r, .76), mul(UP, 1.1), 7, (a, b) => { const d = hypot((a - .5) * .76, ((b * 2) % 1 - .5) * .55); return d < .19 ? .95 : d < .23 ? .1 : .03; }); k.line(at(s - .1, x, low - .2), at(s - .1, x, low), .5); }
     k.end();
   };
-  gantry(LINE + 5, 'name', 5.4, true);
   gantry(STAGE['serving-labs'] - 86, 'serving-labs'); gantry(STAGE.stylelens - 62, 'stylelens'); gantry(STAGE['cifar-diffusion'] - 64, 'cifar-diffusion'); gantry(LENGTH - 262, 'pit lane'); 
 
   // footbridges: dark mass overhead, lit along its edges
@@ -63,8 +65,8 @@ export function trackside(plan: Plan): Baked {
       const post = at(s, side * (first + rows), 0); k.line(post, [post[0], roof, post[2]], .3, 11, .05); k.end(); } };
   stand(-108, -36, 1, 13, 10); stand(118, 154, 1, 15, 8); stand(864, 900, 1, 15, 8); stand(1500, 1548, 1, 14, 8);
 
-  pits(k, plan);
-  return k.done();
+  const record = pits(k, plan);
+  return { ...k.done(), record };
 }
 const readBend = (s: number) => { const a = heading(s - 3), b = heading(s + 3); return (a[0] * b[1] - a[1] * b[0]) / 6; };
 
@@ -72,9 +74,8 @@ const readBend = (s: number) => { const a = heading(s - 3), b = heading(s + 3); 
 function pits(k: Kit, plan: Plan) {
   const P = 6.6, g0 = PIT.box - 1.6, F = PIT.facade, W = (s: number, x: number, y: number) => at(s, x - F, y), lean = (y: number) => max(y - 5, 0) * .27;
   const glow = (i: number) => (i < 0 || i > 3 ? .45 + .6 * hash(i + 3) : 1), shut = (i: number) => (i >= 0 && i <= 3 ? 3.05 : 2.35 + .5 * hash(i)), first = Math.ceil((PIT.from - g0) / P), last = floor((PIT.to - g0) / P);
-  const disc = (x: number, y: number) => { const r = hypot(x, y), t = atan2(y, x), g = ss(.25, .9, .5 + .5 * sin(r * 46)), sh = abs(cos(t - .85)) ** 9; return r < .42 ? .75 * ss(.04, .06, r) * (1 - ss(.39, .42, r)) + .05 : .02 + .62 * sh * (.25 + .75 * g) + .1 * g + ss(1.13, 1.18, r) * .8; };
   /** What hangs where. On a phone the second garage is the one in the picture, so that one is about the driver. */
-  const order: Record<number, string> = plan.tall ? ['music', 'about', 'photos', 'workshop'] : ['about', 'music', 'photos', 'workshop'];
+  const order: Record<number, string> = plan.tall ? ['music', 'about', 'photos', 'workshop'] : ['about', 'music', 'photos', 'workshop'], disc = plan.tall ? -1.62 : -2.75;
   /** A racing helmet from the front, one unit from the middle to the edge. Below zero: nothing there. */
   const helmet = (x: number, y: number) => {
     const u = x / (.74 - .10 * ss(-.2, -.9, y)), v = y / .9, r = u * u + v * v; if (r > 1 || v < -.9) return -1; const nz = Math.sqrt(1 - r), w = v + .16 * u * u, open = ss(-.20, -.16, w) * (1 - ss(.30, .34, w)) * (1 - ss(.86, .90, abs(u)));
@@ -89,7 +90,7 @@ function pits(k: Kit, plan: Plan) {
     // the wall you see when driving in: music, photos, more projects, and shelves in the rest
     const side = (x: number, y: number) => { const l = inside(x, y);
       if (kind === 'about') { const dx = plan.tall ? -1.85 : -2.9, m = plan.signs.name!, th = .60, tw = th * m.w / m.h, u = (x - dx) / tw + .5, v = (y - 2.62) / th + .5; if (u > 0 && u < 1 && v > 0 && v < 1) { const t = Kit.read(m, u, v); if (t > .1) return t * .95; } const l0 = helmet((x - dx) / .98, (y - 1.22) / .98); return l0 >= 0 ? l0 : l * .5 + ring(y - .34, .04) * (abs(x - dx) < 1.15 ? .7 : 0); }
-      if (kind === 'music') { const dx = plan.tall ? -1.62 : -2.75, d = hypot(x - dx, y - 1.62); if (d < 1.2) return disc(x - dx, y - 1.62); for (const sx of plan.tall ? [-3.32] : [-.98, -4.52]) if (abs(x - sx) < .42 && y < 2.42) return speaker(x - sx, y); return l * .55; }
+      if (kind === 'music') { const d = hypot(x - disc, y - 1.62); if (d < 1.2) return 0; /* the record, see stage/trackside.ts */ for (const sx of plan.tall ? [-3.32] : [-.98, -4.52]) if (abs(x - sx) < .42 && y < 2.42) return speaker(x - sx, y); return l * .55; }
       if (kind === 'photos') { const n = plan.tall ? 2 : 3, m = plan.tall ? 3 : 2; for (let p = 0; p < n; p++) for (let q = 0; q < m; q++) { const u = plan.tall ? (x + .62 + 1.06 * p) / .47 : (x + .83 + 1.16 * p) / .51, v = plan.tall ? (y - 2.34 + .86 * q) / .37 : (y - (q ? 1.13 : 2.13)) / .43; if (max(abs(u), abs(v)) >= 1) continue; if (max(abs(u) * 1.02, abs(v)) > .88) return .95; const id = p + n * q, ph = plan.photos[id]; return ph ? Kit.read(ph, u / 1.76 + .5, v / 1.76 + .5) : picture(id, u * 1.25, v * 1.1) * 1.25; } return l * .55; }
       if (kind === 'workshop') { const m = plan.signs.more, u = (x + 3.55) / 3.2 + .5, v = (y - 1.7) / (3.2 * m.h / m.w) + .5; if (u > 0 && u < 1 && v > 0 && v < 1) { const t = Kit.read(m, u, v); if (t > .1) return t * .95; } const f = min(abs(u), abs(1 - u)) < .008 || min(abs(v), abs(1 - v)) < .016; return f && u > -.01 && u < 1.01 && v > -.02 && v < 1.02 ? .8 : l * .4; }
       const ux = x * 1.5, uy = y * 2.2, cx = floor(ux), cy = floor(uy), fx = ux - cx, fy = uy - cy, q = hash(cx * 7 + cy * 3 + i), w = min(fx, 1 - fx, fy, 1 - fy); return y < 2.2 ? (w < .07 ? .04 : q > .8 ? .75 * (w > .12 ? 1 : 0) : l * (.4 + q)) : l; };
@@ -123,5 +124,6 @@ function pits(k: Kit, plan: Plan) {
     for (const d of [0, 3]) { k.line(W(s + d, 12.6, 1.1), W(s + d, 12.6, 4), .5, 9, .02); } for (let j = 0; j < 7; j++) k.line(W(s, 12.6, 1.4 + j * .38), W(s + 6, 12.6, 1.4 + j * .38), .12, 22); k.end(); }
   // overhead boom with air hoses above the box
   const s = PIT.box + 1.6; k.line(W(s, 0, 3.05), W(s, 5.9, 2.75), .85, 6); k.line(W(s, 0, 2.9), W(s, 5.9, 2.66), .5, 6); for (const d of [-1.5, 1.5]) { k.line(W(s, 5.6, 2.75), W(s + d, 5.6, 2.75), .8, 6); k.line(W(s, 2.7, 2.88), W(s + d, 2.7, 2.88), .8, 6); k.line(W(s + d, 5.6, 2.75), W(s + d, 5.65, 1.7), .55, 6, .03); } k.end();
+  const wall = g0 + P * (plan.tall ? 0 : 1) + 2.85; return { at: W(wall, disc, 1.62), right: right(wall) };
 }
 function lamp2(k: Kit, c: V3, h: V3, r: V3, near: number) { const q = .42; k.face([c[0] - (h[0] + r[0]) * q, c[1], c[2] - (h[2] + r[2]) * q], [h[0] * q * 2, 0, h[2] * q * 2], [r[0] * q * 2, 0, r[2] * q * 2], near, (u, v) => (Math.hypot(u - .5, v - .5) < .5 ? 1 : 0), false, 1); for (let i = 0; i < 6; i++) k.spark([c[0] + (k.random() - .5) * .6, c[1], c[2] + (k.random() - .5) * .6], .9); }

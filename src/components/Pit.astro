@@ -3,6 +3,7 @@
 import Icon from './Icon.astro';
 import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, PIT_LINE, PLAYLIST, RESUME, url } from '../data/site';
 import { PHOTOS } from '../data/photos';
+import { MUSIC } from '../data/music';
 import { player } from '../ui/player';
 if (PLAYLIST && !player(PLAYLIST)) throw new Error('PLAYLIST in src/data/site.ts must be a Spotify playlist, album or song address');
 ---
@@ -16,17 +17,22 @@ if (PLAYLIST && !player(PLAYLIST)) throw new Error('PLAYLIST in src/data/site.ts
     <dl class="things">{ABOUT.more.map((m) => <div><dt>{m.name}</dt><dd>{m.text}</dd></div>)}</dl>
     <div class="row"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href={`mailto:${EMAIL}`}>Email me</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
   </section>
-  <section class="garage">
-    <h2>Music</h2>
-    {PLAYLIST ? (
-      <p>Plays through Spotify, which may set its own cookies. Nothing loads until you press play.</p>
-      <div class="row"><button class="btn full" type="button" data-music={PLAYLIST} hidden>Play music</button><a class="btn" href={PLAYLIST}>Open in Spotify</a></div>
-    ) : <p>This garage isn’t open yet.</p>}
+  <section class="garage" id="music">
+    <h2 tabindex="-1">Music</h2>
+    <p>Three quiet pieces made for this lap. They keep playing while you drive.</p>
+    <ol class="songs">{MUSIC.map((m) => (
+      <li><button type="button" data-song={m.id} data-name={m.name} data-src={url(`music/${m.id}.mp3`)} hidden>Play {m.name}</button><b>{m.name}</b><span>{m.about}</span><time>{m.time}</time><noscript><a class="lnk" href={url(`music/${m.id}.mp3`)}>Listen<span class="sr"> to {m.name}</span></a></noscript></li>
+    ))}</ol>
+    <p class="said" role="status"></p>
+    {PLAYLIST && (
+      <p>What I listen to. It plays through Spotify, which may set its own cookies. Nothing loads until you press play.</p>
+      <div class="row"><button class="btn" type="button" data-music={PLAYLIST} hidden>Play my playlist</button><a class="btn" href={PLAYLIST}>Open in Spotify</a></div>
+    )}
   </section>
   <section class="garage">
     <h2>Photos</h2>
     {PHOTOS.length ? (
-      <ul class="photos">{PHOTOS.map((p) => <li><a href={url(`photos/${p.id}-large.webp`)} data-photo={p.caption}><img src={url(`photos/${p.id}-small.webp`)} alt={p.caption} loading="lazy" decoding="async" /></a></li>)}</ul>
+      <ul class="photos">{PHOTOS.map((p) => <li><figure><img src={url(`photos/${p.id}.webp`)} alt="" loading="lazy" decoding="async" /><figcaption>{p.caption}</figcaption></figure></li>)}</ul>
     ) : <p>This garage isn’t open yet.</p>}
   </section>
   <section class="garage">

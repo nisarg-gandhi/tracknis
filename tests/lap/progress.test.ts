@@ -32,6 +32,7 @@ describe('quality governor', () => {
   it('keeps the good picture when the browser limits the rate', () => { const g = new Governor(STEPS, 'laptop'); expect(feed(g, () => 33.3, () => 11, 30)).toEqual([]); });
   it('does not keep stopping to time itself', () => { const g = new Governor(STEPS, 'laptop'); let asked = 0; feed(g, () => 33.3, () => { asked++; return 11; }, 60); expect(asked).toBeLessThan(4); });
   it('keeps going when the window is covered and gets one frame a second', () => { const g = new Governor(STEPS, 'laptop'); expect(feed(g, () => 1016, () => 11, 60)).toEqual([]); });
-  it('gives up when even the lightest picture is too slow, however slow that is', () => { for (const ms of [60, 400]) { const g = new Governor(STEPS, 'laptop'); expect(feed(g, () => ms, () => ms, 12)).toContain('give-up'); } });
+  it('gives up when even the lightest picture is too slow, however slow that is', () => { for (const ms of [60, 400]) { const g = new Governor(STEPS, 'laptop'); expect(feed(g, () => ms, () => ms, 16)).toContain('give-up'); } });
+  it('does not give up because the computer is busy for a few seconds', () => { const g = new Governor(STEPS, 'laptop'); let t = 0; const busy = () => (t > 4000 && t < 13000 ? 70 : 12); expect(feed(g, () => { const m = busy(); t += m; return m; }, busy, 40)).not.toContain('give-up'); });
   it('picks a step before the start, or says no', () => { const g = new Governor(STEPS, 'laptop'); expect(g.begin(() => slow(g.step))).toBe(true); expect(g.step).toBe(1); const h = new Governor(STEPS, 'laptop'); expect(h.begin(() => 300)).toBe(false); });
 });

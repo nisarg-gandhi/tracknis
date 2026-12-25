@@ -116,7 +116,7 @@ test.describe('the lap', () => {
     await expect(page.locator('#lap')).toBeVisible();
   });
 
-  test('a write-up shows its picture, and the whole picture opens over it', async ({ page }) => {
+  test('a write-up shows its picture, and the picture is only a picture', async ({ page }) => {
     for (const [id, title] of [['serving-labs', 'serving-labs'], ['stylelens', 'stylelens'], ['cifar-diffusion', 'cifar-diffusion']] as const) {
       await page.goto(`/#${id}`);
       await page.locator(`#${id}`).getByRole('link').click();
@@ -125,13 +125,8 @@ test.describe('the lap', () => {
       await expect.poll(() => pic.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0 && i.currentSrc)).toContain(`stills/${id}-`);
       await expect(panel.locator('figcaption')).not.toBeEmpty();
       await expect(panel.getByRole('link', { name: 'Back to the track' })).toBeInViewport();
-      await panel.getByRole('link', { name: 'See the whole picture' }).click();
-      const whole = page.getByRole('dialog', { name: 'Picture' });
-      await expect.poll(() => whole.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1600);
-      await page.keyboard.press('ArrowRight'); await expect(whole.locator('img')).toHaveCount(1);
+      await pic.click(); await expect(page.getByRole('dialog')).toHaveCount(1); await expect(page).toHaveURL(`/work/${id}/`); await expect(panel.locator('.banner :is(a, button)')).toHaveCount(0);
       if (id === 'serving-labs') expect(await axe(page)).toEqual([]);
-      await page.keyboard.press('Escape');
-      await expect(whole).toHaveCount(0); await expect(panel).toBeVisible(); await expect(panel.getByRole('link', { name: 'See the whole picture' })).toBeFocused();
       await page.keyboard.press('Escape'); await expect(panel).toBeHidden(); await expect(page).toHaveURL(`/#${id}`);
     }
   });
@@ -245,40 +240,38 @@ test('on a phone, About me is in the menu', async ({ browser }) => {
 test.describe('pit lane', () => {
   // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
   const quiet = (page: Page) => page.route('https://open.spotify.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>player</title>' }));
-  test('opens over the lap, and music plays only when asked and keeps going', async ({ page }) => {
-    const asked: string[] = [];
-    page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1')) asked.push(r.url()); });
+  test('opens over the lap, and songs play only when asked and keep going', async ({ page }) => {
+    const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1') || r.url().endsWith('.mp3')) asked.push(r.url()); });
     await quiet(page); await lapMode(page); await page.goto('/#pit-lane');
-    await page.getByRole('link', { name: 'Look inside' }).click();
-    const pit = page.getByRole('dialog', { name: 'Pit lane' });
-    await expect(pit.getByRole('link', { name: 'micrograd-cpp' })).toBeVisible();
-    await expect(page).toHaveURL('/pit-lane/');
-    expect(asked).toEqual([]);
-    await pit.getByRole('button', { name: 'Play music' }).click();
-    const dock = page.getByRole('complementary', { name: 'Music' });
-    await expect(dock.locator('iframe')).toHaveAttribute('src', 'https://open.spotify.com/embed/playlist/test123?theme=0');
-    await page.keyboard.press('Escape');
-    await expect(page).toHaveURL('/#pit-lane');
-    await page.keyboard.press('ArrowRight');
-    await expect(dock).toBeVisible();
-    await dock.getByRole('button', { name: 'Stop music' }).click();
-    await expect(dock).toHaveCount(0);
-  });
-  test('photos open, turn and close with the keyboard, and carry no camera details', async ({ page }) => {
-    await quiet(page); await page.goto('/pit-lane/');
-    const first = page.getByRole('link', { name: 'First test photo' }), view = page.getByRole('dialog', { name: 'Photo' });
-    await first.click();
-    await expect(view.getByText('First test photo')).toBeVisible();
+    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).click();
+    const pit = page.getByRole('dialog', { name: 'Pit lane' }), dock = page.getByRole('complementary', { name: 'Music' }), html = page.locator('html');
+    await expect(page).toHaveURL('/pit-lane/#music'); await expect(pit.getByRole('heading', { name: 'Music' })).toBeFocused();
+    expect(asked).toEqual([]); await expect(dock).toHaveCount(0);
+    await pit.getByRole('button', { name: 'Play Out lap' }).click();
+    await expect(pit.getByRole('button', { name: 'Pause Out lap' })).toBeVisible(); await expect(dock).toContainText('Out lap'); await expect(html).toHaveAttribute('data-playing', ''); await expect.poll(() => asked.length).toBeGreaterThan(0); expect(asked.every((u) => u.endsWith('/music/out-lap.mp3'))).toBe(true);
     expect(await axe(page)).toEqual([]);
-    await page.keyboard.press('ArrowRight');
-    await expect(view.getByText('Second test photo')).toBeVisible();
-    for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); expect(await view.evaluate((v) => v.contains(document.activeElement))).toBe(true); }
-    await page.keyboard.press('Escape');
-    await expect(view).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Second test photo' })).toBeFocused();
-    const published = files().filter((f) => f.startsWith('photos'));
-    expect(published.filter((f) => f.endsWith('.webp')).length).toBe(4);
-    for (const f of published.filter((f) => f.endsWith('.webp'))) { const m = await sharp(`${OUT}/${f}`).metadata(); expect(m.exif).toBeUndefined(); expect(Math.max(m.width!, m.height!)).toBeLessThanOrEqual(1800); }
+    await page.keyboard.press('Escape'); await expect(page).toHaveURL('/#pit-lane'); await page.keyboard.press('ArrowRight'); await expect(dock).toBeVisible();
+    await dock.getByRole('button', { name: 'Pause music' }).click(); await expect(html).not.toHaveAttribute('data-playing', ''); await dock.getByRole('button', { name: 'Play music' }).click(); await expect(html).toHaveAttribute('data-playing', '');
+    await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Night stint'); await expect(html).toHaveAttribute('data-playing', '');
+    // opening the garage again shows what is playing
+    await page.goto('/pit-lane/').catch(() => {}); await expect(page.getByRole('button', { name: 'Play Night stint' })).toBeVisible(); await expect(dock).toHaveCount(0);
+    await page.getByRole('button', { name: 'Play Cool down' }).click(); await expect(dock).toContainText('Cool down'); await dock.getByRole('button', { name: 'Next song' }).click(); await expect(dock).toContainText('Out lap');
+    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeFocused();
+  });
+  test('a song that can’t load says so, and a playlist takes over from the songs', async ({ page }) => {
+    await quiet(page); await page.route('**/night-stint.mp3', (r) => r.abort()); await page.goto('/pit-lane/');
+    const dock = page.getByRole('complementary', { name: 'Music' });
+    await page.getByRole('button', { name: 'Play Night stint' }).click(); await expect(page.locator('#music .said')).toHaveText('That song can’t be played right now.'); await expect(dock).toHaveCount(0);
+    await page.getByRole('button', { name: 'Play Out lap' }).click(); await expect(dock).toContainText('Out lap'); await expect(page.locator('#music .said')).toBeEmpty();
+    await page.getByRole('button', { name: 'Play my playlist' }).click(); await expect(dock).toHaveCount(1); await expect(dock.locator('iframe')).toHaveAttribute('src', 'https://open.spotify.com/embed/playlist/test123?theme=0'); await expect(page.getByRole('button', { name: 'Play Out lap' })).toBeVisible();
+    await dock.getByRole('button', { name: 'Stop music' }).click(); await expect(dock).toHaveCount(0);
+  });
+  test('photos hang on the wall with their captions, and carry no camera details', async ({ page }) => {
+    await quiet(page); await page.goto('/pit-lane/');
+    for (const name of ['First test photo', 'Second test photo']) { const photo = page.getByRole('figure', { name }); await photo.scrollIntoViewIfNeeded(); await expect.poll(() => photo.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(400); await photo.locator('img').click(); }
+    await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('.photos :is(a, button)')).toHaveCount(0);
+    const published = files().filter((f) => f.startsWith('photos') && f.endsWith('.webp')); expect(published.length).toBe(2);
+    for (const f of published) { const m = await sharp(`${OUT}/${f}`).metadata(); expect(m.exif).toBeUndefined(); expect(Math.max(m.width!, m.height!)).toBeLessThanOrEqual(960); }
     expect(files().filter((f) => f.endsWith('.jpg'))).toEqual([]);
   });
 });
@@ -312,12 +305,21 @@ test.describe('at the wheel', () => {
     await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start .begin')).toBeVisible();
     expect(await calls(page)).toEqual(['take', 'reset', 'leave']);
   });
+  test('engine sound is off until asked for, and the choice is remembered', async ({ page }) => {
+    const seen: string[] = []; page.on('request', (r) => { if (/engine/.test(r.url())) seen.push(r.url()); });
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); const ear = page.getByRole('button', { name: 'Engine sound' }); await expect(ear).toHaveAttribute('aria-pressed', 'false'); await tell(page, { kmh: 120, gas: true, hit: 0, kerb: 0, slide: 0 }); expect(seen).toEqual([]);
+    await page.keyboard.press('m'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await tell(page, { kmh: 121 }); await expect.poll(() => seen.length).toBe(1); await tell(page, { kmh: 122 });
+    await page.reload(); await live(page); await page.keyboard.press('w'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await ear.click(); await expect(ear).toHaveAttribute('aria-pressed', 'false'); expect(await page.evaluate(() => localStorage.getItem('sound'))).toBe('off'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
+  });
   test('a project beside the car can be opened, and closing it goes back to the car', async ({ page }) => {
     await page.goto('/'); await live(page); await page.getByRole('button', { name: 'Take the wheel' }).click();
     await tell(page, { near: 'stylelens', kmh: 90 }); await expect(page.getByText('or stop beside it to see the picture')).toBeVisible(); await tell(page, { kmh: 0 }); await expect(page.getByText('or stop beside it')).toBeHidden(); await expect(page.getByRole('link', { name: 'Read about stylelens E' })).toBeVisible();
     await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page.locator('.panel .banner img')).toBeInViewport(); await page.keyboard.press('w');
     await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
     await tell(page, { near: 'about' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'About me' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
+    await tell(page, { near: 'music' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'Music' })).toBeFocused(); await page.getByRole('button', { name: 'Play Out lap' }).click(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible();
+    // the player stays, and space is still the brake after using it
+    await page.getByRole('button', { name: 'Next song' }).click(); await page.keyboard.down('Space'); expect(await pressed(page)).toMatchObject({ brake: true }); await page.keyboard.up('Space'); await expect(page.getByRole('complementary', { name: 'Music' })).toContainText('Night stint');
     await tell(page, { near: 'pit-lane' }); await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'Pit lane' })).toBeVisible();
   });
   test('a timed lap ends with the time, the letters and the board', async ({ page }) => {

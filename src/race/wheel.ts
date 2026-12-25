@@ -1,6 +1,7 @@
 // A visitor at the wheel: free driving, the start lights, the timed lap, and slowing down after it. Knows nothing about the page or the picture.
 import type { Driven } from '../stage/stage';
-import { LENGTH, STAGE, near0 } from '../world/circuit';
+import { LENGTH, STAGE, near0, onKerb } from '../world/circuit';
+import { GEARS } from './gears';
 import { REST, STEP_S, grid, inPit, park, step, type Car, type Pedals } from './car';
 import { TimedLap } from './lap';
 
@@ -13,14 +14,14 @@ export interface Report {
   ms: number;
   /** Red lights that are on, 0 to 5. */
   lights: number;
-  /** The project beside the car. In the pit lane: 'about' before its garage, then 'pit-lane'. */
+  /** The project beside the car. In the pit lane: 'about' and 'music' beside those garages, then 'pit-lane'. */
   near: string | null;
   limiter: boolean;
   /** 1 to 8, or 0 going backwards. */
   gear: number;
+  /** For the sound: throttle open (also while waiting for the lights), how hard a wall was hit, and from 0 to 1 the kerb under the wheels and the tyres sliding. */
+  gas: boolean; hit: number; kerb: number; slide: number;
 }
-/** Speed in km/h at which each gear hands over to the next. */
-const GEARS = [78, 116, 150, 184, 218, 252, 284];
 const LIGHT = .55, READY = .9;
 
 export class Wheel {
@@ -42,7 +43,7 @@ export class Wheel {
       this.left -= STEP_S; Object.assign(this.was, this.car);
       if (this.phase === 'timed') { this.lap!.go(this.press); if (this.lap!.over) this.phase = this.lap!.ms === null ? 'free' : 'done'; }
       else step(this.car, this.phase === 'done' ? { steer: 0, gas: false, brake: this.car.v > .4 } : this.press);
-      this.trip += this.car.v * STEP_S; const kmh = this.car.v * 3.6; if (kmh < -1) this.gear = 0; else { this.gear = Math.max(1, this.gear); if (kmh > GEARS[this.gear - 1]!) this.gear++; else if (this.gear > 1 && kmh < GEARS[this.gear - 2]! - 9) this.gear--; } this.hit = Math.max(this.hit, this.car.hit);
+      this.trip += this.car.v * STEP_S; const kmh = this.car.v * 3.6; if (kmh < -1) this.gear = 0; else { this.gear = Math.max(1, this.gear); if (this.gear < GEARS.length && kmh > GEARS[this.gear - 1]!) this.gear++; else if (this.gear > 1 && kmh < GEARS[this.gear - 2]! - 9) this.gear--; } this.hit = Math.max(this.hit, this.car.hit);
     }
   }
   private get moves() { return this.phase === 'free' || this.phase === 'timed'; }
@@ -53,7 +54,8 @@ export class Wheel {
   }
   report(): Report {
     const c = this.car, s = near0(c.s); let near: string | null = null;
-    if (this.phase === 'free') { if (inPit(c)) near = s < -58 ? 'about' : 'pit-lane'; else for (const [id, at] of Object.entries(STAGE)) { const d = near0(s - at + LENGTH); if (d > -50 && d < 34) near = id; } }
-    return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, near, limiter: c.limiter, gear: this.gear };
+    if (this.phase === 'free') { if (inPit(c)) near = s < -66 ? 'about' : s < -57 ? 'music' : 'pit-lane'; else for (const [id, at] of Object.entries(STAGE)) { const d = near0(s - at + LENGTH); if (d > -50 && d < 34) near = id; } }
+    return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, near, limiter: c.limiter, gear: this.gear,
+      gas: this.phase !== 'done' && this.press.gas, hit: this.hit, kerb: onKerb(c.s, c.off) * Math.min(1, Math.abs(c.v) / 30), slide: Math.max(0, Math.min(1, (Math.abs(c.vz * Math.cos(c.a) - c.vx * Math.sin(c.a)) - 2.4) / 1.8)) };
   }
 }

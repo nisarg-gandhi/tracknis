@@ -1,0 +1,29 @@
+// Engine sound on or off. Off until the visitor asks for it; the choice is kept on their device. Nothing is loaded or worked out before that.
+import type { Engine } from '../sound/engine';
+import type { Report } from '../race/wheel';
+
+let on = false, ctx: AudioContext | undefined, engine: Engine | undefined, asked = false, rest = 0;
+try { on = localStorage.getItem('sound') === 'on'; } catch { /* off, then */ }
+
+async function make() {
+  asked = true;
+  try { const { Engine } = await import('../sound/engine'); ctx = new AudioContext(); engine = new Engine(ctx, ctx.destination); if (!on) void ctx.suspend(); } catch (error) { console.error(error); asked = false; }
+}
+// Browsers only allow sound after a key or a tap. A choice kept from last time may have to wait for one.
+const wake = () => { if (on && ctx?.state === 'suspended' && rest === 0) ctx.resume().catch(() => {}); };
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake, true);
+
+export const sound = {
+  get on() { return on; },
+  toggle() {
+    on = !on; try { localStorage.setItem('sound', on ? 'on' : 'off'); } catch { /* the choice lasts for this visit only */ }
+    if (!on) void ctx?.suspend(); else if (ctx) { rest = 0; void ctx.resume(); }
+  },
+  /** Every picture while driving, and null when it ends. */
+  hear(r: Report | null) {
+    if (!on) return;
+    if (!r) { if (ctx && !rest) rest = window.setTimeout(() => void ctx?.suspend(), 900); return; }
+    if (rest) { clearTimeout(rest); rest = 0; wake(); }
+    if (engine) engine.hear(r); else if (!asked) void make();
+  },
+};

@@ -98,6 +98,8 @@ export const walls = (() => {
   }
   return { left: soft(L, 1.5, STEP), right: soft(R, 1.5, STEP), fenceLeft: fl, fenceRight: fr, kerbLeft: kl, kerbRight: kr };
 })();
+/** Whether a car here has a wheel on a kerb: 1 or 0. */
+export const onKerb = (s: number, off: number) => Number(off < -4.7 && read(walls.kerbLeft, s) > .4 || off > 4.7 && read(walls.kerbRight, s) > .4);
 
 /** Light masts: an even rhythm round the lap, on the outside, leaving the project stops free. */
 export const MASTS = Array.from({ length: Math.round(LENGTH / 27) }, (_, i) => i * LENGTH / Math.round(LENGTH / 27)).map(s => ({ s, on: open(s) < .3 }));

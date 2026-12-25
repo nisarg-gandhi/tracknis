@@ -1,15 +1,10 @@
 ---
-// The picture that belongs to a page: on top of the page itself, and on top of the same text when it opens over the drive. Pressing it shows it whole.
-import Icon from './Icon.astro';
+// The picture that belongs to a page: on top of the page itself, and on top of the same text when it opens over the drive.
 import Still from './Still.astro';
-import { url } from '../data/site';
 interface Props { name: string; alt: string; scene?: string }
 const { name, alt, scene } = Astro.props;
 ---
 <figure class={`banner ${name}`} data-banner>
-  <a href={url(`stills/${name}-wide-1600.webp`)} data-photo={scene ?? ''} data-alt={alt} data-tall={url(`stills/${name}-tall-880.webp`)}>
-    <Still name={name} alt={alt} sizes="(min-width: 1320px) 1240px, 100vw" first />
-    <span class="btn">See the whole picture <Icon name="whole" /></span>
-  </a>
+  <div><Still name={name} alt={alt} sizes="(min-width: 1320px) 1240px, 100vw" first /></div>
   {scene && <figcaption>{scene}</figcaption>}
 </figure>
