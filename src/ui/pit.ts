@@ -14,8 +14,7 @@ let now: Song | undefined, on = false, heard = false, said = '';
 /** YouTube's player once it is there, and the song it was last given. */
 let film: Film | undefined, opening = false, given = '';
 /** An iPhone or iPad only lets a song start if the player was already there when the visitor tapped, and only from inside that tap. `locked`: no song has played there yet. */
-const apple = /^iP/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); let locked = apple, began = 0;
-const HELD = 'This browser held the song back. Please press play again.';
+const apple = /^iP/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); let locked = apple;
 /** `resting`: a pause was asked for and has not happened yet. `lost`: songs in a row that would not play. */
 let resting = false, lost = 0, late = 0;
 
@@ -51,7 +50,7 @@ function settle() {
     else { film!.setVolume(loud = 0); if (given === now!.id || locked) film!.playVideo(); if (given !== now!.id) film!.loadVideoById(given = now!.id); }
   };
   if (!heard) go(); else if (on && given === now.id) fade(100); else fade(0, go);
-  clearTimeout(late); if (on) late = window.setTimeout(() => { if (!on || heard) return; on = false; said = HELD; label(); }, apple ? 5000 : 10_000);
+  clearTimeout(late); if (on) late = window.setTimeout(() => { if (!on || heard) return; on = false; label(); }, apple ? 5000 : 10_000);
 }
 async function play(song: Song) {
   now = song; on = true; resting = false; said = ''; label();
@@ -70,9 +69,9 @@ const skip = (by = 1) => play(SONGS[((now ? SONGS.indexOf(now) + by : 0) + SONGS
 
 function hear(what: Said) {
   heard = what === 'plays';
-  if (what === 'plays') { began = performance.now(); if (given === now?.id) locked = false; if (resting) { if (!turning) film?.pauseVideo(); } else { on = true; lost = 0; if (given === now?.id) fade(100); } }
-  // paused by the keyboard's own music keys, or as was asked. Right after it began it was the browser
-  else if (what === 'rests') { if (on && !resting && given === now?.id && performance.now() - began < 1200) said = HELD; on = on && given !== now?.id; resting = false; }
+  if (what === 'plays') { if (given === now?.id) locked = false; if (resting) { if (!turning) film?.pauseVideo(); } else { on = true; lost = 0; if (given === now?.id) fade(100); } }
+  // paused by the keyboard's own music keys, by the browser, or as was asked
+  else if (what === 'rests') { on = on && given !== now?.id; resting = false; }
   else if (what === 'ended') { if (on) void skip(); }
   else if (on) {
     const { name } = now!;

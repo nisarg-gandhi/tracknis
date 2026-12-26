@@ -5,7 +5,7 @@ import { BOARD, url } from '../data/site';
 import { GARAGES } from '../world/garages';
 const { projects } = Astro.props as { projects: { id: string; title: string }[] };
 ---
-<div class="hud" role="region" aria-label="Driving" data-board-at={BOARD} hidden>
+<div class="hud" role="region" aria-label="Driving" data-board-at={BOARD} data-flags-at={url('flags/')} hidden>
   <div class="acts">
     <button class="btn ear" type="button" data-race="sound" aria-pressed="false"><svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7.2v5.6h3.6L10.5 17V3L5.6 7.2z" /><path class="waves" d="M14 7.2a4 4 0 0 1 0 5.6M16.7 4.4a8 8 0 0 1 0 11.2" /><path class="cross" d="M14.5 7.5l5 5M19.5 7.5l-5 5" /></svg><span class="sr">Engine </span><span class="word">Sound</span> <kbd>M</kbd></button>
     <button class="btn" type="button" data-race="timed"><span class="if-free">Timed lap</span><span class="if-timed">Restart lap</span> <kbd class="if-free">T</kbd><kbd class="if-timed">R</kbd></button>
@@ -31,9 +31,9 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     <form class="sign" novalidate>
       <label for="code">Three letters for the board</label>
       <div class="row"><input id="code" name="code" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-note" /><button class="btn full" type="submit">Save my time</button></div>
-      <p id="code-note" class="small">Other visitors see these letters and your time, nothing else.</p>
+      <p id="code-note" class="small">Other visitors see these letters, your time and your country’s flag.</p>
     </form>
-    <p class="said" role="status"></p>
+    <div class="told"><p class="said" role="status"></p><button class="lnk swap" type="button" hidden>Change letters</button></div>
     <ol class="rows"></ol>
     <div class="row"><button class="btn" type="button" data-race="timed">Go again <kbd>R</kbd></button><button class="btn" type="button" data-race="free">Keep driving</button></div>
   </section>

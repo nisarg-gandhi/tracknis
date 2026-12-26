@@ -1,6 +1,6 @@
 ---
 // What one garage holds. The pit lane page and the screens in the 3D garages show the same thing.
-import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, PLAYLIST, RESUME } from '../data/site';
+import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, RESUME } from '../data/site';
 import { SONGS } from '../data/songs';
 import type { Garage } from '../world/garages';
 const { id } = Astro.props as { id: Garage };
@@ -14,6 +14,5 @@ const { id } = Astro.props as { id: Garage };
     <li><button type="button" data-song={m.id} hidden>Play {m.name}</button><b>{m.name}</b><span>{m.by}</span><time>{m.time}</time><noscript><a class="lnk" href={`https://www.youtube.com/watch?v=${m.id}`}>Listen<span class="sr"> to {m.name}</span></a></noscript></li>
   ))}</ol>
   <p class="said" role="status" data-music></p>
-  {PLAYLIST && <div class="row"><a class="btn" href={PLAYLIST}>Formula 1’s playlist on Spotify</a></div>}
 </>}
 {id === 'projects' && <ul class="things">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span>{m.about}</span></li>)}</ul>}

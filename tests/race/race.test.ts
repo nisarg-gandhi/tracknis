@@ -47,20 +47,33 @@ describe('the tape', () => {
 
 describe('the board', () => {
   const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b';
-  const post = (store = keep(), body: unknown = {}, who = 'x') => handle(new Request('http://x/api/laps', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify({ rules: RULES, driver: A, code: 'NSG', tape: quick.lap.tape, ...(body as object) }) }), store, who);
+  const post = (store = keep(), body: unknown = {}, who = 'x', where = '') => handle(new Request('http://x/api/laps', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify({ rules: RULES, driver: A, code: 'NSG', tape: quick.lap.tape, ...(body as object) }) }), store, who, where);
   it('works out the time itself, and ranks', async () => {
     const store = keep(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape, ms: 1 })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
-    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
+    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
     const got = await (await handle(new Request('http://x/api/laps'), store, 'x')).text(); expect(JSON.parse(got).laps).toHaveLength(2); expect(got).not.toContain('0000');
   });
   it('keeps the better of two laps by one driver', async () => { const store = keep(); await post(store); expect(await (await post(store, { tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await store.top(9)).toHaveLength(1); });
   it('ranks the same from the database of the public site, and finds the times again later', async () => {
     const db = new DatabaseSync(':memory:'), open = () => shelf({ exec: (q, ...v) => { const rows = db.prepare(q).all(...v) as Record<string, unknown>[]; return { toArray: () => rows }; } }), store = open();
     expect(await store.best(A)).toBeNull(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
-    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
+    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
     expect(await (await post(store, { tape: calm.lap.tape, code: 'NEW' })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await open().top(9)).toEqual([{ code: 'NEW', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }]);
+  });
+  it('notes the country the host names, keeps it when the next one is not known, and never takes one from the visitor', async () => {
+    const db = new DatabaseSync(':memory:'), old = `laps_${RULES}`; db.exec(`CREATE TABLE ${old} (driver TEXT PRIMARY KEY, code TEXT NOT NULL, ms INTEGER NOT NULL)`); db.exec(`INSERT INTO ${old} VALUES ('${B}', 'OLD', 1000)`);
+    const open = () => shelf({ exec: (q, ...v) => { const rows = db.prepare(q).all(...v) as Record<string, unknown>[]; return { toArray: () => rows }; } });
+    for (const [store, first] of [[keep(), []], [open(), [{ code: 'OLD', ms: 1000 }]], [open(), [{ code: 'OLD', ms: 1000 }]]] as const) {
+      expect(await (await post(store, { country: 'FR' }, 'x', 'IN')).json()).toMatchObject({ country: 'IN' }); expect(await store.top(9)).toEqual([...first, { code: 'NSG', ms: quick.lap.ms, country: 'IN' }]);
+      for (const where of ['', 'XX', 'T1', '<b>']) { expect(await (await post(store, {}, where, where)).json()).toMatchObject({ country: '' }); expect((await store.top(9)).at(-1)).toMatchObject({ country: 'IN' }); }
+      await post(store, { tape: calm.lap.tape }, 'y', 'IT'); expect((await store.top(9)).at(-1)).toEqual({ code: 'NSG', ms: quick.lap.ms, country: 'IT' });
+    }
   });
   it('turns away anything that is not a real lap', async () => { for (const [body, status] of [['{', 400], ['null', 400], [{ rules: 99 }, 409], [{ driver: 'me' }, 400], [{ code: 'KKK' }, 400], [{ code: 'nsg' }, 400], [{ code: '<b>' }, 400], [{ tape: [40, 500] }, 422], [' '.repeat(200_001), 413]] as const) expect((await post(keep(), body)).status).toBe(status); });
   it('slows down someone who sends too many', async () => { const store = keep({}, () => {}, () => 1000, 2); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(429); expect((await post(store, {}, 'other')).status).toBe(200); });
+  it('reads all that was sent before it says no: on Cloudflare the answer would not arrive otherwise', async () => {
+    const send = async (store = keep(), parts = 3) => { let left = parts; const body = new ReadableStream({ pull(c) { if (left-- > 0) c.enqueue(new Uint8Array(90_000).fill(32)); else c.close(); } }, { highWaterMark: 0 }); return [(await handle(new Request('http://x/', { method: 'POST', body, duplex: 'half' } as RequestInit), store, 'x')).status, left]; };
+    expect(await send()).toEqual([413, -1]); expect(await send(keep({}, () => {}, () => 1000, 0), 1)).toEqual([429, -1]); expect(await send(keep({}, () => {}, () => 1000, 0), 40)).toEqual([429, -1]);
+  });
   it('writes times and codes plainly', () => { expect(clock(62483)).toBe('1:02.483'); expect(clock(40060, 1)).toBe('0:40.0'); expect(tidyCode('n s-g2x')).toBe('NSG'); expect(goodCode('NSG')).toBe(true); expect(goodCode('NS')).toBe(false); });
 });

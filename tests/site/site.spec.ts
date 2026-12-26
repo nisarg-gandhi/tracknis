@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
+import { RULES } from '../../src/race/car';
 import { LANDING, SCREENS } from '../../src/world/drive';
 import { quiet } from './youtube';
 
@@ -240,7 +241,6 @@ test('on a phone, About me is in the menu', async ({ browser }) => {
 });
 
 test.describe('pit lane', () => {
-  // This build has a made-up playlist, see playwright.config.ts.
   const parts = (page: Page) => ({ html: page.locator('html'), film: page.locator('.offstage iframe'), disc: page.getByRole('button', { name: /^Music/ }), tunes: page.getByRole('region', { name: 'Music' }), play: (name: string) => page.locator('#music').getByRole('button', { name: `Play ${name},` }), pause: (name: string) => page.locator('#music').getByRole('button', { name: `Pause ${name},` }), said: page.locator('#music .said') });
   const volume = (page: Page) => page.evaluate(() => (window as any).film.at as number);
   test('opens over the lap, and songs play only when asked, out of sight, and keep going', async ({ page }) => {
@@ -248,7 +248,7 @@ test.describe('pit lane', () => {
     await quiet(page); await lapMode(page); await page.goto('/#pit-lane'); const { html, film, disc, tunes, play, pause } = parts(page);
     await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).click();
     await expect(page).toHaveURL('/pit-lane/#music'); await expect(page.getByRole('dialog', { name: 'Pit lane' }).getByRole('heading', { name: 'Music' })).toBeFocused();
-    await expect(page.getByRole('link', { name: 'Formula 1’s playlist on Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/playlist/test123'); expect(asked).toEqual([]); await expect(film).toHaveCount(0);
+    await expect(page.locator('#music').getByRole('link')).toHaveCount(0); expect(asked).toEqual([]); await expect(film).toHaveCount(0);
     await play('7').click(); await expect(pause('7')).toBeVisible(); await expect(html).toHaveAttribute('data-playing', ''); await expect(film).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/hmoKkjG7gmw'); await expect.poll(() => volume(page)).toBe(100);
     // nothing pops up: the player is off the screen, and neither the keyboard nor a screen reader comes across it
     await expect(tunes).toBeHidden(); const b = (await film.boundingBox())!; expect(b.x + b.width).toBeLessThan(0); expect(await film.evaluate((f) => !!f.closest('[aria-hidden="true"][inert]'))).toBe(true); expect(await axe(page)).toEqual([]);
@@ -279,8 +279,8 @@ test.describe('pit lane', () => {
     await disc.click(); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await page.waitForFunction(() => (window as any).film); await page.waitForTimeout(150); await expect(html).not.toHaveAttribute('data-playing', '');
     await page.evaluate(() => { const w = window as any; w.did = []; for (const k of ['playVideo', 'loadVideoById']) { const real = w.film[k]; w.film[k] = (...a: unknown[]) => { w.did.push([k, ...a, w.tap]); real(...a); }; } });
     await tunes.getByRole('button', { name: 'Play Sunshine' }).click(); expect(await page.evaluate(() => (window as any).did)).toEqual([['playVideo', true], ['loadVideoById', '5f3sMmdG2sg', true]]); await expect(html).toHaveAttribute('data-playing', ''); await expect(film).toHaveAttribute('title', '5f3sMmdG2sg');
-    // held back by the browser the moment it began: the visitor is told, and not left with silence
-    await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(film).toHaveAttribute('title', 'Y9oQFpblqzM'); await page.evaluate(() => (window as any).film.pauseVideo()); await expect(tunes.locator('.said')).toHaveText('This browser held the song back. Please press play again.'); await expect(html).not.toHaveAttribute('data-playing', '');
+    // held back by the browser the moment it began: the button says play again, without a word
+    await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(film).toHaveAttribute('title', 'Y9oQFpblqzM'); await page.evaluate(() => (window as any).film.pauseVideo()); await expect(tunes.getByRole('button', { name: 'Play music' })).toBeVisible(); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(tunes.locator('.said')).toBeEmpty();
   });
   test('a song YouTube won’t play is passed over, and without YouTube the garage says so', async ({ page }) => {
     await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const { film, play, pause, said } = parts(page);
@@ -415,16 +415,39 @@ test.describe('at the wheel', () => {
     const box = page.getByLabel('Three letters for the board'); await expect(box).toBeFocused(); expect(await axe(page)).toEqual([]);
     await page.keyboard.type('n'); await page.keyboard.press('Enter'); await expect(page.locator('.result .said')).toHaveText('Please type three letters.'); expect(sent).toHaveLength(0);
     await page.keyboard.type('s1g'); await expect(box).toHaveValue('NSG'); answer = [429, { why: 'busy' }]; await page.keyboard.press('Enter'); await expect(page.locator('.result .said')).toContainText('try again');
-    answer = [200, { ms: 41203, best: 41203, place: 2, laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203 }] }]; await page.getByRole('button', { name: 'Save my time' }).click();
+    answer = [200, { ms: 41203, best: 41203, place: 2, country: 'IN', laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203, country: 'IN' }] }]; await page.getByRole('button', { name: 'Save my time' }).click();
     await expect(page.locator('.result .said')).toHaveText('You are 2nd on the board.'); await expect(page.locator('.result .you')).toContainText('NSG'); await expect(box).toBeHidden();
     expect(Object.keys(sent[1]!).sort()).toEqual(['code', 'driver', 'rules', 'tape']); expect(sent[1]).toMatchObject({ code: 'NSG', tape: [40, 5] }); expect(sent[1]!.driver).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    await expect(page.locator('.result .rows img')).toHaveCount(1); expect(await page.locator('.result .you img').evaluate((i: HTMLImageElement) => [i.alt, i.complete && i.naturalWidth > 0])).toEqual(['India', true]); expect(await axe(page)).toEqual([]);
     await page.keyboard.press('r'); expect((await calls(page)).at(-1)).toBe('timed'); await expect(page.locator('.result')).toBeHidden();
-    await tell(page, { phase: 'timed' }); await tell(page, { phase: 'done', ms: 42000 }); await expect(page.locator('.versus')).toHaveText('0.797 seconds off your best.'); await expect(box).toBeHidden();
+    await tell(page, { phase: 'timed' }); await tell(page, { phase: 'done', ms: 42000 }); await expect(page.locator('.versus')).toHaveText('0.797 seconds off your best.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(2);
+  });
+  test('the letters are asked for once, and can be changed', async ({ page }) => {
+    const sent: { code: string }[] = []; let answer: [number, object] = [429, { why: 'busy' }]; const good = (ms: number, code: string): [number, object] => [200, { ms, best: ms, place: 1, country: 'IN', laps: [{ code, ms, country: 'IN' }] }];
+    await page.route('**/api/laps/', (r) => { if (r.request().method() === 'GET') return r.fulfill({ json: { laps: [{ code: 'NSG', ms: 41203 }] } }); sent.push(r.request().postDataJSON()); return r.fulfill({ status: answer[0], json: answer[1] }); });
+    // someone who saved a time before flags were there
+    await page.addInitScript((key) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ driver: '00000000-0000-4000-8000-000000000001', code: 'NSG', laps: [41203], sent: 41203 })); }, `laps-${RULES}`);
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); const said = page.locator('.result .said'), box = page.getByLabel('Three letters for the board'), swap = page.getByRole('button', { name: 'Change letters' });
+    const lap = async (ms: number) => { await tell(page, { phase: 'timed', ms: 1000 }); await tell(page, { phase: 'done', ms }); await expect(page.locator('#result-time')).toBeVisible(); };
+    // it could not be saved: the letters are still there, and one press tries again
+    await lap(42000); await expect(said).toContainText('try again'); await expect(box).toHaveValue('NSG'); await expect(swap).toBeHidden(); answer = good(41203, 'NSG'); await page.getByRole('button', { name: 'Save my time' }).click(); await expect(said).toHaveText('You are 1st on the board.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(2);
+    // the board knows this driver and their country: a slower lap stays here, a quicker one goes by itself
+    await lap(42500); await page.waitForTimeout(300); expect(sent).toHaveLength(2); await expect(box).toBeHidden(); await expect(said).toBeHidden(); await expect(page.locator('.result .rows li')).toHaveCount(1);
+    answer = good(40100, 'NSG'); await lap(40100); await expect(said).toHaveText('You are 1st on the board.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(3); expect(sent[2]!.code).toBe('NSG'); await expect(page.locator('.result .you')).toContainText('0:40.100');
+    answer = good(40100, 'GAN'); await swap.click(); await expect(box).toBeFocused(); await page.keyboard.type('gan'); await expect(box).toHaveValue('GAN'); await page.keyboard.press('Enter'); await expect(page.locator('.result .you')).toContainText('GAN'); await expect(box).toBeHidden(); await expect(swap).toBeVisible();
+    // every place on one line, inside the box, and nothing to scroll for on a laptop
+    answer = [200, { ms: 38000, best: 38000, place: 2, country: 'IN', laps: [30000, 38000, 41000, 52345, 99000].map((ms) => ({ code: ms === 38000 ? 'GAN' : 'WWW', ms, country: 'NP' })) }]; await lap(38000); await expect(page.locator('.result .you')).toBeVisible();
+    for (const [width, height] of [[1280, 720], [412, 915], [390, 844], [360, 640], [320, 568]] as const) {
+      await page.setViewportSize({ width, height }); const r = await page.locator('.result').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, more: e.scrollHeight - e.clientHeight, rows: [...e.querySelectorAll('.rows li')].map((l) => l.getBoundingClientRect().height), out: [...e.querySelectorAll('.rows li')].map((l) => l.scrollWidth - l.clientWidth) }));
+      expect(r.over, `${width}`).toBeLessThanOrEqual(0); expect(Math.max(...r.rows), `${width}`).toBeLessThan(43); expect(Math.max(...r.out), `${width}`).toBeLessThanOrEqual(0); if (width === 1280) expect(r.more).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.reload(); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); answer = good(37000, 'GAN'); await lap(37000); await expect(said).toHaveText('You are 1st on the board.'); await expect(box).toBeHidden(); expect(sent.at(-1)!.code).toBe('GAN');
   });
   test('the board opens from the start, also when it can’t be reached', async ({ page }) => {
-    await page.route('**/api/laps/', (r) => r.fulfill({ json: { laps: [{ code: 'ABC', ms: 40000 }, { code: 'XYZ', ms: 61500 }] } }));
+    await page.route('**/api/laps/', (r) => r.fulfill({ json: { laps: [{ code: 'ABC', ms: 40000, country: 'SG' }, { code: 'XYZ', ms: 61500 }, { code: 'QQQ', ms: 61600, country: 'ZZ' }] } }));
     await page.goto('/'); await live(page); const open = page.locator('#start').getByRole('button', { name: 'Fastest laps' }); await open.click();
-    const board = page.getByRole('dialog', { name: 'Fastest laps' }); await expect(board.getByRole('listitem')).toHaveCount(2); await expect(board).toContainText('1:01.500'); await expect(board).toContainText('+21.500'); await page.waitForTimeout(300); expect(await axe(page)).toEqual([]);
+    const board = page.getByRole('dialog', { name: 'Fastest laps' }); await expect(board.getByRole('listitem')).toHaveCount(3); await expect(board.getByRole('img')).toHaveCount(1); await expect(board.getByRole('img', { name: 'Singapore' })).toBeVisible(); await expect(board).toContainText('1:01.500'); await expect(board).toContainText('+21.500'); await page.waitForTimeout(300); expect(await axe(page)).toEqual([]);
     await page.keyboard.press('w'); expect(await calls(page)).toEqual([]); await page.keyboard.press('Escape'); await expect(board).toBeHidden(); await expect(open).toBeFocused();
     await page.unroute('**/api/laps/'); await page.route('**/api/laps/', (r) => r.abort()); await open.click(); await expect(board).toContainText('can’t be reached'); await board.getByRole('button', { name: 'Drive a timed lap' }).click(); await expect(board).toBeHidden(); expect(await calls(page)).toEqual(['take timed']);
   });
@@ -484,7 +507,7 @@ test.describe('the landing page', () => {
   const mark = (page: Page) => page.locator('.mark a'), begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Start the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));
   const arrive = async (page: Page) => { await lapMode(page); await quick(page); await page.goto('/'); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); };
   test('it shows where you are and nothing of what is on the lap, and starts the lap', async ({ page }) => {
-    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*Drive yourself or scroll\s*Start the lap\s*$/);
+    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*Lights out and away we go\s*Start the lap\s*$/);
     await expect(mark(page)).toHaveText('You are here'); await expect(page.locator('.down .when-live')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden();
     expect(await page.locator('#landing').innerHTML()).not.toMatch(/serving-labs|stylelens|cifar|pit lane/i); await expect(page.locator('#landing .pin :is(a, button):visible')).toHaveCount(2);
     await begin(page).click(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible(); await expect(page.locator('#start .when-live')).toBeVisible();

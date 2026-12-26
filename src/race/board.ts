@@ -1,6 +1,7 @@
 // What the page and the leaderboard agree on.
-export interface Row { code: string; ms: number }
-export interface Saved { ms: number; best: number; place: number; laps: Row[] }
+/** `country`: where the visitor was, as two letters such as IN. Missing when that is not known. */
+export interface Row { code: string; ms: number; country?: string }
+export interface Saved { ms: number; best: number; place: number; country: string; laps: Row[] }
 export const SHOWN = 10;
 
 /** 62483 -> 1:02.483 */

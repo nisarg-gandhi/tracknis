@@ -14,7 +14,7 @@ const WHY: Record<string, string> = { code: 'Please pick three other letters.', 
 
 /** The visitor at the wheel: keys and touch, what is on screen, the timed lap and the board. */
 export function createRace(lap: Lap, garages: Garages) {
-  const hud = one('.hud'), board = one('.board'), result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), store = times(hud.dataset.boardAt!);
+  const hud = one('.hud'), board = one('.board'), result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), swap = one('.swap', hud), store = times(hud.dataset.boardAt!);
   const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
   const down = new Set<string>(), ear = one('[data-race="sound"]', hud), heard = () => ear.setAttribute('aria-pressed', String(sound.on)); heard();
   let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null;
@@ -48,32 +48,42 @@ export function createRace(lap: Lap, garages: Garages) {
     const best = store.add(ms), gap = best === null ? 0 : Math.abs(ms - best); tape = lap.wheel?.tape() ?? null; let_go();
     one('#result-time').textContent = clock(ms);
     one('.versus', result).textContent = best === null ? 'Your first timed lap.' : ms < best ? `Your best yet, by ${(gap / 1000).toFixed(3)} seconds.` : gap ? `${(gap / 1000).toFixed(3)} seconds off your best.` : 'Exactly your best time again.';
-    form.hidden = !store.shared || !tape || (store.sent !== null && ms >= store.sent); field.value = store.code; say(result, store.shared ? '' : 'Your time is kept on this device.'); rows(result, []);
-    result.hidden = false;
+    // the letters are asked for once. From then on a better time goes to the board by itself
+    const signed = store.sent !== null, goes = store.shared && !!tape && store.news(ms);
+    form.hidden = !goes || signed; swap.hidden = goes || !store.shared || !tape || !signed; field.value = store.code; say(result, store.shared ? '' : 'Your time is kept on this device.'); rows(result, []);
+    result.hidden = false; if (goes && signed) void post(store.code);
     // wait until the driving keys are up before typing can go into the box
     setTimeout(() => { if (!result.hidden && !isOpen()) (form.hidden || matchMedia('(pointer: coarse)').matches ? one('#result-time') : field).focus({ preventScroll: true }); }, 700);
-    if (form.hidden && store.shared) store.top().then((l) => rows(result, l.slice(0, 5)), () => {});
+    if (store.shared && !goes) store.top().then((l) => rows(result, l.slice(0, 5)), () => {});
   }
   const say = (box: Element, text: string) => { one('.said', box).textContent = text; };
+  function flag(country: string) {
+    const i = new Image(24, 16); i.src = `${hud.dataset.flagsAt}${country}.svg`; i.alt = i.title = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country; i.onerror = () => i.remove(); return i;
+  }
   function rows(box: Element, laps: Row[]) {
     let mine = false;
     one('.rows', box).replaceChildren(...laps.map((l, i) => {
       const li = document.createElement('li'), cell = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; li.append(e); };
-      cell('span', String(i + 1)); cell('b', l.code); cell('span', i ? `+${((l.ms - laps[0]!.ms) / 1000).toFixed(3)}` : ''); cell('span', clock(l.ms));
+      cell('span', String(i + 1)); cell('b', l.code); if (l.country) li.lastElementChild!.append(flag(l.country)); cell('span', i ? `+${((l.ms - laps[0]!.ms) / 1000).toFixed(3)}` : ''); cell('span', clock(l.ms));
       if (!mine && l.code === store.code && l.ms === store.sent) { mine = true; li.className = 'you'; const s = document.createElement('span'); s.className = 'sr'; s.textContent = ' (you)'; li.children[1]!.append(s); }
       return li;
     }));
   }
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const code = tidyCode(field.value), button = one<HTMLButtonElement>('button', form), mine = tape; field.value = code;
-    const short = code.length < 3; if (!goodCode(code)) { say(result, short ? 'Please type three letters.' : WHY.code!); field.focus(); return; }
-    if (!mine) return;
+  /** Sends the lap that has just been driven. If that fails, the letters and the button are there for another try. */
+  async function post(code: string) {
+    const mine = tape, button = one<HTMLButtonElement>('button', form); if (!mine) return;
     button.disabled = true; say(result, 'Saving…');
-    try { const saved = await store.send(code, mine); if (tape !== mine) return; form.hidden = true; say(result, `You are ${nth(saved.place)} on the board.`); rows(result, saved.laps.slice(0, 5)); one('#result-time').focus({ preventScroll: true }); }
-    catch (error) { if (tape === mine) say(result, WHY[(error as Error).message] ?? 'The board can’t be reached right now. Your time is kept on this device.'); }
+    try { const saved = await store.send(code, mine); if (tape !== mine) return; const typed = !form.hidden; form.hidden = true; swap.hidden = false; say(result, `You are ${nth(saved.place)} on the board.`); rows(result, saved.laps.slice(0, 5)); if (typed) one('#result-time').focus({ preventScroll: true }); }
+    catch (error) { if (tape === mine) { form.hidden = false; swap.hidden = true; say(result, WHY[(error as Error).message] ?? 'The board can’t be reached right now. Your time is kept on this device.'); } }
     finally { button.disabled = false; }
+  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = tidyCode(field.value); field.value = code;
+    const short = code.length < 3; if (!goodCode(code)) { say(result, short ? 'Please type three letters.' : WHY.code!); field.focus(); return; }
+    void post(code);
   });
+  swap.addEventListener('click', () => { swap.hidden = true; form.hidden = false; say(result, ''); field.focus({ preventScroll: true }); field.select(); });
   field.addEventListener('input', () => { const t = tidyCode(field.value); if (t !== field.value) field.value = t; });
 
   function openBoard(from: HTMLElement | null) {

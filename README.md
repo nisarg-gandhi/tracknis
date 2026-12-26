@@ -24,4 +24,4 @@ npm run test:e2e
 
 ## Credit
 
-The track outline is from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT).
+The track outline is from [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT). The flags are from [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT).
