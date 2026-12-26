@@ -426,7 +426,22 @@ test.describe('at the wheel', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
     await tell(page, { near: 'cifar-diffusion', limiter: true });
     const inside = () => page.evaluate(() => [...document.querySelectorAll('.hud :is(button, a, p, h2, input)')].filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)).map(([t]) => t));
-    expect(await inside()).toEqual([]); await tell(page, { phase: 'done', near: null, ms: 65432 }); await expect(page.locator('.result')).toBeVisible(); expect(await inside()).toEqual([]); await c.close();
+    await expect.poll(inside).toEqual([]); await tell(page, { phase: 'done', near: null, ms: 65432 }); await expect(page.locator('.result')).toBeVisible(); await expect.poll(inside).toEqual([]); await c.close();
+  });
+  test('what can be opened stands beside the speed on a phone, clear of the car and of everything else', async ({ browser }) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Take the wheel' }).tap();
+    await page.addStyleTag({ content: '.nearby > * { transition: none !important; }' });
+    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [844, 390]] as const) for (const [near, kmh, limiter] of [['serving-labs', 207, false], ['cifar-diffusion', 207, false], ['cifar-diffusion', 0, false], [null, 80, true], ['about', 80, true], ['workshop', 80, true], ['about', 0, false]] as const) {
+      await page.setViewportSize({ width, height }); await tell(page, { near, kmh, limiter, ahead: limiter, gear: 4 });
+      const found = await page.evaluate(() => {
+        const text = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, seen = (q: string) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility());
+        const mine = seen('.nearby > *').map((e) => [e.textContent!, e.matches('a') ? e.getBoundingClientRect() : text(e)] as const), rest = [...seen('.speed > *').map((e) => [e.textContent!, text(e)] as const), ...seen('.pads button, .acts .btn, .mini').map((e) => [e.textContent || e.className, e.getBoundingClientRect()] as const)];
+        const over = mine.flatMap(([m, a]) => rest.filter(([, b]) => Math.min(a.right - b.left, b.right - a.left, a.bottom - b.top, b.bottom - a.top) > 0).map(([o]) => `${m} over ${o}`));
+        return { many: mine.length, over, middle: innerHeight > innerWidth && mine.some(([, r]) => r.top < innerHeight * .6) };
+      });
+      expect(found, `${near} at ${width}x${height}, ${kmh} km/h`).toEqual({ many: expect.any(Number), over: [], middle: false }); expect(found.many).toBeGreaterThan(0);
+    }
+    await c.close();
   });
   test('the landing page waits until the track is ready, and a reload begins there again', async ({ page }) => {
     await page.addInitScript(() => { const w = window as never as { testLap: () => Promise<unknown>; go: () => void }, soon = w.testLap; const wait = new Promise<void>((ok) => { w.go = ok; }); w.testLap = async () => { await wait; return soon(); }; });

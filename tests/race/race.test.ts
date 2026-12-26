@@ -4,7 +4,7 @@ import { clock, goodCode, tidyCode } from '../../src/race/board';
 import { keep } from '../../src/race/keep';
 import { TimedLap, replay } from '../../src/race/lap';
 import { handle } from '../../src/race/server';
-import { PIT, near0, read, walls } from '../../src/world/circuit';
+import { PIT, POLE, lane, near0, read, walls } from '../../src/world/circuit';
 import { pilot, type Skill } from './pilot';
 
 function drive(skill: Skill) { const lap = new TimedLap(), press = pilot(skill); let hits = 0, seenPit = false, top = 0; while (!lap.over) { lap.go(press(lap.car)); hits += lap.car.hit ? 1 : 0; seenPit ||= inPit(lap.car); top = Math.max(top, lap.car.v); } return { lap, hits, seenPit, top }; }
@@ -12,6 +12,10 @@ const go = (c: Car, p: Partial<Pedals>, seconds: number) => { for (let i = 0; i 
 const quick = drive({ late: 12, brave: 1 }), calm = drive({ late: 30, brave: .4 });
 
 describe('driving', () => {
+  it('starts in the front box of the grid, straight and behind its line, and the scrolled car does too', () => {
+    const c = grid(), nose = c.s + 2.6; expect(c.off).toBeCloseTo(POLE.off, 2); expect(nose).toBeLessThan(POLE.front); expect(nose).toBeGreaterThan(POLE.front - 1.5);
+    for (const s of [-14, -9, -5]) expect(lane(s)).toBeCloseTo(POLE.off, 2); expect(Math.abs(lane(50))).toBeLessThan(.6); expect(lane(PIT.box, true)).toBeCloseTo(PIT.lane, 2);
+  });
   it('stands still on the grid until something is pressed', () => { const c = grid(), x = c.x; go(c, {}, 2); expect(c.x).toBe(x); expect(c.v).toBe(0); });
   it('pulls away, brakes, and backs up slowly', () => { const c = go(grid(), { gas: true }, 2); expect(c.v).toBeGreaterThan(25); expect(c.v).toBeLessThan(32); go(c, { brake: true }, 1.2); expect(c.v).toBeLessThan(1); go(c, { brake: true }, 3); expect(c.v).toBeLessThan(-5); expect(c.v).toBeGreaterThan(-9); go(c, { gas: true }, 1.5); expect(c.v).toBeGreaterThan(5); });
   it('turns right to the right and left to the left', () => { for (const side of [1, -1]) { const c = go(grid(), { gas: true }, .8), before = c.off; go(c, { gas: true, steer: 8 * side }, .4); expect((c.off - before) * side).toBeGreaterThan(.5); } });

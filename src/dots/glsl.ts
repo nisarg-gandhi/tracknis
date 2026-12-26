@@ -55,7 +55,7 @@ float beamAt(vec3 p){vec2 q=toCar(p.xz);vec3 v=vec3(q.x-2.3,p.y-.42,q.y);float d
 export const GROUND = /* glsl */ `
 uniform vec4 uLampA[5], uLampB[5]; uniform float uK[2]; // lamps of the two nearest projects, and how large those sets are
 uniform vec4 uBay; uniform vec4 uGlint; // bay: direction and distance of the shore; glint: direction of the moon, half width, strength
-uniform vec4 uPits; uniform float uLine; // pit building: from, to, how far left it stands, middle of the first garage; start line
+uniform vec4 uPits; uniform float uLine; uniform vec2 uPole; // pit building: from, to, how far left it stands, middle of the first garage; start line; the front box of the grid, as POLE in world/circuit.ts
 float lampLight(vec3 p){float l=0.;for(int k=0;k<2;k++)for(int j=0;j<5;j++){vec4 a=k==0?uLampA[j]:uLampB[j];if(a.w<=0.)continue;vec3 v=a.xyz-p;float d=length(v);l+=a.w*max(v.y/d+.05,0.)/(1.+d*d*.085/(uK[k]*uK[k]));}return l;}
 float land(vec2 p,float t){float f=fbm(p*.11);return (.004+.013*pow(.5+.5*sin(p.y*.7+9.6*f),4.))*(.4+1.2*fbm(p*.06+3.))*exp(-t*.0016);}
 float bay(vec3 p,float e,float t){float f=fbm(p.xz*.03);float side=dot(p.xz,vec2(-uBay.y,uBay.x));float sh=uBay.z+18.*sin(side*.008+1.)+11.*fbm(p.xz*.022),w=s_(sh,sh+5.,e);
@@ -94,7 +94,7 @@ float roadLight(vec3 p,Spot r,vec3 rd,float t){float off=r.off,ad=abs(off),s=r.s
   l+=s_(.05+aa,.01,abs(fract(s/13.+.5)-.5)*13.)*.030*far; // joints in the surface
   if(f.g>1.&&(s<uLine-66.||s>uLine+9.))l+=s_(.11+aa,.05,abs(ad-1.87))*step(fract(s/9.)*9.,4.)*(.27+.20*P)*(.55+.45*grain)*mix(1.,.5,s_(60.,200.,t)); // lane markings, worn: these are public roads the rest of the year
   l+=s_(.13+aa,.06,abs(ad-5.45))*(.34+.22*P)*mix(1.,.6,s_(80.,300.,t));
-  if(s>uLine-62.&&s<uLine+.8){float q=uLine-4.-s,j=floor(q/8.),g=q-j*8.,x=off-(mod(j,2.)<.5?2.35:-2.35);l+=step(0.,q)*(s_(.10+aa,.05,abs(g))*step(abs(x),1.25)+s_(.08+aa,.04,abs(abs(x)-1.2))*step(g,1.5))*.55;
+  if(s>uLine-62.&&s<uLine+.8){float q=uPole.y-s,j=floor(q/8.),g=q-j*8.,x=off-(mod(j,2.)<.5?uPole.x:-uPole.x);l+=step(0.,q)*(s_(.10+aa,.05,abs(g))*step(abs(x),1.25)+s_(.08+aa,.04,abs(abs(x)-1.2))*step(g,1.5))*.55;
     float d=s-uLine;if(abs(d)<.8)l=mix(.02,.85,mod(floor(off/.4)+floor(d/.4),2.));}
   vec2 q=toCar(p.xz);l+=uHead*(.05*exp(-length(q-vec2(-2.9,0.))*1.2)+.05*pow(max(dot(reflect(rd,vec3(0,1,0)),normalize(vec3(uGlint.x,.2,uGlint.y))),0.),24.)*(.4+grain)*uGlint.w);
   return l+I*grain*.24;}

@@ -39,9 +39,9 @@ void main(){vec2 q=aUv*uTile;q+=uTile*floor((uSnap-q)/uTile+.5);vec3 p=vec3(q.x,
  vec3 v=p-uCam;float t=length(v);float l=groundLight(p,spot(q),v/t,t);float a=shown(l*mine,xi,cand);clip.z-=.0004*clip.w;emit(clip,a*ink(l),dotR(l));}`), GRID * GRID);
       this.levels.push({ mesh, tile, count: n, own, first: k.first, size: k.size }); this.group.add(mesh);
     });
-    const { N, STEP, LENGTH, MAST_GAP, PIT, LINE } = circuit;
+    const { N, STEP, LENGTH, MAST_GAP, PIT, LINE, POLE } = circuit;
     this.path = new T.DataTexture(circuit.pathTexture(), N, 3, T.RGBAFormat, T.FloatType); this.path.needsUpdate = true; this.world = this.survey(r);
-    shared.tPath.value = this.path; shared.tWorld.value = this.world.texture; shared.uWin.value.set(-WORLD_SIZE / 2, -WORLD_SIZE / 2, 1 / WORLD_SIZE, WORLD_PX); shared.uLap.value.set(LENGTH, STEP, N); shared.uMast.value = MAST_GAP; shared.uPits.value.set(PIT.from, PIT.to, PIT.facade, PIT.first); shared.uLine.value = LINE;
+    shared.tPath.value = this.path; shared.tWorld.value = this.world.texture; shared.uWin.value.set(-WORLD_SIZE / 2, -WORLD_SIZE / 2, 1 / WORLD_SIZE, WORLD_PX); shared.uLap.value.set(LENGTH, STEP, N); shared.uMast.value = MAST_GAP; shared.uPits.value.set(PIT.from, PIT.to, PIT.facade, PIT.first); shared.uLine.value = LINE; shared.uPole.value.set(POLE.off, POLE.front);
   }
 
   /** Draws, once, how far every place in the world is from the road and which road point is nearest. */

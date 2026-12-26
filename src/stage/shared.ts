@@ -20,7 +20,7 @@ export function sharedUniforms(): Uniforms {
   return {
     uView: { value: new T.Matrix4() }, uProj: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() }, uRes: { value: new T.Vector2(1, 1) }, uF: { value: 1 }, uPx: { value: 1 }, uDens: { value: 1 }, uTime: { value: 0 }, uSize: { value: 1 },
     uPtr: { value: v4() }, tNoise: { value: n.tNoise }, tFbm: { value: n.tFbm },
-    tWorld: { value: null }, tPath: { value: null }, uWin: { value: v4() }, uLap: { value: new T.Vector3() }, uMast: { value: 27 }, uPits: { value: v4() }, uLine: { value: 0 },
+    tWorld: { value: null }, tPath: { value: null }, uWin: { value: v4() }, uLap: { value: new T.Vector3() }, uMast: { value: 27 }, uPits: { value: v4() }, uLine: { value: 0 }, uPole: { value: new T.Vector2() },
     uCar: { value: v4() }, uHead: { value: 1 }, uLampA: { value: [0, 0, 0, 0, 0].map(v4) }, uLampB: { value: [0, 0, 0, 0, 0].map(v4) }, uK: { value: [1, 1] }, uBay: { value: v4() }, uGlint: { value: v4() },
   };
 }

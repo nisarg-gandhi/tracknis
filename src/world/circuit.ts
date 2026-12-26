@@ -64,11 +64,13 @@ export function beside(s: number, off: number): V2 { const p = centre(s), h = he
 export const STAGE = { 'serving-labs': 446, 'stylelens': 800, 'cifar-diffusion': 1112 } as const;
 const open = (s: number) => max(...Object.values(STAGE).map(p => 1 - ss(44, 60, abs(mod(s - p + LENGTH / 2, LENGTH) - LENGTH / 2))));
 
-/** The line the car takes: wide before a corner, close to the inside in it. */
+/** Pole position: how far right of the middle its box is painted, and where its front line is. The boxes behind it take turns on both sides, 8 metres apart. */
+export const POLE = { off: -2.35, front: -6 };
+/** The line the car takes: from its box on the grid to the middle, then wide before a corner and close to the inside in it. */
 const inner = soft(Float32Array.from(BEND, k => max(-1, min(1, k * 34))), 9, STEP), wide = soft(inner, 34, STEP);
 const racing = Float32Array.from(inner, (v, i) => 2.9 * v - 2.6 * wide[i]);
 export function lane(s: number, pit = false) {
-  const q = near0(s), calm = 1 - open(s); let l = read(racing, s) * calm * ss(18, 60, abs(q + 6));
+  const q = near0(s), calm = 1 - open(s); let l = read(racing, s) * calm * ss(18, 60, abs(q + 6)) + POLE.off * ss(-40, -14, q) * (1 - ss(-4, 44, q));
   if (pit) l = mix(l, mix(PIT.lane, PIT.fast, ss(...PIT.over, q)), ss(...PIT.in, q) * (1 - ss(...PIT.out, q)));
   return l;
 }

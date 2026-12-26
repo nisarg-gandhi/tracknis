@@ -3,8 +3,8 @@
 import { BEND, LENGTH, LINE, PIT, ROAD, car as onLap, centre, heading, near0, read, walls } from '../world/circuit';
 import { atan2, cos, exp, hypot, pow, sin } from '../world/exact';
 
-/** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. 2: a slower car, whose speed fits its four gears. */
-export const RULES = 2;
+/** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. 2: a slower car, whose speed fits its four gears. 3: the car starts from its box on the grid, not from the middle of the road. */
+export const RULES = 3;
 export const STEP_S = 1 / 120;
 
 /** What the driver is doing: steering -8 (left) to 8 (right), pedals down or not. */
@@ -56,7 +56,7 @@ export function park(s: number, pit = false): Car {
   const c = onLap(s, pit);
   return { x: c.x, z: c.z, a: atan2(c.s, c.c), vx: 0, vz: 0, turn: 0, ...locate(c.x, c.z, s), v: 0, hit: 0, swing: 0, spin: 0, scrub: 0, limiter: false };
 }
-/** On the grid, just behind the line. */
+/** In the front box of the grid. */
 export const grid = () => park(-9);
 
 /** The wall between the pit lane and the road. */
