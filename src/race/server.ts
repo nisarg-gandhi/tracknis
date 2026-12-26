@@ -24,6 +24,7 @@ export async function handle(request: Request, store: Store, who: string): Promi
   if (request.method === 'GET') return answer({ laps: await store.top(SHOWN) });
   if (request.method !== 'POST') return no(405, 'method');
   if (!(await store.allow(who))) return no(429, 'busy');
+  if (Number(request.headers.get('content-length')) > 200_000) return no(413, 'size');
   const text = await request.text(); if (text.length > 200_000) return no(413, 'size');
   let sent: { rules?: unknown; driver?: unknown; code?: unknown; tape?: unknown } | null = null; try { sent = JSON.parse(text); } catch { /* answered below */ }
   if (!sent || typeof sent !== 'object') return no(400, 'shape');

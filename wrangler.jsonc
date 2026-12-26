@@ -1,0 +1,8 @@
+{
+  // The site on Cloudflare Pages. The name is also its address: tracknis.pages.dev
+  "name": "tracknis",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board", "script_name": "tracknis-board" }] }
+}

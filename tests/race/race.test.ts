@@ -4,6 +4,8 @@ import { clock, goodCode, tidyCode } from '../../src/race/board';
 import { keep } from '../../src/race/keep';
 import { TimedLap, replay } from '../../src/race/lap';
 import { handle } from '../../src/race/server';
+import { shelf } from '../../src/race/shelf';
+import { DatabaseSync } from 'node:sqlite';
 import { PIT, POLE, lane, near0, read, walls } from '../../src/world/circuit';
 import { pilot, type Skill } from './pilot';
 
@@ -52,6 +54,12 @@ describe('the board', () => {
     const got = await (await handle(new Request('http://x/api/laps'), store, 'x')).text(); expect(JSON.parse(got).laps).toHaveLength(2); expect(got).not.toContain('0000');
   });
   it('keeps the better of two laps by one driver', async () => { const store = keep(); await post(store); expect(await (await post(store, { tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await store.top(9)).toHaveLength(1); });
+  it('ranks the same from the database of the public site, and finds the times again later', async () => {
+    const db = new DatabaseSync(':memory:'), open = () => shelf({ exec: (q, ...v) => { const rows = db.prepare(q).all(...v) as Record<string, unknown>[]; return { toArray: () => rows }; } }), store = open();
+    expect(await store.best(A)).toBeNull(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
+    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
+    expect(await (await post(store, { tape: calm.lap.tape, code: 'NEW' })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await open().top(9)).toEqual([{ code: 'NEW', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }]);
+  });
   it('turns away anything that is not a real lap', async () => { for (const [body, status] of [['{', 400], ['null', 400], [{ rules: 99 }, 409], [{ driver: 'me' }, 400], [{ code: 'KKK' }, 400], [{ code: 'nsg' }, 400], [{ code: '<b>' }, 400], [{ tape: [40, 500] }, 422], [' '.repeat(200_001), 413]] as const) expect((await post(keep(), body)).status).toBe(status); });
   it('slows down someone who sends too many', async () => { const store = keep({}, () => {}, () => 1000, 2); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(429); expect((await post(store, {}, 'other')).status).toBe(200); });
   it('writes times and codes plainly', () => { expect(clock(62483)).toBe('1:02.483'); expect(clock(40060, 1)).toBe('0:40.0'); expect(tidyCode('n s-g2x')).toBe('NSG'); expect(goodCode('NSG')).toBe(true); expect(goodCode('NS')).toBe(false); });

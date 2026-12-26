@@ -1,4 +1,4 @@
-// Keeps times in memory, and tells `save` about every change. Enough for one computer; a public site needs a shared store behind the same functions.
+// Keeps times in memory, and tells `save` about every change. Enough for one computer; the public site uses shelf.ts.
 import type { Store } from './server';
 export type Kept = Record<string, { code: string; ms: number }>;
 export function keep(times: Kept = {}, save: (times: Kept) => void = () => {}, now = Date.now, perMinute = 20): Store {

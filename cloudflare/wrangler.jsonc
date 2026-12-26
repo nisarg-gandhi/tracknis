@@ -1,0 +1,11 @@
+{
+  // The leaderboard. It goes up before the site, which looks for it by this name.
+  "name": "tracknis-board",
+  "main": "board.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Board"] }]
+}
