@@ -1,6 +1,6 @@
 // The music: whole songs from YouTube, chosen in the music garage or from the record in the header. They play on while the visitor drives.
 // Works on the pit lane page and in the panel, so it listens on the document.
-import { SONGS } from '../data/songs';
+import { LISTS, SONGS } from '../data/songs';
 import { all, one, root } from './dom';
 import { open as openFilm, type Film, type Said } from './youtube';
 
@@ -17,6 +17,9 @@ let film: Film | undefined, opening = false, given = '';
 const apple = /^iP/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); let locked = apple;
 /** `resting`: a pause was asked for and has not happened yet. `lost`: songs in a row that would not play. */
 let resting = false, lost = 0, late = 0;
+/** The playlist that is open, by its place in `LISTS`. */
+let shown = 0;
+const listOf = (s: Song) => LISTS.findIndex((l) => l.songs.includes(s));
 
 /** Makes every button say what it will do. */
 function label() {
@@ -24,10 +27,12 @@ function label() {
   for (const b of all('[data-song]')) {
     const s = SONGS.find((x) => x.id === b.dataset.song)!; b.hidden = false; what(b, s === now, `${s.name}, ${s.by}`); b.closest('li')!.classList.toggle('on', s === now);
   }
+  for (const b of all('.lists')) b.hidden = false; for (const b of all('[data-list]')) b.setAttribute('aria-pressed', String(+b.dataset.list! === shown));
+  for (const box of all('.lists')) all('[data-songs]', box.parentElement!).forEach((l, i) => { l.hidden = i !== shown; });
   for (const p of all('.said[data-music]')) if (p.textContent !== said) p.textContent = said;
   if (disc && tunes) {
     disc.hidden = false; disc.setAttribute('aria-label', on ? `Music. Now playing ${now!.name}, ${now!.by}` : 'Music');
-    one('h2', tunes).textContent = now?.name ?? 'Music'; one('h2 + p', tunes).textContent = now?.by ?? `${SONGS.length} songs`; for (const b of all('[data-tune="play"]')) what(b, true, 'music');
+    one('h2', tunes).textContent = now?.name ?? 'Music'; one('h2 + p', tunes).textContent = now?.by ?? `${LISTS[shown]!.songs.length} songs`; for (const b of all('[data-tune="play"]')) what(b, true, 'music');
     // beside the record: the song, pause and next
     if (now) { const song = one('.song', disc); song.hidden = one('.knobs').hidden = false; one('b', song).textContent = now.name; one('span', song).textContent = now.by; root.dataset.tuned = ''; }
   }
@@ -64,8 +69,8 @@ async function fetchFilm(id: string) {
   opening = false;
 }
 function pause() { on = false; resting = true; settle(); label(); }
-/** The song after this one, or before it, round and round. */
-const skip = (by = 1) => play(SONGS[((now ? SONGS.indexOf(now) + by : 0) + SONGS.length) % SONGS.length]!);
+/** The song after this one in its playlist, or before it, round and round. */
+const skip = (by = 1) => { const { songs } = LISTS[now ? listOf(now) : shown]!; return play(songs[((now ? songs.indexOf(now) + by : 0) + songs.length) % songs.length]!); };
 
 function hear(what: Said) {
   heard = what === 'plays';
@@ -75,7 +80,7 @@ function hear(what: Said) {
   else if (what === 'ended') { if (on) void skip(); }
   else if (on) {
     const { name } = now!;
-    if (++lost >= SONGS.length) { on = false; lost = 0; said = 'These songs can’t be played right now.'; } else { void skip(); said = `${name} can’t be played here, so this is the next one.`; }
+    if (++lost >= LISTS[listOf(now!)]!.songs.length) { on = false; lost = 0; said = 'These songs can’t be played right now.'; } else { void skip(); said = `${name} can’t be played here, so this is the next one.`; }
   }
   label();
 }
@@ -84,14 +89,15 @@ function hear(what: Said) {
 function list(open: boolean, giveBack = false) {
   if (!disc || !tunes || tunes.hidden === !open) return;
   tunes.hidden = !open; disc.setAttribute('aria-expanded', String(open));
-  if (open) { const at = tunes.querySelector<HTMLElement>('.on'), ol = one('ol', tunes); ol.scrollTop = at ? at.offsetTop - ol.offsetTop - 60 : 0; if (!root.dataset.drive) one('[data-tune="play"]', tunes).focus({ preventScroll: true }); } else if (giveBack) disc.focus({ preventScroll: true });
+  if (open) { if (now) shown = listOf(now); label(); const at = tunes.querySelector<HTMLElement>('.on'), ol = one('ol:not([hidden])', tunes); ol.scrollTop = at ? at.offsetTop - ol.offsetTop - 60 : 0; if (!root.dataset.drive) one('[data-tune="play"]', tunes).focus({ preventScroll: true }); } else if (giveBack) disc.focus({ preventScroll: true });
 }
 document.addEventListener('click', (e) => {
-  const b = (e.target as Element).closest<HTMLElement>('[data-song], [data-tune]'); if (!b) return;
-  const { song, tune } = b.dataset, toggle = (s: Song) => { if (now === s && on) pause(); else void play(s); };
-  if (song) toggle(SONGS.find((s) => s.id === song)!);
+  const b = (e.target as Element).closest<HTMLElement>('[data-song], [data-tune], [data-list]'); if (!b) return;
+  const { song, tune, list: which } = b.dataset, toggle = (s: Song) => { if (now === s && on) pause(); else void play(s); };
+  if (which) { shown = +which; label(); }
+  else if (song) toggle(SONGS.find((s) => s.id === song)!);
   else if (tune === 'list') list(!!tunes?.hidden);
-  else if (tune === 'play') toggle(now ?? SONGS[0]!);
+  else if (tune === 'play') toggle(now ?? LISTS[shown]!.songs[0]!);
   else void skip(tune === 'back' ? -1 : 1);
   // at the wheel the space bar is the brake, not this button
   if (root.dataset.drive) b.blur();
@@ -104,7 +110,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); list(false, !root.dataset.drive); } else if (root.dataset.drive && !['Tab', 'Enter', 'Shift'].includes(e.key) && !tunes.contains(document.activeElement)) list(false);
 });
 /** On an iPhone the player is fetched as soon as a list of songs comes into view, see `apple`. */
-const eye = apple ? new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) void fetchFilm(SONGS[0]!.id); }) : null;
+const eye = apple ? new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) void fetchFilm(LISTS[shown]!.songs[0]!.id); }) : null;
 /** Call after new pit lane content has been put on the page. */
 export const pitShown = () => { label(); if (eye) for (const e of all('.songs, .tunes')) eye.observe(e); };
 pitShown();

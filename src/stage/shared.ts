@@ -1,6 +1,6 @@
 // What every dot shader shares: camera, sizes, time, noise pictures.
 import * as T from 'three';
-import { COMMON, DOT_FRAG, EMIT, LINE_FRAG } from '../dots/glsl';
+import { COMMON, DOT_FRAG, EMIT } from '../dots/glsl';
 import { gauss, seeded } from '../dots/random';
 export { gauss, seeded };
 
@@ -18,7 +18,7 @@ export type Uniforms = Record<string, { value: any }>;
 export function sharedUniforms(): Uniforms {
   const n = makeNoise(); const v4 = () => new T.Vector4();
   return {
-    uView: { value: new T.Matrix4() }, uProj: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() }, uRes: { value: new T.Vector2(1, 1) }, uF: { value: 1 }, uPx: { value: 1 }, uDens: { value: 1 }, uTime: { value: 0 }, uSize: { value: 1 }, uPast: { value: new T.Matrix4() },
+    uView: { value: new T.Matrix4() }, uProj: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() }, uRes: { value: new T.Vector2(1, 1) }, uF: { value: 1 }, uPx: { value: 1 }, uDens: { value: 1 }, uTime: { value: 0 }, uSize: { value: 1 },
     uPtr: { value: v4() }, tNoise: { value: n.tNoise }, tFbm: { value: n.tFbm },
     tWorld: { value: null }, tPath: { value: null }, uWin: { value: v4() }, uLap: { value: new T.Vector3() }, uMast: { value: 27 }, uPits: { value: v4() }, uLine: { value: 0 }, uPole: { value: new T.Vector2() },
     uCar: { value: v4() }, uHead: { value: 1 }, uLampA: { value: [0, 0, 0, 0, 0].map(v4) }, uLampB: { value: [0, 0, 0, 0, 0].map(v4) }, uK: { value: [1, 1] }, uBay: { value: v4() }, uGlint: { value: v4() },
@@ -26,8 +26,8 @@ export function sharedUniforms(): Uniforms {
 }
 
 /** Material for dots. `vert` must define main() and finish with emit() or hide(). */
-export function dotMaterial(shared: Uniforms, own: Uniforms, vert: string, frag = DOT_FRAG, lines = false) {
-  return new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: { ...shared, ...own }, vertexShader: (lines ? '#define LINES\n' : '') + COMMON + EMIT + vert, fragmentShader: lines ? LINE_FRAG : frag, transparent: true, depthWrite: false, depthTest: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
+export function dotMaterial(shared: Uniforms, own: Uniforms, vert: string, frag = DOT_FRAG) {
+  return new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: { ...shared, ...own }, vertexShader: COMMON + EMIT + vert, fragmentShader: frag, transparent: true, depthWrite: false, depthTest: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor });
 }
 /** Material for the plain black shapes that hide dots behind them. */
 export function blackMaterial(shared: Uniforms, own: Uniforms, vert: string) {

@@ -1,0 +1,5 @@
+---
+// The names of the playlists. One is open at a time, see ui/pit.ts. Without scripts all of them are, each under its own name.
+import { LISTS } from '../data/songs';
+---
+<div class="lists" role="group" aria-label="Playlist" hidden>{LISTS.map((l, i) => <button type="button" data-list={i}>{l.name}</button>)}</div>

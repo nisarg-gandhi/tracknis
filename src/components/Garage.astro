@@ -1,7 +1,8 @@
 ---
 // What one garage holds. The pit lane page and the screens in the 3D garages show the same thing.
 import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, RESUME } from '../data/site';
-import { SONGS } from '../data/songs';
+import { LISTS } from '../data/songs';
+import Playlists from './Playlists.astro';
 import type { Garage } from '../world/garages';
 const { id } = Astro.props as { id: Garage };
 ---
@@ -10,9 +11,10 @@ const { id } = Astro.props as { id: Garage };
   <div class="row"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href={`mailto:${EMAIL}`}>Email me</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
 </>}
 {id === 'music' && <>
-  <ol class="songs">{SONGS.map((m) => (
+  <Playlists />
+  {LISTS.map((l) => <><noscript><h3>{l.name}</h3></noscript><ol class="songs" data-songs aria-label={l.name}>{l.songs.map((m) => (
     <li><button type="button" data-song={m.id} hidden>Play {m.name}</button><b>{m.name}</b><span>{m.by}</span><time>{m.time}</time><noscript><a class="lnk" href={`https://www.youtube.com/watch?v=${m.id}`}>Listen<span class="sr"> to {m.name}</span></a></noscript></li>
-  ))}</ol>
+  ))}</ol></>)}
   <p class="said" role="status" data-music></p>
 </>}
 {id === 'projects' && <ul class="things">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span>{m.about}</span></li>)}</ul>}

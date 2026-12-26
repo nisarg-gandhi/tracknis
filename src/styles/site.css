@@ -67,6 +67,9 @@ nav { display: flex; gap: 38px; }
 .tunes-top button:hover { background: var(--ink); color: #000; }
 .tunes .said { padding: 12px 20px; font-size: 14px; border-bottom: 1px solid var(--line); }
 .tunes ol { list-style: none; margin: 0; padding: 6px 0; overflow: auto; overscroll-behavior: contain; }
+/* The playlists by name, the open one underlined */
+.lists { flex: none; display: flex; gap: 0 24px; border-bottom: 1px solid var(--line); } .tunes .lists { padding: 0 20px; }
+.lists button { min-height: 46px; margin-bottom: -1px; color: var(--soft); border-bottom: 1px solid transparent; } .lists button:is(:hover, [aria-pressed='true']) { color: var(--ink); } .lists [aria-pressed='true'] { border-color: currentColor; }
 .tunes li button { width: 100%; min-height: 52px; padding: 5px 20px; display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 0 14px; text-align: left; line-height: 1.35; color: var(--soft); }
 .tunes li i { grid-row: span 2; } .tunes li svg { width: 15px; height: 15px; } .tunes li b { font-weight: 500; color: var(--lead); }
 .tunes li button:hover { background: #ffffff12; } .tunes li:is(.on, :hover) :is(b, i) { color: var(--ink); } .tunes li.on button { background: #ffffff0d; }
@@ -320,7 +323,7 @@ th:first-child { text-align: left; padding-left: 0; }
 .songs button { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--ink); border-radius: 50%; color: var(--ink); }
 .songs button:hover, .songs .on button { background: var(--ink); color: #000; }
 .songs svg { fill: currentColor; }
-.songs + .said { margin-top: 12px; }
+.songs + .said { margin-top: 12px; } .lists ~ .songs { margin-top: 0; } .lists ~ .songs li:first-child { border-top: 0; }
 /* With YouTube's picture in it, which has to stay in view: never smaller than 200 by 200, and nothing over it */
 
 .project main { padding: 90px 0 48px; }

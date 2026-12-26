@@ -29,8 +29,6 @@ import { Trackside } from './trackside';
 const ss = (a: number, b: number, x: number) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const UP = new T.Vector3(0, 1, 0);
-/** For how many seconds the light of a dot stays in the picture while the camera moves on. */
-const TRAIL = .03;
 /** How much of the headlight is left while the camera looks at the car from the front. All of it would cover the road there with specks. */
 const FACING = .3;
 interface Pose { o: T.Vector3; q: T.Quaternion; f: number; sx: number; sy: number }
@@ -220,24 +218,12 @@ export class Stage {
   /** The next `drive` starts afresh. Says whether the camera is close enough to glide there; if not, fade across. */
   takeOver(x = 1e9, z = 1e9) { const C = this.chaser, l = this.last; C.on = false; C.stand = null; C.from = null; C.glide = 1; this.bits.clear(); if (!l || Math.hypot(l.p.o.x - x, l.p.o.y - 2, l.p.o.z - z) > 90 || l.p.o.y > 20) return false; C.from = l.p; C.at = [l.x, l.z]; C.glide = 0; return true; }
 
-  private way: { p: Pose; time: number }[] = [];
-  /** Where the camera was a moment ago, so that what stands still can leave a trail. Nowhere else when it has just been put somewhere new. */
-  private trail(p: Pose, time: number, asp: number, n: number, far: number) {
-    const S = this.shared as Record<string, { value: any }>, W = this.way, l = W[W.length - 1], when = time - TRAIL;
-    if (l && (time < l.time || time - l.time > .15 || l.p.o.distanceTo(p.o) > 9)) W.length = 0; W.push({ p, time }); while (W.length > 2 && W[1]!.time <= when) W.shift();
-    const a = W[0]!, b = W[1] ?? a, k = b.time > a.time ? Math.max(0, (when - a.time) / (b.time - a.time)) : 0, q = this.blend(a.p, b.p, Math.min(1, k));
-    const m = new T.Matrix4().compose(q.o, q.q, new T.Vector3(1, 1, 1)).invert(); S.uPast!.value.set(q.f / asp, 0, -q.sx / asp, 0, 0, q.f, -q.sy, 0, 0, 0, -(far + n) / (far - n), -2 * far * n / (far - n), 0, 0, -1, 0).multiply(m);
-    return q.o.distanceToSquared(p.o) > 1e-8 || q.q.angleTo(p.q) > 1e-5;
-  }
-
   private paint({ i, j, s, car, p, time, fade, moon, city, moonUp, studio, rolled, steer, box, body = [0, 0, 0], red = 1, rest = 0, spun = 0, seat = 0, leds = 0, moonAs, world = 1, dust }: Painted) {
     const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', last = this.stops.length - 1, A = this.stops[i]!, B = this.stops[j]!; this.last = { p, x: car.x, z: car.z };
     const view = new T.Matrix4().compose(p.o, p.q, new T.Vector3(1, 1, 1)).invert(), asp = this.w / this.h, n = .12, far = 4000;
     // the car stays clear of the edges: on a narrow phone the picture slides over a little when it would not. Not while the driver has stopped to look at a project
     const c = new T.Vector3(car.x, .5, car.z).applyMatrix4(view), u = (p.f * c.x / -c.z + p.sx) / asp, edge = tall ? .45 : .55; if (c.z < -1 && Math.abs(u) > edge) p.sx -= (u - Math.sign(u) * edge) * asp * .9 * (1 - rest);
     S.uCam!.value.copy(p.o); S.uView!.value.copy(view); S.uF!.value = p.f * 450; S.uProj!.value.set(p.f / asp, 0, -p.sx / asp, 0, 0, p.f, -p.sy, 0, 0, 0, -(far + n) / (far - n), -2 * far * n / (far - n), 0, 0, -1, 0);
-    if (dust) this.way.length = 0; // nothing trails on the way in
-    const moving = this.trail(p, time, asp, n, far);
     const look = new T.Vector3(0, 0, -1).applyQuaternion(p.q), down = Math.atan((1 + p.sy) / p.f) - Math.asin(look.y), bottom = down > .01 ? p.o.y / Math.tan(Math.min(1.5, down)) : 1e4, high = p.o.y;
     // the projects: lamps on the ground and dots, brighter the closer the car is
     const fin = this.stops[last]!, dir = [fin.cam.t[0] - fin.cam.o[0], fin.cam.t[2] - fin.cam.o[2]]; S.uBay!.value.set(dir[0], dir[1], (tall ? 14.5 : 10.2) * UNIT, 0);
@@ -246,7 +232,7 @@ export class Stage {
     // the road point nearest the camera, for the walls
     let best = 1e9, cs = s; for (let k = -140; k <= 60; k += 2) { const q = POINTS[((Math.round((s + k) / STEP) % N) + N) % N]!, d = Math.hypot(q[0] - p.o.x, q[1] - p.o.z); if (d < best) { best = d; cs = s + k; } }
     const h = heading(cs), v = { cam: p.o, look, bottom, f: p.f, asp, sx: p.sx, dens: S.uDens!.value, F: p.f * 450 };
-    const there = this.step.dots * world; this.floor.update((1 - ss(9, 26, high)) * world); this.ground.group.visible = this.sky.group.visible = world > 0; if (world > 0) this.ground.update(v, there, moving); this.walls.update(cs, h[0] * look.x + h[1] * look.z, world > 0 ? high : 1e4, there); if (this.music) this.turned = (this.turned - Math.min(.1, Math.max(0, time - this.clock)) * 3.49) % (2 * Math.PI); this.clock = time; if (this.side) { this.side.group.visible = world > 0; if (world > 0) this.side.update(v, there, this.turned); }
+    const there = this.step.dots * world; this.floor.update((1 - ss(9, 26, high)) * world); this.ground.group.visible = this.sky.group.visible = world > 0; if (world > 0) this.ground.update(v, there); this.walls.update(cs, h[0] * look.x + h[1] * look.z, world > 0 ? high : 1e4, there); if (this.music) this.turned = (this.turned - Math.min(.1, Math.max(0, time - this.clock)) * 3.49) % (2 * Math.PI); this.clock = time; if (this.side) { this.side.group.visible = world > 0; if (world > 0) this.side.update(v, there, this.turned); }
     this.above.show(dust ? 0 : ss(22, 110, high)); this.landing?.update(dust?.grown ?? 1, dust?.all ?? 0, time, this.step.dots); this.sky.own.uAll.value = mix(A.city, B.city, city) * world; this.sky.own.uHigh.value = ss(20, 120, high); this.aimMoon(moonAs ?? A.moon, moonAs ?? B.moon, moon, moonUp, world);
     if (this.car) {
       const c = this.car.own; this.car.group.visible = world > 0; this.car.look(seat, world); if (this.car.seat) { const q = this.car.seat.own; q.uLeds!.value = leds; q.uRuns!.value = leds > 0 ? 1 : 0; } c.uMoon!.value.set(...studio('moon')).normalize(); c.uFill!.value.set(...studio('fill')).normalize(); c.uStudio!.value.set(...studio('strip'));

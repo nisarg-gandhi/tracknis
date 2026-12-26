@@ -1,6 +1,7 @@
 ---
 // The list under the record in the header: change the song from anywhere on the lap. The music garage has the same songs.
-import { SONGS } from '../data/songs';
+import { LISTS } from '../data/songs';
+import Playlists from './Playlists.astro';
 ---
 <section class="tunes" id="tunes" aria-label="Music" hidden>
   <div class="tunes-top">
@@ -10,5 +11,6 @@ import { SONGS } from '../data/songs';
     <button type="button" data-tune="next" aria-label="Next song"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5v13l9-6.5zM14 3.5h2.4v13H14z" /></svg></button>
   </div>
   <p class="said" role="status" data-music></p>
-  <ol>{SONGS.map((m) => <li><button type="button" data-song={m.id}><i></i><b>{m.name}</b>{' '}<span>{m.by}</span></button></li>)}</ol>
+  <Playlists />
+  {LISTS.map((l) => <ol data-songs aria-label={l.name}>{l.songs.map((m) => <li><button type="button" data-song={m.id}><i></i><b>{m.name}</b>{' '}<span>{m.by}</span></button></li>)}</ol>)}
 </section>

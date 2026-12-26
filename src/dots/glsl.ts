@@ -7,11 +7,8 @@ uniform mat4 uView, uProj; uniform vec3 uCam; uniform vec2 uRes;
 uniform float uF, uPx, uDens, uTime, uSize; // focal length in u, device px per u, dots per square u, seconds, dot size
 uniform vec4 uPtr;                            // pointer, in device px from the bottom left, and its strength
 uniform sampler2D tNoise, tFbm;
-uniform mat4 uPast;                           // the camera a moment ago
 #ifdef SURFACE
 #define DOT 0
-#elif defined(LINES)
-#define DOT (gl_VertexID>>1)
 #else
 #define DOT gl_VertexID
 #endif
@@ -25,26 +22,14 @@ float fbm(vec2 p){return textureLod(tFbm,p/16.,0.).r;}
 
 /** Puts one dot on screen: moves it aside for the pointer, sets its size. */
 export const EMIT = /* glsl */ `
-out float vA; out float vR; out vec2 vL;
-void hide(){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;vA=0.;vR=0.;vL=vec2(0.);}
+out float vA; out float vR;
+void hide(){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;vA=0.;vR=0.;}
 void emit(vec4 clip,float a,float r){
   if(clip.w<.05||a<.006){hide();return;}
   vec2 px=(clip.xy/clip.w*.5+.5)*uRes;
   if(px.x<-4.||px.y<-4.||px.x>uRes.x+4.||px.y>uRes.y+4.){hide();return;}
   vec2 q=px-uPtr.xy;float d=length(q)/uPx;float push=uPtr.z*exp(-d*d/2600.);clip.xy+=q/max(length(q),1.)*push*16.*uPx/uRes*2.*clip.w;
-  vR=r*uPx*uSize;float s=2.*vR+1.6;gl_PointSize=s;vA=a;vL=vec2(0.);gl_Position=clip;}
-/** How far something that stands still in the world has moved across the picture in the last moment, in px. */
-vec2 way(vec3 p,vec4 clip){vec4 was=uPast*vec4(p,1.);return was.w<.3||clip.w<.3?vec2(0.):(was.xy/was.w-clip.xy/clip.w)*.5*uRes;}
-/** A dot that stands still in the world. While the camera moves it becomes a line along its way, as in a photo of a night race: dots that jump from place to place look like static.
- *  A longer line is fainter, so the light stays the same. most: the longest line, in units. */
-void still(vec4 clip,vec2 d,float a,float r,float most){
-  float l=length(d);if(l<.6){emit(clip,a,r);return;}d*=min(1.,most*uPx/l);l=min(l,most*uPx);float w=2.*r*uPx*uSize,thin=w/(w+l),x=rnd(6),keep=pow(thin,.3);a*=clamp((keep-x)/(x*.25+.01),0.,1.)*thin/keep;
-#ifdef LINES
-  a=min(1.,a*w);if(a<.004){hide();return;}gl_PointSize=1.;vR=0.;vL=vec2(0.);vA=a;if((gl_VertexID&1)==1)clip.xy+=d/uRes*2.*clip.w;gl_Position=clip;
-#else
-  emit(vec4(clip.xy+d/uRes*clip.w,clip.zw),a,r);if(vA>0.){vL=d*.5;gl_PointSize+=l;}
-#endif
-}
+  vR=r*uPx*uSize;float s=2.*vR+1.6;gl_PointSize=s;vA=a;gl_Position=clip;}
 /** Ground with hardly any light on it stays black. A few dots here and there only look like dirt. */
 float clean(float l){return l*s_(.015,.18,l);}
 /** l: light 0..1, xi: this dot's own number, cand: candidates per square u here. Shows about l*uDens dots per square u. */
@@ -53,10 +38,8 @@ float ink(float l){return .42+.58*min(1.,l*1.25)*(.95+.05*rnd(1));}
 float dotR(float l){return .52+.04*rnd(2)+.16*min(l,1.);}
 `;
 
-export const DOT_FRAG = /* glsl */ `precision mediump float; in float vA; in float vR; in vec2 vL; out vec4 o;
-void main(){float L=length(vL),s=2.*vR+1.6+2.*L;vec2 q=(gl_PointCoord-.5)*vec2(s,-s);if(L>0.){vec2 e=vL/L;q-=e*clamp(dot(q,e),-L,L);}float d=length(q);float a=vA*clamp(vR+.5-d,0.,1.)*min(1.,vR*1.6);o=vec4(vec3(.957,.937,.894)*a,a);}`;
-
-export const LINE_FRAG = /* glsl */ `precision mediump float; in float vA; out vec4 o; void main(){o=vec4(vec3(.957,.937,.894)*vA,vA);}`;
+export const DOT_FRAG = /* glsl */ `precision mediump float; in float vA; in float vR; out vec4 o;
+void main(){float s=2.*vR+1.6;float d=length(gl_PointCoord-.5)*s;float a=vA*clamp(vR+.5-d,0.,1.)*min(1.,vR*1.6);o=vec4(vec3(.957,.937,.894)*a,a);}`;
 
 /** The circuit for shaders. `tWorld`: metres right of the road and which road point is nearest. `tPath`: the road itself, one column per point. */
 export const ROAD_GLSL = /* glsl */ `

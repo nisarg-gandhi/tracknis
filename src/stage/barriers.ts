@@ -19,7 +19,7 @@ const WALL = HEAD + `void main(){float mine,rho,side;float s=at_(mine,rho,side);
  float l=(.034+.24*L*(.3+.7*h))*grain;l+=s_(.06+aa,.02,abs(h-.93))*(.26+.24*L);l*=1.-.6*s_(.05+aa,.02,abs(fract(s/4.+.5)-.5)*4.);
  l+=beamAt(p)*(.10+.5*max(dot(n,-normalize(p-vec3(uCar.x,.42,uCar.y))),0.))*grain*.7;
  if(top)l=.12+.26*L;if(back)l=.012*grain+s_(.06+aa,.02,abs(h-.98))*.22;l*=mix(1.,.55,s_(80.,380.,t))*uAll;
- l=clean(l);c.z-=.0006*c.w;still(c,way(p,c),shown(l*mine,aXi,cand)*ink(l),dotR(l),40.);}`;
+ l=clean(l);c.z-=.0006*c.w;emit(c,shown(l*mine,aXi,cand)*ink(l),dotR(l));}`;
 // fence: posts every three metres, cables between them, and a hint of the mesh
 const FENCE = HEAD + `void main(){float mine,rho,side;float s=at_(mine,rho,side);if(mine<=0.||uAll<=0.){hide();return;}float k=rnd(3),h=aUv.y;int kind=k<.34?0:k<.86?1:2;
  if(kind==0)s=floor(s/3.+.5)*3.;vec4 P,Q,F;along(s,1,P,Q);along(s,2,P,F);float off=side<0.?Q.g:Q.b,fence=side<0.?F.r:F.g;if(fence<.25){hide();return;}
@@ -27,7 +27,7 @@ const FENCE = HEAD + `void main(){float mine,rho,side;float s=at_(mine,rho,side)
  vec4 c=uProj*uView*vec4(p,1.);if(c.w<.2||abs(c.x)>c.w*1.02||abs(c.y)>c.w*1.02){hide();return;}float t=distance(p,uCam);
  float each=kind==0?rho*.34*3./fence:kind==1?rho*.52/6.:rho*.14;float cand=each*c.w/uF*(kind==2?c.w/uF/fence:1.);
  float want=kind==0?.62:kind==1?.20:.05;float a=clamp((want*mine/max(cand,1e-6)-aXi)/(aXi*.18+.01),0.,1.)*(kind==0?.85:.5);
- a*=(.35+.65*pool(s)+min(beamAt(p),.6))*mix(1.,.45,s_(60.,260.,t))*uAll;if(kind==0)emit(c,a,.55);else still(c,way(p,c),a,.46,40.);}`;
+ a*=(.35+.65*pool(s)+min(beamAt(p),.6))*mix(1.,.45,s_(60.,260.,t))*uAll;emit(c,a,kind==0?.55:.46);}`;
 
 export class Barriers {
   group = new T.Group(); private sets: { mesh: T.Points; own: Uniforms; long: number }[] = []; private all = { value: 1 }; private near = { value: 0 }; private lev = LONG.map(() => new T.Vector2()); private black: T.Mesh;
