@@ -56,6 +56,6 @@ export class Wheel {
     const c = this.car, s = near0(c.s); let near: string | null = null;
     if (this.phase === 'free') { if (inPit(c)) near = s < -66 ? 'about' : s < -57 ? 'music' : 'pit-lane'; else for (const [id, at] of Object.entries(STAGE)) { const d = near0(s - at + LENGTH); if (d > -50 && d < 34) near = id; } }
     return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, near, limiter: c.limiter, gear: this.gear,
-      gas: this.phase !== 'done' && this.press.gas, hit: this.hit, kerb: onKerb(c.s, c.off) * Math.min(1, Math.abs(c.v) / 30), slide: Math.max(0, Math.min(1, (Math.abs(c.vz * Math.cos(c.a) - c.vx * Math.sin(c.a)) - 2.4) / 1.8)) };
+      gas: this.phase !== 'done' && this.press.gas, hit: this.hit, kerb: onKerb(c.s, c.off) * Math.min(1, Math.abs(c.v) / 30), slide: Math.max(0, Math.min(1, (Math.abs(c.vz * Math.cos(c.a) - c.vx * Math.sin(c.a)) - 2.1) / 1.6)) };
   }
 }

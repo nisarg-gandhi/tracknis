@@ -314,7 +314,7 @@ test.describe('at the wheel', () => {
     await page.keyboard.down('ArrowLeft'); expect(await pressed(page)).toEqual({ steer: -8, gas: true, brake: false });
     await page.keyboard.up('w'); await page.keyboard.up('ArrowLeft'); await page.keyboard.down('Space'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: true }); await page.keyboard.up('Space');
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('r'); await page.mouse.wheel(0, 900); expect(await page.evaluate(() => scrollY)).toBe(0);
-    await tell(page, { kmh: 214, gear: 5 }); await expect(page.locator('.speed b')).toHaveText('214'); await expect(page.locator('.gear')).toHaveText('Gear 5'); await tell(page, { kmh: 6, gear: 0 }); await expect(page.locator('.gear')).toHaveText('Reverse');
+    await tell(page, { kmh: 184, gear: 4 }); await expect(page.locator('.speed b')).toHaveText('184'); await expect(page.locator('.gear')).toHaveText('Gear 4'); await tell(page, { kmh: 6, gear: 0 }); await expect(page.locator('.gear')).toHaveText('Reverse');
     await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start .begin')).toBeVisible();
     expect(await calls(page)).toEqual(['take', 'reset', 'leave']);
   });

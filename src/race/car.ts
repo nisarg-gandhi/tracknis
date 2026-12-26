@@ -2,8 +2,8 @@
 // steps, so the same keys always give the same lap. The page and the leaderboard both run this file.
 import { BEND, LENGTH, LINE, PIT, ROAD, car as onLap, centre, heading, near0, read, walls } from '../world/circuit';
 
-/** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. Still 1 after walls became softer: a lap that touches none takes the same time to the thousandth. */
-export const RULES = 1;
+/** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. 2: a slower car, whose speed fits its four gears. */
+export const RULES = 2;
 export const STEP_S = 1 / 120;
 
 /** What the driver is doing: steering -8 (left) to 8 (right), pedals down or not. */
@@ -28,12 +28,12 @@ export interface Car {
 }
 
 const { abs, cos, sin, exp, hypot, max, min, sign, atan2, PI } = Math;
-/** Metres a second and metres a second squared. */
-const TOP = 86, PULL = 27, BRAKE = 52, COAST = 7, GRIP = 52, BACK = 8, LIMIT = 80 / 3.6;
+/** Metres a second and metres a second squared. Flat out is 207 km/h, where fourth gear ends in a real car. */
+export const TOP = 57.5, PULL = 16, BRAKE = 46, COAST = 7, GRIP = 46, BACK = 8, LIMIT = 80 / 3.6;
 /** Tightest turn when slow (1/metres), how fast the wheels turn in and straighten (1/s), how fast a slide stops (1/s). */
-const LOCK = 1 / 8.5, IN = 5.5, OUT = 9, HOLD = 13;
+export const LOCK = 1 / 8.5, IN = 5.5, OUT = 9, HOLD = 13;
 /** How much of each corner the car takes by itself while it points along the road. Makes it kind to beginners. */
-const HELP = .4;
+export const HELP = .4;
 /** After a wall: how quickly the car swings round to run along it, and how quickly the rubbing dies away (1/s). A third of a second in all, so it never jumps. */
 const SWING = 9, HEAVY = 30, RUB = 9;
 /** The car is two circles, one at each end. */
@@ -108,7 +108,7 @@ export function step(c: Car, p: Pedals): Car {
     const t = touch(c.x + fx * e, c.z + fz * e, c.s + e); if (!t) continue;
     const [nx, nz, deep] = t, into = -(c.vx * nx + c.vz * nz); c.x += nx * deep; c.z += nz * deep;
     if (into > 0) {
-      c.vx += nx * into * 1.15; c.vz += nz * into * 1.15; const rub = 1 - .6 * dt; c.vx *= rub; c.vz *= rub; c.hit = max(c.hit, into); c.scrub = min(2, c.scrub + into * .043);
+      c.vx += nx * into * 1.15; c.vz += nz * into * 1.15; const rub = 1 - .36 * dt; c.vx *= rub; c.vz *= rub; c.hit = max(c.hit, into); c.scrub = min(2, c.scrub + into * .026);
       // the wall turns the nose along itself, over the next moments
       const run = -nz * fx + nx * fz > 0 ? atan2(nx, -nz) : atan2(-nx, nz); let d = run - c.a; d -= 2 * PI * Math.round(d / (2 * PI)); if (e > 0 === v > 0) c.swing = d * min(1, .4 + into * .03);
     }

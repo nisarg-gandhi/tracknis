@@ -144,7 +144,7 @@ export class Stage {
   drive(d: Driven, time: number, dt: number, fade = 1) {
     const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', from = this.stops[0]!.s, s = ((d.s - from) % LENGTH + LENGTH) % LENGTH + from, pits = this.stops.length - 2;
     let i = 0; while (i < pits && s >= this.stops[i + 1]!.s) i++; const j = i === pits ? 0 : i + 1, A = this.stops[i]!, B = this.stops[j]!, t = (s - A.s) / ((j ? B.s : from + LENGTH) - A.s), e = ss(.2, .8, t);
-    const car = { x: d.x, z: d.z, c: Math.cos(d.a), s: Math.sin(d.a) }, C = this.chaser, late = (k: number) => 1 - Math.exp(-dt * k), fast = Math.min(1, Math.abs(d.v) / 80);
+    const car = { x: d.x, z: d.z, c: Math.cos(d.a), s: Math.sin(d.a) }, C = this.chaser, late = (k: number) => 1 - Math.exp(-dt * k), fast = Math.min(1, Math.abs(d.v) / 54);
     if (!C.on) { C.on = C.fresh = true; C.a = d.a; C.fast = fast; C.box = d.box ? 1 : 0; C.shake = 0; C.v = d.v; C.was = d.a; C.push = C.side = C.shift = C.rest = C.look = 0; C.gear = d.gear; }
     let turn = d.a - C.a; turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI)); C.a += turn * late(5.5); C.fast += (fast - C.fast) * late(2.5); C.box += ((d.box ? 1 : 0) - C.box) * late(3); C.shake = Math.max(C.shake * Math.exp(-dt * 7), Math.min(1, d.hit / 16));
     // what the driver feels: pushed back or forward, to the side, a nudge at every gear change, kerbs under the wheels
@@ -153,8 +153,8 @@ export class Stage {
     const kerb = Math.abs(d.v) > 8 ? onKerb(s, d.off) * Math.min(1, Math.abs(d.v) / 30) : 0, rumble = Math.max(C.shake, .32 * kerb, .10 * C.fast ** 2);
     if (dt > 0) {
       // the floor touches down at top speed for a moment at a time, and wherever the car hits something
-      const low = d.v > 46 && Math.sin(d.trip * .021) + Math.sin(d.trip * .057 + 1) > .55 ? 120 + (d.v - 46) * 22 : 0; this.bits.sparks(car, d.v, time, dt, low + (d.hit > 2.5 ? 700 : 0) + (kerb > .7 ? 60 : 0));
-      const slip = d.gas && d.v > .3 && d.v < 17 ? 1100 * (1 - d.v / 17) : d.brake && d.v > 30 ? 160 : 0; this.bits.smoke(car, d.v, time, dt, slip, !d.gas); }
+      const low = d.v > 34 && Math.sin(d.trip * .021) + Math.sin(d.trip * .057 + 1) > .55 ? 120 + (d.v - 34) * 38 : 0; this.bits.sparks(car, d.v, time, dt, low + (d.hit > 2.5 ? 700 : 0) + (kerb > .7 ? 60 : 0));
+      const slip = d.gas && d.v > .3 && d.v < 12 ? 1100 * (1 - d.v / 12) : d.brake && d.v > 22 ? 160 : 0; this.bits.smoke(car, d.v, time, dt, slip, !d.gas); }
     S.uTime!.value = time; S.uCar!.value.set(car.x, car.z, car.c, car.s); S.uHead!.value = mix(1, .3, C.box);
     // behind the car, inside the walls, looking where the road goes as long as the car points that way
     const back = (tall ? 9.2 : 7.4) + .35 * C.fast + Math.max(-.9, Math.min(.6, C.push * .02)) - .14 * C.shift, ahead = tall ? 10 : 15, h = heading(s), along = Math.min(1, Math.max(0, (h[0] * car.c + h[1] * car.s - .5) / .4)) * mix(1, .3, C.box), dir = [Math.cos(C.a), Math.sin(C.a)] as const;
@@ -172,7 +172,7 @@ export class Stage {
     // taking over from the scrolled drive: glide from where the camera was, unless that is far away
     if (C.from) { C.glide = Math.min(1, C.glide + dt / .9); const k = ss(0, 1, C.glide), rest: Pose = { ...C.from, o: C.from.o.clone().add(new T.Vector3(d.x - C.at[0], 0, d.z - C.at[1])) }; p = this.blend(rest, p, k); p.q.slerp(this.watch(p.o, car, tall ? 1.2 : 2.2), ss(0, .8, 1 - Math.abs(2 * k - 1)) * .7); if (C.glide >= 1) C.from = null; }
     const studio = (k: 'moon' | 'fill' | 'strip') => this.stops[0]!.studio[k].map((q, n) => mix(q, this.stops[pits]!.studio[k][n]!, C.box)).map((q, n) => mix(q, view.studio[k][n]!, k0));
-    this.paint({ i, j, s, car, p, time, fade, moon: t, city: e, moonUp: -.002, studio, rolled: d.trip, steer: d.steer, wake: .5 * ss(12, 45, Math.abs(d.v)), box: d.box,
+    this.paint({ i, j, s, car, p, time, fade, moon: t, city: e, moonUp: -.002, studio, rolled: d.trip, steer: d.steer, wake: .5 * ss(8, 34, Math.abs(d.v)), box: d.box,
       body: [C.push * .00042 - .004 * C.shift, C.side * .00062, .012 * rumble * Math.sin(time * 53)], red: d.limiter ? (Math.sin(time * 15) > 0 ? 1.15 : .25) : d.brake && d.v > 1 ? 1.45 : 1, rest: k0 });
   }
   private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number; next: number; along: number; fresh: boolean } = { on: false, along: 0, fresh: true, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1, next: 0 };

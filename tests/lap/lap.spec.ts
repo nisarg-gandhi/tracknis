@@ -72,7 +72,7 @@ test('opening the site at stylelens shows the clothes, even when they are slow t
 const kmh = (p: Page) => p.locator('.speed b').textContent().then(Number), driven = (p: Page) => p.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--driven')));
 test('from the landing page W comes down to the line and pulls away, S stops, and leaving goes back to scrolling', async ({ page }) => {
   await page.goto('/'); await page.mouse.move(600, 400); for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500); await live(page); expect(await page.evaluate(() => scrollY)).toBe(0); expect(await driven(page)).toBe(0);
-  await page.keyboard.down('w'); await expect(page.locator('.hud')).toBeVisible({ timeout: 7000 }); await page.waitForTimeout(1800); expect(await kmh(page)).toBeGreaterThan(90); expect(await driven(page)).toBeGreaterThan(.01); expect(await lit(page)).toBeGreaterThan(.02); await page.keyboard.up('w');
+  await page.keyboard.down('w'); await expect(page.locator('.hud')).toBeVisible({ timeout: 7000 }); await page.waitForTimeout(1800); expect(await kmh(page)).toBeGreaterThan(60); expect(await driven(page)).toBeGreaterThan(.01); expect(await lit(page)).toBeGreaterThan(.02); await page.keyboard.up('w');
   await page.keyboard.down('s'); await expect.poll(() => kmh(page), { intervals: [50] }).toBeLessThan(12); await page.keyboard.up('s'); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await at(page, 'start'); await page.waitForTimeout(700); expect(await lit(page)).toBeGreaterThan(.03); expect(errors).toEqual([]); });
 test('the wheel can be taken at a project, in the pit lane and at the end', async ({ page }) => {
   for (const [id, near] of [['serving-labs', 'Read about serving-labs'], ['pit-lane', 'Open the About me garage'], ['finish', '']] as const) { await page.goto('about:blank'); await page.goto(`/#${id}`); await live(page); await at(page, id); await page.keyboard.press('w'); await page.waitForTimeout(1500); await expect(page.locator('.hud')).toBeVisible(); if (near) await expect(page.locator('.nearby').getByRole('link', { name: near })).toBeVisible(); expect(await lit(page), id).toBeGreaterThan(.02); }
@@ -88,7 +88,7 @@ test('the back tyres are seen to roll forwards', async ({ page }) => {
   console.log('climb of the tyre bands', climbs.join(' ')); expect(climbs.filter(c => c > 5).length).toBeGreaterThanOrEqual(12); });
 test('hitting a wall never throws the car about in the picture', async ({ page }) => {
   await page.goto('/'); await live(page);
-  const most = await page.evaluate(() => { const { Wheel, stage, stop } = (window as any).lab; stop(); return [[150, 35], [250, -25], [120, 80]].map(([kmh, angle]) => {
+  const most = await page.evaluate(() => { const { Wheel, stage, stop } = (window as any).lab; stop(); return [[150, 35], [195, -25], [120, 80]].map(([kmh, angle]) => {
     const w = new Wheel(30, false), c = w.car, v = kmh! / 3.6; c.a += angle! * Math.PI / 180; c.vx = v * Math.cos(c.a); c.vz = v * Math.sin(c.a); c.v = v; w.was = { ...c }; w.press = { steer: 0, gas: true, brake: false }; stage.takeOver(); let far = 0, was: number | null = null;
     for (let i = 0; i < 90; i++) { w.advance(1 / 60); stage.drive(w.view(), i / 60, 1 / 60, 1); const x = stage.carInView[0] as number; if (was !== null) far = Math.max(far, Math.abs(x - was)); was = x; } return far; }); });
   // across, from one picture to the next, as a share of half the window

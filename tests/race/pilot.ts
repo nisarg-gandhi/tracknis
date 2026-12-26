@@ -1,6 +1,6 @@
 // A stand-in driver for the tests: presses and lets go of keys like a person, a moment late.
 import { BEND, PIT, beside, lane, near0, read } from '../../src/world/circuit';
-import { step, type Car, type Pedals } from '../../src/race/car';
+import { BRAKE, GRIP, HELP, LOCK, TOP, step, type Car, type Pedals } from '../../src/race/car';
 export interface Skill { /** steps between seeing and doing */ late: number; /** 1 = drives at the limit */ brave: number; pit?: boolean }
 export function pilot({ late, brave, pit }: Skill) {
   const queue: Pedals[] = []; let held = 0;
@@ -9,9 +9,9 @@ export function pilot({ late, brave, pit }: Skill) {
     const c = { ...now }; for (const p of queue) step(c, p);
     const v = Math.max(4, c.v), far = 7 + v * .3, q = near0(c.s), through = pit && q > PIT.in[0] - 10 && q < PIT.out[1], at = beside(c.s + far, lane(c.s + far, !!through) * (through ? 1 : .8));
     let d = Math.atan2(at[1] - c.z, at[0] - c.x) - c.a; d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
-    const need = 2 * Math.sin(d) / far - (through ? 0 : .4 * read(BEND, c.s + v * .06)), most = Math.min(1 / 8.5, 52 / (v * v)), share = need / most; // share of full lock
+    const need = 2 * Math.sin(d) / far - (through ? 0 : HELP * read(BEND, c.s + v * .06)), most = Math.min(LOCK, GRIP / (v * v)), share = need / most; // share of full lock
     held = share > (held > 0 ? .16 : .34) ? 1 : share < (held < 0 ? -.16 : -.34) ? -1 : 0;
-    let fast = 90; for (let k = 0; k < 130; k += 3) { const b = Math.abs(read(BEND, c.s + k)), corner = Math.sqrt(52 * .8 * brave / Math.max(b, 1e-4)); fast = Math.min(fast, Math.sqrt(corner ** 2 + 2 * 40 * brave * k)); }
+    let fast = TOP + 4; for (let k = 0; k < 130; k += 3) { const b = Math.abs(read(BEND, c.s + k)), corner = Math.sqrt(GRIP * .8 * brave / Math.max(b, 1e-4)); fast = Math.min(fast, Math.sqrt(corner ** 2 + 2 * BRAKE * .77 * brave * k)); }
     if (through) fast = Math.min(fast, 40);
     queue.push({ steer: held * 8, gas: v < fast, brake: v > fast + 3 });
     return queue.length > late ? queue.shift()! : { steer: 0, gas: false, brake: false };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GEARS, IDLE, SHIFT, pick, revs } from '../../src/race/gears';
-import { REST, STEP_S, park, step } from '../../src/race/car';
+import { REST, STEP_S, TOP, park, step } from '../../src/race/car';
 import { Wheel } from '../../src/race/wheel';
 import { ENGINE as v, Motor } from '../../src/sound/motor';
 import { pilot } from '../race/pilot';
@@ -15,10 +15,15 @@ describe('the engine', () => {
   });
   it('gives every gear time to climb: about a second at least on the way up, and no hunting', () => {
     let c = park(600), gear = 1, held = 0, t = 0, was = 0; const drive = (press: object, until: (v: number) => boolean, each: (g: number) => void) => { for (let n = 0; n < 1200 && !until(c.v * 3.6); n++) { const v = c.v; c = park(600); c.vx = v * Math.cos(c.a); c.vz = v * Math.sin(c.a); c.v = v; step(c, { ...REST, ...press }); t += STEP_S; const g = pick(gear, c.v * 3.6, held); held = g === gear ? held + STEP_S : 0; if (g !== gear) { gear = g; each(g); } } };
-    const ups: number[] = []; drive({ gas: true }, (v) => v > 290, () => { ups.push(t - was); was = t; }); expect(ups).toHaveLength(GEARS.length - 1); for (const s of ups) expect(s).toBeGreaterThan(.9);
+    const ups: number[] = []; drive({ gas: true }, (v) => v > 195, () => { ups.push(t - was); was = t; }); expect(ups).toHaveLength(GEARS.length - 1); for (const s of ups) expect(s).toBeGreaterThan(.9);
     // from top speed to walking pace: two or three changes, not one after the other in a rush; and lifting for a moment changes nothing
-    const downs: number[] = []; drive({ brake: true }, (v) => v < 40, () => { downs.push(t - was); was = t; }); expect(downs.length).toBeLessThanOrEqual(3); for (const s of downs.slice(1)) expect(s).toBeGreaterThan(.79);
-    expect(pick(3, 199, 9)).toBe(3); expect(pick(3, 190, 9)).toBe(3); expect(pick(4, 90, 9)).toBe(2); expect(pick(4, 90, .1)).toBe(4); expect(pick(2, -3, 9)).toBe(0); expect(pick(0, 0, 0)).toBe(1);
+    const downs: number[] = []; drive({ brake: true }, (v) => v < 40, () => { downs.push(t - was); was = t; }); expect(downs.length).toBeLessThanOrEqual(3); for (const s of downs.slice(1)) expect(s).toBeGreaterThan(.4);
+    expect(pick(3, 136, 9)).toBe(3); expect(pick(3, 128, 9)).toBe(3); expect(pick(4, 60, 9)).toBe(2); expect(pick(4, 100, .1)).toBe(4); expect(pick(2, -3, 9)).toBe(0); expect(pick(0, 0, 0)).toBe(1);
+  });
+  it('shows speeds that a real car reaches in that gear', () => {
+    // where a Formula 1 car of those years changes up from first, second and third, and where fourth ends; give or take ten
+    for (const [gear, slow] of [[2, 30], [3, 51], [4, 74]] as const) for (let v = 0; v < slow; v += 2) expect(pick(gear, v, 0)).toBeLessThan(gear); // also right after a crash
+    [95, 135, 170, 207].forEach((real, i) => expect(Math.abs(GEARS[i]! - real)).toBeLessThan(10)); expect(TOP * 3.6).toBeLessThanOrEqual(GEARS[3] + .5); expect(TOP * 3.6).toBeGreaterThan(GEARS[2] + 20);
   });
   it('hears what the car does on a whole lap', () => {
     const w = new Wheel(-9, false, () => 0), press = pilot({ late: 14, brave: .85 }); w.timed(); w.press = { steer: 0, gas: true, brake: false }; w.advance(1 / 60);

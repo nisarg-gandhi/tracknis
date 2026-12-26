@@ -1,8 +1,8 @@
 /** Speed in km/h at which each gear hands over to the next. The last number is the car flat out in top gear.
- *  Four long gears, fitted to this lap: this car gathers speed so fast that with eight it changed 77 times a lap, and the engine never got to climb. */
-export const GEARS = [120, 198, 245, 316] as const;
+ *  The first four of a real Formula 1 car. This short lap never needs the other four, and the engine gets time to climb. */
+export const GEARS = [95, 135, 170, 207] as const;
 /** Slower than this, the next gear down goes in. Far below the speeds above, so a corner does not make it hunt up and down. */
-const DOWN = [0, 60, 118, 180] as const;
+const DOWN = [0, 50, 84, 122] as const;
 /** Shortest time in a gear before a lower one goes in, in seconds. */
 const REST = .8;
 /** Turns a minute: ticking over, pulling away, waiting on the grid with the throttle open, and where the next gear goes in. */
@@ -13,7 +13,8 @@ export function pick(gear: number, kmh: number, held: number): number {
   if (kmh < -1) return 0;
   if (gear < 1) return 1;
   if (gear < GEARS.length && kmh > GEARS[gear - 1]!) return gear + 1;
-  if (held < REST) return gear;
+  // a wall can take all the speed at once: then there is no waiting
+  if (held < REST && kmh > DOWN[gear - 1]! * .6) return gear;
   // after hard braking straight to the gear that fits, not one by one
   let g = gear; while (g > 1 && kmh < DOWN[g - 1]!) g--; return g;
 }
