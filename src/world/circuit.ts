@@ -1,6 +1,7 @@
 // The whole circuit as one real place, in metres. x is east, z is south, distance `s` runs in race direction.
 // No drawing in here: the road, walls, camera, map and tests all read the same numbers.
 import track from './track.json' with { type: 'json' };
+import { atan2, cos, exp, hypot, sin } from './exact';
 export type V2 = [number, number];
 
 /** Metres here per metre of the real Marina Bay outline. */
@@ -11,7 +12,7 @@ export const ROAD = 5.6, WALL = 8.2;
 /** The pit lane runs beside the main straight, on the inside, with a wall all along it: in before the building, out after it. Distances are along the lap; the line is at 6. `first`: the middle of the first garage. `box`: where the car stops for it. `lane`: past the garages, `fast`: along the wall, from there to the way out. */
 export const LINE = 6, PIT = { from: -112, to: 38, facade: 21, first: -88, box: -89.8, in: [-162, -100] as V2, over: [-50, -4] as V2, out: [35, 80] as V2, lane: -16.8, fast: -11 };
 
-const { hypot, max, min, abs, sin, cos, PI } = Math;
+const { max, min, abs, PI } = Math;
 export const ss = (a: number, b: number, x: number) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const mod = (a: number, n: number) => ((a % n) + n) % n;
@@ -27,10 +28,10 @@ function even(p: V2[], n: number): { pts: V2[]; length: number } {
   for (let i = 0; i < n; i++) { const s = i / n * length; while (L[j + 1] < s) j++; const t = (s - L[j]) / (L[j + 1] - L[j] || 1), a = p[j], b = p[(j + 1) % p.length]; pts.push([mix(a[0], b[0], t), mix(a[1], b[1], t)]); }
   return { pts, length };
 }
-const bend = (p: V2[], step: number, k = 4) => p.map((b, i) => { const a = p[mod(i - k, p.length)], c = p[(i + k) % p.length]; const u = Math.atan2(b[1] - a[1], b[0] - a[0]), v = Math.atan2(c[1] - b[1], c[0] - b[0]); return (mod(v - u + PI, 2 * PI) - PI) / (k * step); });
+const bend = (p: V2[], step: number, k = 4) => p.map((b, i) => { const a = p[mod(i - k, p.length)], c = p[(i + k) % p.length]; const u = atan2(b[1] - a[1], b[0] - a[0]), v = atan2(c[1] - b[1], c[0] - b[0]); return (mod(v - u + PI, 2 * PI) - PI) / (k * step); });
 /** Average over a window of `r` metres, round the loop. */
 function soft(v: Float32Array | number[], r: number, step: number) {
-  const n = v.length, w = max(1, Math.round(r / step)), g = Array.from({ length: 4 * w + 1 }, (_, k) => Math.exp(-((k - 2 * w) ** 2) / (w * w))), all = g.reduce((a, b) => a + b), o = new Float32Array(n);
+  const n = v.length, w = max(1, Math.round(r / step)), g = Array.from({ length: 4 * w + 1 }, (_, k) => exp(-(k - 2 * w) * (k - 2 * w) / (w * w))), all = g.reduce((a, b) => a + b), o = new Float32Array(n);
   for (let i = 0; i < n; i++) { let a = 0, j = mod(i - 2 * w, n); for (let k = 0; k < g.length; k++) { a += v[j] * g[k]; if (++j === n) j = 0; } o[i] = a / all; }
   return o;
 }

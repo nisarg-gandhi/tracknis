@@ -1,6 +1,7 @@
 // The car when a visitor drives it: engine, brakes, grip and walls. Plain numbers in, plain numbers out, in fixed small
 // steps, so the same keys always give the same lap. The page and the leaderboard both run this file.
 import { BEND, LENGTH, LINE, PIT, ROAD, car as onLap, centre, heading, near0, read, walls } from '../world/circuit';
+import { atan2, cos, exp, hypot, pow, sin } from '../world/exact';
 
 /** Change this whenever the driving below changes: old times then no longer compare, and the board starts afresh. 2: a slower car, whose speed fits its four gears. */
 export const RULES = 2;
@@ -27,7 +28,7 @@ export interface Car {
   limiter: boolean;
 }
 
-const { abs, cos, sin, exp, hypot, max, min, sign, atan2, PI } = Math;
+const { abs, max, min, sign, PI } = Math;
 /** Metres a second and metres a second squared. Flat out is 207 km/h, where fourth gear ends in a real car. */
 export const TOP = 57.5, PULL = 16, BRAKE = 46, COAST = 7, GRIP = 46, BACK = 8, LIMIT = 80 / 3.6;
 /** Tightest turn when slow (1/metres), how fast the wheels turn in and straighten (1/s), how fast a slide stops (1/s). */
@@ -89,9 +90,9 @@ export function step(c: Car, p: Pedals): Car {
   if (c.a > PI) c.a -= 2 * PI; else if (c.a < -PI) c.a += 2 * PI;
 
   // pedals
-  let push = -sign(v) * min(abs(v) / dt, COAST * .25 + COAST * .75 * (v / TOP) ** 2 + 9 * loose * min(1, abs(v) / 20));
+  let push = -sign(v) * min(abs(v) / dt, COAST * .25 + COAST * .75 * (v / TOP) * (v / TOP) + 9 * loose * min(1, abs(v) / 20));
   if (p.brake) push = v > .3 ? -BRAKE * hold : v > -BACK ? -BACK * 1.2 : 0;
-  else if (p.gas) push = v < -.3 ? BRAKE * .6 : PULL * hold * max(0, 1 - (max(0, v) / TOP) ** 2.2) - 9 * loose * min(1, v / 20);
+  else if (p.gas) push = v < -.3 ? BRAKE * .6 : PULL * hold * max(0, 1 - pow(max(0, v) / TOP, 2.2)) - 9 * loose * min(1, v / 20);
   c.limiter = inPit(c) && v > LIMIT * .97; if (inPit(c) && v > LIMIT) push = max(-BRAKE * .8, (LIMIT - v) / dt);
   v += push * dt; if (c.scrub) { const rub = c.scrub * (1 - exp(-RUB * dt)); v *= 1 - rub; slide *= 1 - rub; c.scrub = c.scrub < 1e-3 ? 0 : c.scrub - rub; } if (!p.gas && !p.brake && abs(v) < .05) v = 0;
 
