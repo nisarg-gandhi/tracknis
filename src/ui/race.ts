@@ -40,7 +40,7 @@ export function createRace(lap: Lap, garages: Garages) {
     if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); press(); }
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r.ms); else result.hidden = true; }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
-    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; park.hidden = !r.near || r.kmh < 9; if (r.near !== before?.near && r.near) park.textContent = isGarage(r.near) ? 'or stop in front of it' : 'or stop beside it to see the picture'; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
+    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; const project = !!r.near && !isGarage(r.near), hint = project ? r.kmh >= 9 : r.ahead && !r.near; park.hidden = !hint; if (hint) set(park, park.dataset[project ? 'project' : 'pits']!); lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
     for (const a of near) a.hidden = a.dataset.near !== r.near;
   }
 

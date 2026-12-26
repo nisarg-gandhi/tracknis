@@ -1,4 +1,6 @@
 // Turns the car mesh into dots, away from the page's own thread. Always the same dots for the same mesh.
+import { EYE, LEDS, NEAR, onWheel, screen, weight } from './seat';
+
 export interface CarDots { index: Uint16Array; mesh: Float32Array; pos: Float32Array; nor: Int8Array; mat: Uint8Array; count: number; area: number }
 
 export function readCar(buf: ArrayBuffer) {
@@ -41,4 +43,39 @@ export function sampleCar(buf: ArrayBuffer, count: number): CarDots {
   return { index, mesh: V, pos, nor, mat, count, area: area * 2 };
 }
 
-if (typeof self !== 'undefined' && 'postMessage' in self && typeof (self as any).document === 'undefined') self.onmessage = (e: MessageEvent<{ buf: ArrayBuffer; count: number }>) => { const d = sampleCar(e.data.buf, e.data.count); (self as any).postMessage(d, [d.index.buffer, d.mesh.buffer, d.pos.buffer, d.nor.buffer, d.mat.buffer]); };
+/** The car as seen from the driver's seat. `car`: the whole model, `near`: the finer one around the seat. */
+export function sampleSeat(car: ArrayBuffer, near: ArrayBuffer, count: number): CarDots {
+  const A = readCar(car), B = readCar(near), far = A.pos.length / 3; let s = 11; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const V = new Float32Array(A.pos.length + B.pos.length), N = new Float32Array(V.length), am = new Uint8Array(A.am.length + B.am.length); V.set(A.pos); V.set(B.pos, A.pos.length); N.set(A.nor); N.set(B.nor, A.pos.length); am.set(A.am); am.set(B.am, A.am.length);
+  // the whole car without its helmet, without what the driver has behind them, and without what the finer model brings
+  const keep: number[] = []; for (let t = 0; t < A.index.length; t += 3) { const id = [A.index[t]!, A.index[t + 1]!, A.index[t + 2]!], [x, y, z] = [0, 1, 2].map(k => (V[id[0]! * 3 + k]! + V[id[1]! * 3 + k]! + V[id[2]! * 3 + k]!) / 3) as [number, number, number]; if (x < NEAR.from[0] || am[id[0]! * 2 + 1] === 3 || x < NEAR.to[0] && y > NEAR.from[1] && y < NEAR.to[1] && z < NEAR.to[2]) continue; keep.push(...id); }
+  for (const i of B.index) keep.push(i + far);
+  // both halves, cut into pieces small enough for one weight each
+  type P = [number, number, number]; const at = (list: Float32Array, i: number, side: number): P => [list[i * 3]!, list[i * 3 + 1]!, list[i * 3 + 2]! * side], half = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  const tri: { p: [P, P, P]; n: [P, P, P]; o: [number, number, number]; m: number }[] = [], cum: number[] = []; let sum = 0;
+  const add = (p: [P, P, P], n: [P, P, P], o: [number, number, number], m: number, deep: number) => {
+    const c: P = [(p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3, (p[0][2] + p[1][2] + p[2][2]) / 3], e = [0, 1, 2].map(k => { const a = p[k]!, b = p[(k + 1) % 3]!; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }), long = Math.max(...e);
+    if (deep < 6 && long > .18 * Math.hypot(c[0] - EYE[0], c[1] - EYE[1], c[2] - EYE[2])) { const k = e.indexOf(long), i = k, j = (k + 1) % 3, l = (k + 2) % 3, mp = half(p[i]!, p[j]!), mn = half(n[i]!, n[j]!), mo = (o[i]! + o[j]!) / 2; add([p[i]!, mp, p[l]!], [n[i]!, mn, n[l]!], [o[i]!, mo, o[l]!], m, deep + 1); add([mp, p[j]!, p[l]!], [mn, n[j]!, n[l]!], [mo, o[j]!, o[l]!], m, deep + 1); return; }
+    const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]], area = Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2, q = [0, 1, 2].map(k => (n[0][k]! + n[1][k]! + n[2][k]!) / 3), l = Math.hypot(...q) || 1;
+    sum += area * weight(...c, q[0]! / l, q[1]! / l, q[2]! / l, m); tri.push({ p, n, o, m }); cum.push(sum);
+  };
+  for (let t = 0; t < keep.length; t += 3) { const id = [keep[t]!, keep[t + 1]!, keep[t + 2]!], m = [0, 1, 2].map(k => am[id[k]! * 2 + 1]!).sort()[1]!; for (const side of [1, -1]) add(id.map(i => at(V, i, side)) as [P, P, P], id.map(i => at(N, i, side)) as [P, P, P], id.map(i => am[i * 2]!) as [number, number, number], m, 0); }
+  // more dots than needed; those with something in front of them are left out
+  const all = Math.floor(count * 1.9), P = new Float32Array(all * 3), D = new Float32Array(all * 3), S = new Float32Array(all * 3), M = new Uint8Array(all * 2), T = new Float32Array(all), cell = new Int32Array(all), W = 420, front = new Float32Array(W * W).fill(9); let t = 0;
+  for (let i = 0; i < all; i++) {
+    const want = (i + rnd()) / all * sum; while (t < tri.length - 1 && cum[t]! < want) t++; const { p, n, o, m } = tri[t]!; let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const w = 1 - u - v;
+    for (let k = 0; k < 3; k++) { P[i * 3 + k] = p[0][k]! * w + p[1][k]! * u + p[2][k]! * v; D[i * 3 + k] = n[0][k]! * w + n[1][k]! * u + n[2][k]! * v; } M[i * 2] = o[0] * w + o[1] * u + o[2] * v; M[i * 2 + 1] = m;
+    const d = [P[i * 3]! - EYE[0], P[i * 3 + 1]! - EYE[1], P[i * 3 + 2]! - EYE[2]], r = Math.hypot(...d); T[i] = r; for (let k = 0; k < 3; k++) S[i * 3 + k] = d[k]! / r;
+    const a = Math.atan2(S[i * 3 + 2]!, S[i * 3]!), b = Math.asin(S[i * 3 + 1]!), q = cell[i] = Math.min(W - 1, Math.max(0, Math.floor((a / 3.2 + .5) * W))) + W * Math.min(W - 1, Math.max(0, Math.floor((b / 3.2 + .5) * W))); if (r < front[q]!) front[q] = r;
+  }
+  let n = 0; for (let i = 0; i < all; i++) { if (T[i]! > front[cell[i]!]! * 1.09 + .012) continue; for (let k = 0; k < 3; k++) { P[n * 3 + k] = P[i * 3 + k]!; D[n * 3 + k] = D[i * 3 + k]!; S[n * 3 + k] = S[i * 3 + k]!; } M[n * 2] = M[i * 2]!; M[n * 2 + 1] = M[i * 2 + 1]!; n++; }
+  const order = spread(S, n, sum * n / all), size = Math.min(n, count), pos = new Float32Array(size * 3), nor = new Int8Array(size * 4), mat = new Uint8Array(size * 4);
+  for (let i = 0; i < size; i++) {
+    const j = order[i]!, l = Math.hypot(D[j * 3]!, D[j * 3 + 1]!, D[j * 3 + 2]!) || 1, m = M[j * 2 + 1]!; for (let k = 0; k < 3; k++) { pos[i * 3 + k] = P[j * 3 + k]!; nor[i * 4 + k] = Math.round(D[j * 3 + k]! / l * 127); } mat[i * 4] = M[j * 2]!; mat[i * 4 + 1] = m;
+    if (m === 7 || m === 8) { const [x, y] = onWheel(pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!); if (m === 7) { const [a, b] = screen(x, y - .012); mat[i * 4] = a * 255; mat[i * 4 + 2] = b * 255; } else { const u = (x / .124 + .5) * LEDS, c = Math.floor(u); mat[i * 4] = Math.abs(u - c - .5) < .36 ? 255 : 0; mat[i * 4 + 2] = Math.max(0, Math.min(255, (c + .5) / LEDS * 255)); } }
+  }
+  return { index: Uint16Array.from(keep), mesh: V, pos, nor, mat, count: size, area: sum * n / all };
+}
+
+/** Either the car from outside, or, with `near`, from the driver's seat. */
+if (typeof self !== 'undefined' && 'postMessage' in self && typeof (self as any).document === 'undefined') self.onmessage = (e: MessageEvent<{ buf: ArrayBuffer; near?: ArrayBuffer; count: number }>) => { const { buf, near, count } = e.data, d = near ? sampleSeat(buf, near, count) : sampleCar(buf, count); (self as any).postMessage(d, [d.index.buffer, d.mesh.buffer, d.pos.buffer, d.nor.buffer, d.mat.buffer]); };

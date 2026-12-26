@@ -245,20 +245,21 @@ html[data-drive] {
   .mini { opacity: 1 !important; visibility: visible !important; pointer-events: none; }
 }
 
-/* In a garage: the screen that comes down from the ceiling on two rods, like the ones in front of a driver */
-.screen { --top: clamp(92px, 12svh, 128px); position: fixed; z-index: 19; right: var(--edge); top: var(--top); width: clamp(440px, 40vw, 640px); max-height: calc(100svh - var(--top) - 44px); display: flex; flex-direction: column; background: #060606; border: 1px solid #86806f; border-radius: 12px; box-shadow: 0 0 0 7px #0c0c0b, 0 0 0 8px var(--line), 0 30px 80px #000c; animation: lower 1s cubic-bezier(.2, .8, .25, 1) backwards; }
+/* In a garage: the screen that comes down from the ceiling on two rods and hangs in front of the driver, above the steering wheel */
+.screen { --top: clamp(68px, 9svh, 104px); position: fixed; z-index: 19; inset: var(--top) 0 auto; margin: 0 auto; width: clamp(600px, 60vw, 860px); max-height: calc(67svh - var(--top)); display: flex; flex-direction: column; background: #060606; border: 1px solid #86806f; border-radius: 12px; box-shadow: 0 0 0 7px #0c0c0b, 0 0 0 8px var(--line), 0 30px 80px #000c; animation: lower 1s cubic-bezier(.2, .8, .25, 1) backwards; }
 .screen::before, .screen::after { content: ''; position: absolute; bottom: calc(100% + 8px); height: 100svh; width: 9px; border: solid var(--line); border-width: 0 1px; background: #0c0c0b; }
 .screen::before { left: 18%; } .screen::after { right: 18%; }
 @keyframes lower { from { transform: translateY(calc(-100% - var(--top) - 20px)); } }
-.screen.up { transform: translateY(calc(-100% - var(--top) - 20px)); transition: transform .7s cubic-bezier(.6, 0, .8, .3); animation: none; }
+.screen.up { transform: translateY(calc(-100% - var(--top) - 20px)); transition: transform .5s cubic-bezier(.5, 0, .8, .4); animation: none; }
 .screen-top { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px clamp(20px, 2.2vw, 32px) 16px; border-bottom: 1px solid var(--line); }
 .screen h2 { font-size: clamp(32px, 2.9vw, 46px); line-height: 1; }
 .screen-in { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px clamp(20px, 2.2vw, 32px) 24px; }
+@media (min-width: 900px) { .screen[data-screen='about'] .screen-in { display: grid; grid-template-columns: 1fr auto; gap: 0 36px; align-items: start; } .screen[data-screen='about'] .row { flex-direction: column; align-items: stretch; margin-top: 2px; } .screen[data-screen='about'] .btn { justify-content: center; } }
 .screen .row { gap: 8px; } .screen .row .btn { padding: 0 17px; }
 .screen .songs { margin-top: 12px; } .screen .songs li:first-child { border-top: 0; }
 .screen .photos { grid-template-columns: 1fr 1fr; }
 .others { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding: 6px clamp(20px, 2.2vw, 32px); border-top: 1px solid var(--line); font-size: 16px; }
-@media (max-height: 780px) and (min-width: 900px) { .screen { --top: 84px; max-height: calc(100svh - var(--top) - 24px); font-size: 16px; } .screen-top { padding-block: 14px 12px; } .screen-in { padding-block: 16px 18px; } .screen .me { gap: 10px; } .screen .me + .row { margin-top: 16px; } .others { padding-block: 2px; } }
+@media (max-height: 780px) and (min-width: 900px) { .screen { --top: 62px; max-height: calc(70svh - var(--top)); font-size: 16px; } .screen-top { padding-block: 14px 12px; } .screen-in { padding-block: 16px 18px; } .screen .me { gap: 9px; } .others { padding-block: 2px; } }
 html[data-drive='pit'] :is(.speed, .howto, .nearby, .pads, .acts, .mini) { opacity: 0 !important; visibility: hidden !important; }
 .hud :is(.speed, .acts, .nearby), .mini { transition: opacity .4s; }
 
@@ -541,7 +542,7 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (max-width: 359px) { .screen h2 { font-size: 24px; } .screen-top { gap: 8px; padding-inline: 14px; } .screen-top .btn { padding: 0 12px; } }
 /* A phone on its side */
 @media (max-height: 500px) and (orientation: landscape) {
-  .screen { --top: 14px; z-index: 21; width: 48vw; max-height: calc(100svh - 28px); } .screen h2 { font-size: 28px; white-space: nowrap; } .screen-top { padding: 10px 18px; } .screen-top .btn { height: 44px; padding: 0 16px; font-size: 15px; } .screen-in { padding: 14px 18px 18px; } .others { padding: 0 18px; gap: 0 18px; font-size: 15px; } .others span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .screen { --top: 14px; z-index: 21; inset: var(--top) var(--edge) auto auto; width: 48vw; max-height: calc(100svh - 28px); } .screen h2 { font-size: 28px; white-space: nowrap; } .screen-top { padding: 10px 18px; } .screen-top .btn { height: 44px; padding: 0 16px; font-size: 15px; } .screen-in { padding: 14px 18px 18px; } .others { padding: 0 18px; gap: 0 18px; font-size: 15px; } .others span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   html[data-motion='off'] .view { width: 100%; }
   html[data-motion='on'] { .mark { --stem: 6cqh; } .card, .down { bottom: 20px; } }
   html[data-motion='on'] {

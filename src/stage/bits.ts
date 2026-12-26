@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { dotMaterial, points, type Uniforms } from './shared';
 
-const MOST = 2600;
+const MOST = 7000;
 export class Bits {
   readonly mesh: T.Points; private at = new Float32Array(MOST * 4); private go = new Float32Array(MOST * 4); private next = 0; private a: T.BufferAttribute; private b: T.BufferAttribute; private owed = { spark: 0, smoke: 0 };
   constructor(shared: Uniforms) {
@@ -10,7 +10,7 @@ export class Bits {
     // aAt: where and when it began. aGo: how fast it left, and how long it lasts; below zero means smoke
     this.mesh = points(g, dotMaterial(shared, {}, `in vec4 aAt;in vec4 aGo;void main(){float age=uTime-aAt.w,life=abs(aGo.w);if(age<0.||age>life){hide();return;}float k=age/life;vec3 p=aAt.xyz;float a,r;
  if(aGo.w>0.){p+=aGo.xyz*(1.-exp(-age*2.2))/2.2;p.y+=-4.9*age*age;p.y=p.y<.02?.02+abs(p.y-.02)*.3:p.y;a=(1.-k)*(.75+.25*rnd(3));r=.62;}
- else{p+=aGo.xyz*(1.-exp(-age*3.))/3.;p.y+=.25*age;a=.55*s_(0.,.12,k)*pow(1.-k,1.6);r=.6;}
+ else{p+=aGo.xyz*(1.-exp(-age*3.))/3.;p.y+=.35*age;a=1.1*s_(0.,.10,k)*pow(1.-k,1.3);r=.85+.5*k;}
  emit(uProj*uView*vec4(p,1.),a,r);}`));
   }
   private put(x: number, y: number, z: number, t: number, vx: number, vy: number, vz: number, life: number) { const i = this.next * 4; this.at.set([x, y, z, t], i); this.go.set([vx, vy, vz, life], i); this.next = (this.next + 1) % MOST; }
@@ -21,8 +21,8 @@ export class Bits {
     this.owed.spark = Math.max(0, this.owed.spark); this.a.needsUpdate = this.b.needsUpdate = true;
   }
   smoke(car: { x: number; z: number; c: number; s: number }, v: number, time: number, dt: number, rate: number, front: boolean) {
-    this.owed.smoke = Math.min(60, this.owed.smoke + rate * dt); if (this.owed.smoke < 1) return; const R = Math.random;
-    while (this.owed.smoke-- >= 1) { const back = R() * dt, side = R() < .5 ? -1 : 1, x = (front ? 1.75 : -1.95) - R() * .3 - v * back, z = side * (.8 + (R() - .5) * .35), out = side * R() * 1.6, X = car.x + car.c * x - car.s * z, Z = car.z + car.s * x + car.c * z, along = v * .25 - 2.4 * R(); this.put(X, .04 + R() * .12, Z, time - back, car.c * along - car.s * out, .4 + R() * 1.5, car.s * along + car.c * out, -(.45 + R() * .8)); }
+    this.owed.smoke = Math.min(130, this.owed.smoke + rate * dt); if (this.owed.smoke < 1) return; const R = Math.random;
+    while (this.owed.smoke-- >= 1) { const back = R() * dt, side = R() < .5 ? -1 : 1, x = (front ? 1.75 : -1.95) - R() * .3 - v * back, z = side * (.8 + (R() - .5) * .35), out = side * (R() * 2.6 - .5), X = car.x + car.c * x - car.s * z, Z = car.z + car.s * x + car.c * z, along = v * .25 - 2.4 * R(); this.put(X, .04 + R() * .12, Z, time - back, car.c * along - car.s * out, R() * R() * 3.4, car.s * along + car.c * out, -(.5 + R() * 1.1)); }
     this.owed.smoke = Math.max(0, this.owed.smoke); this.a.needsUpdate = this.b.needsUpdate = true;
   }
   /** Nothing left hanging in the air when the car is put somewhere else. */

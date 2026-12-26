@@ -58,8 +58,8 @@ export function park(s: number, pit = false): Car {
 /** On the grid, just behind the line. */
 export const grid = () => park(-9);
 
-/** The wall between the pit lane and the road, with the gap where cars leave. */
-const PIT_WALL = [[PIT.from, -52], [-16, PIT.to]] as const, PIT_WALL_AT = [-8.75, -8.2] as const;
+/** The wall between the pit lane and the road. */
+const PIT_WALL_AT = [-8.75, -8.2] as const;
 export const inPit = (c: { s: number; off: number }) => { const q = near0(c.s); return c.off < -9.6 && q > PIT.from && q < PIT.to; };
 
 /** Pushes one end of the car out of whatever it has run into. Gives the way out (unit vector) and how far. */
@@ -68,13 +68,10 @@ function touch(x: number, z: number, guess: number): [number, number, number] | 
   if (off > r) return [h[1], -h[0], off - r];
   if (off < -l) return [-h[1], h[0], -l - off];
   const q = near0(s);
-  for (const [from, to] of PIT_WALL) {
-    const ds = q - max(from, min(to, q)), n = max(PIT_WALL_AT[0], min(PIT_WALL_AT[1], off)), d = off - n, far = hypot(ds, d);
-    if (far >= WIDE) continue;
-    if (far > 1e-6) { const u = ds / far, v = d / far; return [h[0] * u - h[1] * v, h[1] * u + h[0] * v, WIDE - far]; }
-    const side = off > (PIT_WALL_AT[0] + PIT_WALL_AT[1]) / 2 ? 1 : -1; return [-h[1] * side, h[0] * side, WIDE];
-  }
-  return null;
+  const ds = q - max(PIT.from, min(PIT.to, q)), d = off - max(PIT_WALL_AT[0], min(PIT_WALL_AT[1], off)), far = hypot(ds, d);
+  if (far >= WIDE) return null;
+  if (far > 1e-6) { const u = ds / far, v = d / far; return [h[0] * u - h[1] * v, h[1] * u + h[0] * v, WIDE - far]; }
+  const side = off > (PIT_WALL_AT[0] + PIT_WALL_AT[1]) / 2 ? 1 : -1; return [-h[1] * side, h[0] * side, WIDE];
 }
 
 /** One step of 1/120 second. Changes `c`. */

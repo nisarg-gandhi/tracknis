@@ -6,7 +6,7 @@ export const GARAGES = ['about', 'music', 'photos', 'workshop'] as const;
 export type Garage = (typeof GARAGES)[number];
 export const isGarage = (id: string | null | undefined): id is Garage => (GARAGES as readonly string[]).includes(id ?? '');
 /** In metres: from one garage to the next, half the width inside, how deep, how high. */
-export const PITCH = 10, HALF = 4.5, DEEP = 9, HIGH = 3.2;
+export const PITCH = 10, HALF = 4.5, DEEP = 10, HIGH = 3.2;
 /** From the middle of the car to its front wheels, and to its rear wheels. */
 export const AXLE = 1.8;
 /** The middle of a garage, along the lap. */
@@ -14,7 +14,7 @@ export const middle = (i: number) => PIT.first + i * PITCH;
 /** Where the middle of the car stands with its front wheels on the line, right in front of the doors. */
 export const mark = (i: number) => middle(i) - AXLE;
 /** How far behind the doors the middle of the car stands once it is inside. */
-export const INSIDE = 4.3;
+export const INSIDE = 6.5;
 
 /** Every bay of the pit building, from the way in to the way out. The named ones are numbered 0 to 3, the others carry on both ways. */
 export const BAYS = (() => {
@@ -26,7 +26,7 @@ export const BAYS = (() => {
   ] as { i: number; c: number; w: number; kind: Garage | null }[];
 })();
 
-/** The garage whose doors a place in the pit lane lies in front of, or -1. */
-export const doorsAt = (s: number) => { const n = Math.floor((near0(s) - middle(0)) / PITCH + .5); return n >= 0 && n < GARAGES.length ? n : -1; };
+/** The garage in whose pit box a car stands, or -1. The box is the one painted on the ground in front of the doors, see pitFloor in dots/glsl.ts. */
+export const boxAt = (s: number, off: number) => (Math.abs(off - PIT.lane) < 2.4 ? GARAGES.findIndex((_, n) => Math.abs(near0(s) - mark(n)) < 3.9) : -1);
 /** A garage as a place to stand in: x runs along the pit lane, z out through the doors, both from the middle of the doors. */
 export function room(i: number) { const s = middle(i), p = beside(s, -PIT.facade), h = heading(s); return { x: p[0], z: p[1], c: h[0], s: h[1], k: 1 }; }

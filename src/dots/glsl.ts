@@ -65,12 +65,12 @@ float hs(float i){return fract(sin(i*12.99+4.1)*437.5);}
 /** Which bay of the pit building this is: number, metres from its middle, width. The same as BAYS in world/garages.ts. */
 vec3 bayAt(float s){float z=s-uPits.w+5.,L=(uPits.w-5.-uPits.x)/3.,R=(uPits.y-uPits.w-35.)/14.;if(z<0.){float i=floor(z/L);return vec3(i,z-(i+.5)*L,L);}if(z<40.){float i=floor(z/10.);return vec3(i,z-(i+.5)*10.,10.);}z-=40.;float i=floor(z/R);return vec3(i+4.,z-(i+.5)*R,R);}
 /** Inside a garage: a smooth floor that mirrors the ring of light on the ceiling, a painted edge, and the place for the car. */
-float garageFloor(float x,float g,vec3 rd,int n){if(x<-9.||abs(g)>4.5)return .004;
-  float f=vnoise(vec2(x,g)*5.),l=.17+.08*f+.13*exp(-(g*g*.09+(x+4.3)*(x+4.3)*.05));
+float garageFloor(float x,float g,vec3 rd,int n){if(x<-10.||abs(g)>4.5)return .004;
+  float f=vnoise(vec2(x,g)*5.),l=.17+.08*f+.13*exp(-(g*g*.09+(x+5.1)*(x+5.1)*.04));
   // the ceiling, seen in the floor: follow the look down to the floor and up again to 3.2 metres
   float k=3.2/max(-rd.y,.02);vec2 d=rd.xz*k;vec4 A=texelFetch(tPath,ivec2(n,0),0);float gx=dot(d,A.zw)+g,xx=dot(d,vec2(-A.w,A.z))+x;
-  vec2 q=abs(vec2(gx,xx+4.4))-vec2(2.5,3.3);float e=abs(max(q.x,q.y));l+=.75*exp(-e*e*6.)*(.6+.4*f);
-  vec2 m=abs(vec2(g,x+4.3))-vec2(1.55,3.1);float b=max(m.x,m.y);l+=s_(.05,.02,abs(b))*.45;
+  vec2 q=abs(vec2(gx,xx+5.1))-vec2(3.,4.3);float e=abs(max(q.x,q.y));l+=.75*exp(-e*e*6.)*(.6+.4*f);
+  vec2 m=abs(vec2(g,x+6.5))-vec2(1.55,3.1);float b=max(m.x,m.y);l+=s_(.05,.02,abs(b))*.45;
   l+=s_(.05,.02,abs(abs(g)-4.2))*.4;return l;}
 /** Pit lane floor: light from the doors and the truss, painted lines, a box in front of every garage. x runs from the doors to the pit wall. */
 float pitFloor(float x,float s,float t,vec3 rd,int n){vec3 B=bayAt(s);float i=B.x,g=B.y,P=B.z,aa=.0018*t;bool own=i>=0.&&i<4.;float glow=own?1.:.45+.6*hs(i+3.),half_=own?4.5:2.85;

@@ -17,8 +17,8 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
   <p class="howto"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>or arrows to drive</span><span><kbd>R</kbd>back on the road</span></p>
   <div class="nearby">
     {projects.map((p) => <a class="btn full" href={url(`work/${p.id}/`)} data-read={p.id} data-near={p.id} hidden>Read about {p.title} <kbd>E</kbd></a>)}
-    {GARAGES.map((g) => <a class="btn full" href={url(`pit-lane/#${g}`)} data-read="pit-lane" data-part={g} data-near={g} hidden>{`Pull into the ${g === 'about' ? GARAGE_NAMES[g] : GARAGE_NAMES[g].toLowerCase()} garage`} <kbd>E</kbd></a>)}
-    <p class="park" hidden></p>
+    {GARAGES.map((g) => <a class="btn full" href={url(`pit-lane/#${g}`)} data-read="pit-lane" data-part={g} data-near={g} hidden>{`Go into the ${g === 'about' ? GARAGE_NAMES[g] : GARAGE_NAMES[g].toLowerCase()} garage`} <kbd>E</kbd></a>)}
+    <p class="park" data-pits="Stop at a garage to go in" data-project="or stop beside it to see the picture" hidden></p>
   </div>
   <div class="pads" aria-hidden="true">
     {[['left', 'M15 4L7 12l8 8'], ['right', 'M9 4l8 8-8 8']].map(([k, d]) => <button type="button" tabindex="-1" data-pad={k}><svg viewBox="0 0 24 24"><path d={d} /></svg></button>)}

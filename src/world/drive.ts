@@ -1,8 +1,8 @@
 // How the car drives the lap: where it stops, and how fast it goes in between. Slow through corners, quick on the straights.
 import { BEND, LENGTH, PIT, STAGE, read } from './circuit';
 
-/** The stops in metres along the lap, in order: start, the three projects, the pit box, just past the line. */
-export const AT = [-9, STAGE['serving-labs'], STAGE.stylelens, STAGE['cifar-diffusion'], LENGTH + PIT.box, LENGTH + 34];
+/** The stops in metres along the lap, in order: start, the three projects, the pit box, and past the line where the pit lane has come back to the road. */
+export const AT = [-9, STAGE['serving-labs'], STAGE.stylelens, STAGE['cifar-diffusion'], LENGTH + PIT.box, LENGTH + 82];
 /** Metres a second and metres a second squared: top speed, grip in corners, pulling away, braking. */
 const TOP = 92, GRIP = 70, PULL = 34, BRAKE = 76;
 /** The last leg is short, but the camera climbs above the whole lap while it lasts. */

@@ -1,7 +1,7 @@
 // The pit building and its garages, after the real one in Singapore. The four named garages are large enough for the car, and each has its own wall.
 // x: metres from the doors towards the track, so below zero is inside.
 import { PIT, ss } from './circuit';
-import { BAYS, DEEP, HALF, HIGH, INSIDE, mark, middle, type Garage } from './garages';
+import { BAYS, DEEP, HALF, HIGH, mark, middle, type Garage } from './garages';
 import { Kit, type Mask, type V3 } from './kit';
 import { UP, ahead, at, hash, mul, right, tone } from './spots';
 import type { Plan } from './trackside';
@@ -9,8 +9,10 @@ import type { Plan } from './trackside';
 const { abs, sin, cos, exp, max, min, floor, hypot, atan2 } = Math;
 const F = PIT.facade, W = (s: number, x: number, y: number) => at(s, x - F, y), lean = (y: number) => max(y - 5, 0) * .27;
 const ring = (d: number, w: number) => 1 - ss(0, w, abs(d));
-/** Where on its wall a garage has its picture: far enough forward to be seen from the pit lane, far enough back to be seen from inside. */
-const MID = -4.15;
+/** Where on its wall a garage has its picture: close to the doors, so it is seen from the pit lane and by the driver inside, who looks out. */
+const MID: Record<Garage, number> = { about: -1.8, music: -1.55, photos: -2.15, workshop: -2.05 };
+/** The ring of light on the ceiling: its middle, and half its length and width. The same as in garageFloor, dots/glsl.ts. */
+const RING = { at: -5.1, long: 4.3, wide: 3 };
 
 /** A racing helmet from the front, one unit from the middle to the edge. Below zero: nothing there. */
 const helmet = (x: number, y: number) => {
@@ -38,12 +40,12 @@ const tyre = (x: number, y: number) => { const r = hypot(x, y) / .33; return r >
 
 /** The wall a garage is known by. x: 0 at the doors, `-DEEP` at the back. `l`: the light that falls on it. */
 function art(kind: Garage, plan: Plan, x: number, y: number, l: number): number {
-  const d = x - MID;
+  const d = x - MID[kind];
   if (kind === 'about') {
     const t = word(plan.signs.name!, d, y - 2.72, .62 * plan.signs.name!.w / plan.signs.name!.h); if (t > .1) return t * .95;
     const h = helmet(d / 1.06, (y - 1.27) / 1.06); return h >= 0 ? h : l * .5 + ring(y - .33, .04) * (abs(d) < 1.3 ? .7 : 0);
   }
-  if (kind === 'music') { if (hypot(d, y - 1.62) < 1.2) return 0; /* the record, see stage/trackside.ts */ for (const q of [-1.8, 1.8]) if (abs(d - q) < .42 && y < 2.42) return speaker(d - q, y); return l * .55; }
+  if (kind === 'music') { if (hypot(d, y - 1.62) < 1.2) return 0; /* the record, see stage/trackside.ts */ for (const q of [-1.85, -2.85]) if (abs(d - q) < .42 && y < 2.42) return speaker(d - q, y); return l * .55; }
   if (kind === 'photos') {
     for (let p = 0; p < 3; p++) for (let q = 0; q < 2; q++) {
       const u = (d + 1.32 - 1.32 * p) / .58, v = (y - (q ? 1.10 : 2.22)) / .485; if (max(abs(u), abs(v)) >= 1) continue; if (max(abs(u) * 1.02, abs(v)) > .9) return .95;
@@ -53,6 +55,12 @@ function art(kind: Garage, plan: Plan, x: number, y: number, l: number): number 
   }
   const wide = 3.6, high = wide * plan.signs.more!.h / plan.signs.more!.w, t = word(plan.signs.more!, d, y - 1.75, wide); if (t > .1) return t * .95;
   const e = max(abs(d) - wide / 2, abs(y - 1.75) - high / 2); return abs(e) < .025 ? .8 : l * .4;
+}
+
+/** The wall across from the picture: a rack of tyres next to the doors, cabinets behind it. */
+function rack(x: number, y: number, l: number) {
+  const d = -x - .45; if (d > 0 && d < 2.4 && y < 2.4) { const a = floor(d / .8), b = floor(y / .8), v = tyre(d - (a + .5) * .8, y - (b + .5) * .8 + .03); return v >= 0 ? v : ring(y % .8 - .02, .035) * .6 + ring(min(d, 2.4 - d), .03) * .5 + .02; }
+  return d > 2.9 && y < 1.02 ? (y > .96 ? .6 : .05 + (abs((d % .87) - .435) > .42 ? .25 : 0)) : l;
 }
 
 /** Shelves full of boxes, for the garages nobody enters. */
@@ -71,10 +79,10 @@ export function pits(k: Kit, plan: Plan) {
     const inside = (x: number, y: number) => (.1 + .16 * ss(-3.2, -.2, -abs(y - 1.9))) * G * exp(x * (kind ? .05 : .1));
     // the wall you see when driving in, the one across from it, the one at the back, and the ceiling
     k.face(W(e, -deep, 0), mul(r, deep), mul(UP, HIGH), near, (x, y) => { const X = (x - 1) * deep, Y = y * HIGH, l = inside(X, Y); return tone(kind ? art(kind, plan, X, Y, l) : shelves(i, X, Y, l)); }, true, .72); k.end();
-    k.face(W(a, 0, 0), mul(r, -deep), mul(UP, HIGH), near * 1.4, (x, y) => tone(inside(-x * deep, y * HIGH) * .8));
+    k.face(W(a, 0, 0), mul(r, -deep), mul(UP, HIGH), near * 1.4, (x, y) => { const X = -x * deep, Y = y * HIGH, l = inside(X, Y) * .8; return tone(kind ? rack(X, Y, l) : l); }, kind ? true : undefined, kind ? .72 : undefined); k.end();
     k.face(W(a, -deep, 0), mul(h, 2 * wide), mul(UP, HIGH), near * 1.4, (x, y) => { const l = inside(-deep, y * HIGH); return tone(kind ? behind(plan.signs[kind]!, (x - .5) * 2 * wide, y * HIGH, l) : l * (abs((x * 4) % 1 - .5) > .47 ? .4 : 1)); }, true, .72);
     // the named ones have a ring of light above the car, the others two strips
-    k.face(W(a, -deep, HIGH), mul(h, 2 * wide), mul(r, deep), near, (x, y) => { const z = (x - .5) * 2 * wide, px = (y - 1) * deep; if (kind) { const q = max(abs(z) - 2.5, abs(px + INSIDE + .1) - 3.3); return tone((1 - ss(.07, .14, abs(q))) * .98 + .16 * exp(-abs(q) * 2.2) + .03); } return tone((1 - ss(.06, .13, abs(abs(z) - 1.5))) * ss(-6.6, -6.2, px) * ss(.5, .9, -px) * .98 + .05 * G); }, true, .72); k.end();
+    k.face(W(a, -deep, HIGH), mul(h, 2 * wide), mul(r, deep), near, (x, y) => { const z = (x - .5) * 2 * wide, px = (y - 1) * deep; if (kind) { const q = max(abs(z) - RING.wide, abs(px - RING.at) - RING.long); return tone((1 - ss(.07, .14, abs(q))) * .98 + .16 * exp(-abs(q) * 2.2) + .03); } return tone((1 - ss(.06, .13, abs(abs(z) - 1.5))) * ss(-6.6, -6.2, px) * ss(.5, .9, -px) * .98 + .05 * G); }, true, .72); k.end();
     // a board over each open garage, facing the cars that come in
     if (kind) { const m = plan.signs[kind]!, high = .62, th = .5, tw = th * m.w / m.h, long = tw + .5, s0 = a - .35, ink = (x: number, y: number) => { const edge = min(x * long, (1 - x) * long, y * high, (1 - y) * high); return max(word(m, (x - .5) * long, (y - .5) * high, tw) * .95, edge < .04 ? .7 : .02); };
       const r0 = right(s0), o = W(s0, .35, 3.72); k.face(o, mul(r0, long), mul(UP, high), 5, ink, true, .7); k.black(W(s0 + .05, .35, 3.72), mul(r0, long), mul(UP, high)); k.end(); }
@@ -101,12 +109,12 @@ export function pits(k: Kit, plan: Plan) {
     if (kind) { const s = mark(i) + 1.6; k.line(W(s, 0, 3.05), W(s, 5.9, 2.75), .85, 6); k.line(W(s, 0, 2.9), W(s, 5.9, 2.66), .5, 6); for (const d of [-1.5, 1.5]) { k.line(W(s, 5.6, 2.75), W(s + d, 5.6, 2.75), .8, 6); k.line(W(s, 2.7, 2.88), W(s + d, 2.7, 2.88), .8, 6); k.line(W(s + d, 5.6, 2.75), W(s + d, 5.65, 1.7), .55, 6, .03); } k.end(); }
   }
   for (const s of [PIT.from, PIT.to]) { const m = s === PIT.from ? 1 : -1; k.face(m > 0 ? W(s, -8, 0) : W(s, 1, 0), mul(right(s), 9 * m), mul(UP, 11.8), 22, () => .03); k.end(); }
-  // pit wall with its fence, open where the car leaves
+  // pit wall with its fence, all the way along
   for (let s: number = PIT.from; s < PIT.to; s += 6) {
-    if (s > -54 && s < -18) continue; const h = ahead(s), r = right(s), o = W(s, 12.35, 0); k.face(o, mul(h, 6), mul(UP, 1.1), 9, (_, y) => (y > .95 ? .45 : .05 + .07 * y)); k.face(W(s + 6, 12.75, 0), mul(h, -6), mul(UP, 1.1), 9, (_, y) => (y > .95 ? .45 : .06)); k.face([o[0] + r[0] * .4, 1.1, o[2] + r[2] * .4], mul(h, 6), mul(r, -.4), 9, () => .4);
+    const h = ahead(s), r = right(s), o = W(s, 12.35, 0); k.face(o, mul(h, 6), mul(UP, 1.1), 9, (_, y) => (y > .95 ? .45 : .05 + .07 * y)); k.face(W(s + 6, 12.75, 0), mul(h, -6), mul(UP, 1.1), 9, (_, y) => (y > .95 ? .45 : .06)); k.face([o[0] + r[0] * .4, 1.1, o[2] + r[2] * .4], mul(h, 6), mul(r, -.4), 9, () => .4);
     for (const d of [0, 3]) k.line(W(s + d, 12.6, 1.1), W(s + d, 12.6, 4), .5, 9, .02); for (let j = 0; j < 7; j++) k.line(W(s, 12.6, 1.4 + j * .38), W(s + 6, 12.6, 1.4 + j * .38), .12, 22); k.end();
   }
   // the record hangs on the wall of the music garage
-  const wall = middle(1) + HALF; return { at: W(wall, MID, 1.62), right: right(wall) };
+  const wall = middle(1) + HALF; return { at: W(wall, MID.music, 1.62), right: right(wall) };
 }
 function lamp(k: Kit, c: V3, h: V3, r: V3, near: number) { const q = .42; k.face([c[0] - (h[0] + r[0]) * q, c[1], c[2] - (h[2] + r[2]) * q], [h[0] * q * 2, 0, h[2] * q * 2], [r[0] * q * 2, 0, r[2] * q * 2], near, (u, v) => (hypot(u - .5, v - .5) < .5 ? 1 : 0), false, 1); for (let i = 0; i < 6; i++) k.spark([c[0] + (k.random() - .5) * .6, c[1], c[2] + (k.random() - .5) * .6], .9); }

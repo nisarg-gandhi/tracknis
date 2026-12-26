@@ -2,21 +2,21 @@
 import * as T from 'three';
 import type { CarDots } from '../dots/sample.worker';
 import type { Step } from '../lap/quality';
-import { FILM, RING } from '../scenes/garage';
+import { EYE } from '../dots/seat';
+import { ASIDE, RING, SEAT } from '../scenes/garage';
+import { room } from '../world/garages';
 import { overview } from '../scenes/overview';
 import type { Cam, Frame, Layout, SceneParts, Stop, V3 } from '../scenes/types';
-import { BEND, LENGTH, MAST_GAP, N, POINTS, STEP, beside, car as carAt, centre, heading, lane, near0, read, walls, onKerb } from '../world/circuit';
+import { BEND, LENGTH, MAST_GAP, N, PIT, POINTS, STEP, beside, car as carAt, centre, heading, lane, near0, read, walls, onKerb } from '../world/circuit';
 import { locate } from '../race/car';
 import { FIRE, type Part } from '../race/stay';
 import { UNIT } from '../world/city';
-import { room } from '../world/garages';
 import { run } from '../world/drive';
 import type { Baked } from '../world/kit';
 import { HERE, eye } from '../world/landing';
 import { Barriers } from './barriers';
 import { Bits } from './bits';
 import { Car } from './car';
-import { Crews } from './crew';
 import { Finish } from './finish-pass';
 import { Ground } from './ground';
 import { Landing } from './landing';
@@ -29,17 +29,17 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const UP = new T.Vector3(0, 1, 0);
 interface Pose { o: T.Vector3; q: T.Quaternion; f: number; sx: number; sy: number }
 /** The car as a visitor drives it: place, direction, place along and across the lap, speed, metres driven, front wheels, bump, in the pit lane, pedals, gear, and whether the driver is free to stop and look around. */
-export interface Driven { x: number; z: number; a: number; s: number; off: number; v: number; trip: number; steer: number; hit: number; box: boolean; gas: boolean; brake: boolean; gear: number; limiter: boolean; free: boolean; /** How far the rear wheels have turned on the spot, in metres. */ spun: number; /** On a visit to a garage, see race/stay.ts. */ stay: { garage: number; part: Part; t: number; since: number; pushed: number; slip: number } | null }
+export interface Driven { x: number; z: number; a: number; s: number; off: number; v: number; trip: number; steer: number; hit: number; box: boolean; gas: boolean; brake: boolean; gear: number; limiter: boolean; free: boolean; /** How far the rear wheels have turned on the spot, in metres. */ spun: number; /** On a visit to a garage, see race/stay.ts. */ stay: { garage: number; part: Part; t: number; slip: number } | null }
 /** One picture, once it is clear where the car and the camera are. `i` and `j`: the stops before and after. `moon`, `city`: how far the light has changed from one to the other.
  *  `world`: how much of the road, the city and the car is there; none of it on the landing page, where `landing` is drawn instead. */
-interface Painted { i: number; j: number; s: number; car: { x: number; z: number; c: number; s: number }; p: Pose; time: number; fade: number; moon: number; city: number; moonUp: number; studio(k: 'moon' | 'fill' | 'strip'): number[]; rolled: number; steer: number; wake: number; box: boolean; body?: [number, number, number]; red?: number; rest?: number; spun?: number; stay?: Driven['stay']; world?: number; landing?: { grown: number; all: number } }
+interface Painted { i: number; j: number; s: number; car: { x: number; z: number; c: number; s: number }; p: Pose; time: number; fade: number; moon: number; city: number; moonUp: number; studio(k: 'moon' | 'fill' | 'strip'): number[]; rolled: number; steer: number; wake: number; box: boolean; body?: [number, number, number]; red?: number; rest?: number; spun?: number; /** 1: seen from the driver's seat. */ seat?: number; leds?: number; world?: number; landing?: { grown: number; all: number } }
 
 /** Where a project stands: beside the road, on the right, facing the camera on the left. */
 export function frameOf(stop: Stop): Frame { const h = heading(stop.s), p = centre(stop.s), { scale: k, car, road } = stop.set!, c = -h[0], s = -h[1]; return { c, s, k, x: p[0] - k * (c * car - s * road), z: p[1] - k * (s * car + c * road) }; }
 
 export class Stage {
   readonly shared = sharedUniforms(); readonly renderer: T.WebGLRenderer;
-  private scene = new T.Scene(); private cam3 = new T.Camera(); private ground: Ground; private walls: Barriers; private car: Car | null = null; private crews: Crews | null = null; private side: Trackside | null = null; private finish: Finish; private bits: Bits; private sky!: Skyline; private above!: ReturnType<typeof overview>; private landing: Landing | null = null;
+  private scene = new T.Scene(); private cam3 = new T.Camera(); private ground: Ground; private walls: Barriers; private car: Car | null = null; private side: Trackside | null = null; private finish: Finish; private bits: Bits; private sky!: Skyline; private above!: ReturnType<typeof overview>; private landing: Landing | null = null;
   private moon: Awaited<ReturnType<typeof moon>> | null = null; private moonMissing = false; private moonAt = { value: new T.Vector4() };
   private stops: Stop[] = []; private frames: (Frame | null)[] = []; private parts = new Map<string, SceneParts>();
   private w = 1; private h = 1; private step: Step = { dpr: 1, glow: true, dots: 1 }; private roll = 0; private spin = [0, 0]; private lastS: number | null = null; private rear = 0; private lastSpun = 0; private gone = false;
@@ -56,7 +56,10 @@ export class Stage {
     this.sky = new Skyline(this.shared, layout); this.above = overview(this.shared, layout === 'tall', this.stops[this.stops.length - 1]!.s); this.scene.add(this.sky.group, this.above.mesh);
   }
   setLanding(dots: Float32Array) { this.landing = new Landing(this.shared, dots); this.scene.add(this.landing.mesh); }
-  setCar(d: CarDots, thin = 1) { this.car = new Car(this.shared, d); this.crews = new Crews(this.shared, thin); this.scene.add(this.car.group, this.crews.group); }
+  setCar(d: CarDots) { this.car = new Car(this.shared, d); this.scene.add(this.car.group); }
+  /** The car from the driver's seat, for the garages. It may come later than the rest. */
+  setSeat(d: CarDots) { this.car?.setSeat(d); if (this.car?.seat) { const g = this.car.seat.group; g.visible = true; this.renderer.compile(g, this.cam3, this.scene); g.visible = false; } }
+  get seated() { return !!this.car?.seat; }
   /** Music is playing, so the record in the garage turns: 33 times a minute. */
   music = false; private turned = 0; private clock = 0;
   setTrackside(b: Baked) { if (this.side) { this.scene.remove(this.side.group); this.side.dispose(); } this.side = new Trackside(this.shared, b); this.scene.add(this.side.group); }
@@ -119,7 +122,7 @@ export class Stage {
       const near = low.o.clone().addScaledVector(look, -46).setY(low.o.y + 24), mid = high.o.clone().lerp(near, .55).setY(mix(high.o.y, near.y, .72)), u = 1 - down, o = new T.Vector3().addScaledVector(high.o, u ** 3).addScaledVector(mid, 3 * u * u * down).addScaledVector(near, 3 * u * down * down).addScaledVector(low.o, down ** 3), turn = ss(.05, .9, down);
       p = { o, q: high.q.clone().slerp(this.watch(o, car, 1), ss(.02, .55, down)).slerp(low.q, ss(.55, 1, down)), f: high.f * (low.f / high.f) ** turn, sx: mix(high.sx, low.sx, turn), sy: mix(high.sy, low.sy, turn) };
     }
-    this.paint({ i: to, j: to + 1, s, car, p, time, fade, moon: 0, city: 0, moonUp: p.o.y > 20 ? -p.o.y / 1500 : -.002, studio: k => n.studio[k], rolled: s, steer: 0, wake: to ? 0 : .25 * world, box: pit && near0(s) > -150 && near0(s) < -20, world, landing: { grown, all: 1 - ss(.62, .92, down) } });
+    this.paint({ i: to, j: to + 1, s, car, p, time, fade, moon: 0, city: 0, moonUp: p.o.y > 20 ? -p.o.y / 1500 : -.002, studio: k => n.studio[k], rolled: s, steer: 0, wake: to ? 0 : .25 * world, box: pit && near0(s) > -150 && near0(s) < PIT.to, world, landing: { grown, all: 1 - ss(.62, .92, down) } });
   }
   /** Where the start line is in the last picture, in pixels of the page. */
   get here() { const S = this.shared as Record<string, { value: any }>, v = new T.Vector4(HERE[0], 0, HERE[1], 1).applyMatrix4(S.uView!.value).applyMatrix4(S.uProj!.value); return [(v.x / v.w + 1) / 2 * this.w, (1 - v.y / v.w) / 2 * this.h] as const; }
@@ -145,7 +148,7 @@ export class Stage {
     }
     const w = end ? 0 : ss(.3, .7, t), studio = (k: 'moon' | 'fill' | 'strip') => A.studio[k].map((q, j) => mix(q, B.studio[k][j]!, w));
     this.paint({ i, j: i + 1, s, car, p, time, fade, moon: end ? ss(.3, 1, t) : t, city: e, moonUp: p.o.y > 20 ? -p.o.y / 1500 : -.002, studio, rolled: s, steer: Math.atan(3.6 * read(BEND, s + 2)) * 1.3,
-      wake: .5 * ss(.02, .25, t) * (1 - ss(.75, .98, t)) + (i === 0 && t < .2 ? .25 : 0), box: pit && near0(s) > -150 && near0(s) < -20 });
+      wake: .5 * ss(.02, .25, t) * (1 - ss(.75, .98, t)) + (i === 0 && t < .2 ? .25 : 0), box: pit && near0(s) > -150 && near0(s) < PIT.to });
   }
 
   /** Draws the car wherever a visitor has driven it. `dt`: seconds since the last picture, for the camera, which follows a little late. */
@@ -162,7 +165,7 @@ export class Stage {
     if (dt > 0) {
       // the floor touches down at top speed for a moment at a time, and wherever the car hits something
       const low = d.v > 34 && Math.sin(d.trip * .021) + Math.sin(d.trip * .057 + 1) > .55 ? 120 + (d.v - 34) * 38 : 0; this.bits.sparks(car, d.v, time, dt, low + (d.hit > 2.5 ? 700 : 0) + (kerb > .7 ? 60 : 0));
-      const slip = d.stay ? 95 * d.stay.slip : d.gas && d.v > .3 && d.v < 12 ? 1100 * (1 - d.v / 12) : d.brake && d.v > 22 ? 160 : 0; this.bits.smoke(car, d.v, time, dt, slip, !d.gas); }
+      const slip = d.stay ? 420 * d.stay.slip : d.gas && d.v > .3 && d.v < 12 ? 2600 * (1 - d.v / 12) : d.brake && d.v > 22 ? 160 : 0; this.bits.smoke(car, d.v, time, dt, slip, !d.gas); }
     S.uTime!.value = time; S.uCar!.value.set(car.x, car.z, car.c, car.s); S.uHead!.value = mix(1, .3, C.box);
     // behind the car, inside the walls, looking where the road goes as long as the car points that way
     const back = (tall ? 9.2 : 7.4) + .35 * C.fast + Math.max(-.9, Math.min(.6, C.push * .02)) - .14 * C.shift, ahead = tall ? 10 : 15, h = heading(s), along = Math.min(1, Math.max(0, (h[0] * car.c + h[1] * car.s - .5) / .4)) * mix(1, .3, C.box), dir = [Math.cos(C.a), Math.sin(C.a)] as const;
@@ -175,22 +178,25 @@ export class Stage {
     const beside0 = d.free && Math.abs(d.v) < 2.2 ? this.stops.findIndex(n => n.set && s - n.s > -50 && s - n.s < 34) : -1;
     C.rest = beside0 > 0 ? C.rest + dt : 0; if (beside0 > 0) C.at0 = beside0; C.look = Math.max(0, Math.min(1, C.look + (C.rest > .45 ? dt / 1.5 : -dt / .8))); const view = this.stops[C.at0]!, k0 = ss(0, 1, C.look);
     if (k0 > 0) { p = this.blend(p, this.pose(view.cam, this.frames[C.at0]!), k0); p.q.slerp(this.watch(p.o, car, tall ? 1.2 : 2.2), ss(0, .8, 1 - Math.abs(2 * k0 - 1)) * .6); S.uHead!.value = mix(S.uHead!.value, view.headlight, k0); }
-    // a visit to a garage: from behind the car to the lane, to watch it go in, then inside. It stays there while the car drives out, and walks after it
-    const y = d.stay, look = (k: number) => p.q.slerp(this.watch(p.o, car, .9), k); let indoors = 0;
-    if (y && y.part !== 'stop') {
-      const f = room(y.garage), film = FILM[this.layout], a = ss(0, 1.7, y.since), b = ss(2.1, 4.9, y.since), out = y.part === 'fire' ? ss(.1, FIRE, y.t) : y.part === 'out' ? 1 : 0, sway = .05 * Math.sin(time * .5) * b, still = film.inside;
-      const inside = this.pose({ ...still, o: [still.o[0] + sway, still.o[1] + .02 * Math.sin(time * .37), still.o[2] - sway * .6], sh: [still.sh[0] * (1 - out), mix(still.sh[1], 0, out)] }, f);
-      if (y.part !== 'out') { p = this.blend(this.blend(p, this.pose(film.watch, f), a), inside, b); look(ss(0, .7, 1 - Math.abs(2 * a - 1)) * .75 * (1 - b)); C.left = 0; } else C.stand = inside;
-      indoors = y.part === 'out' ? 1 - ss(.7, 1.6, y.t) : ss(.35, .85, y.pushed); S.uHead!.value *= 1 - a * (1 - ss(.6, 1.2, y.part === 'fire' ? y.t : y.part === 'out' ? 9 : 0));
+    // in a garage the driver looks out of the car. To leave, the view rises out of the seat, lets the car go from under it, and then follows it out
+    const y = d.stay; let indoors = 0, seat = 0, leds = 0;
+    if (y && y.part !== 'out') {
+      const fire = y.part === 'fire' ? y.t : 0, rise = ss(FIRE - .42, FIRE, fire), hum = fire ? .0016 * ss(.2, .45, fire) : 0, still = 1 - ss(0, .3, fire), up = .62 * rise + (this.seated ? 0 : .3), v = SEAT[this.layout];
+      const o: V3 = [EYE[0] + .004 * Math.sin(time * .5) * still + hum * Math.sin(time * 71), EYE[1] + up + .003 * Math.sin(time * .83) * still + hum * Math.sin(time * 97), .005 * Math.sin(time * .37) * still];
+      p = C.stand = this.pose({ o, t: [o[0] + 10, o[1] + 10 * v.look - 1.6 * rise, o[2] + .10 * Math.sin(time * .23) * still], f: v.f, sh: [this.layout === 'wide' && this.h <= 500 ? ASIDE * (1 - rise) : 0, v.sh * (1 - rise)] }, { x: d.x, z: d.z, c: car.c, s: car.s, k: 1 }); C.left = 0; C.door = room(y.garage);
+      seat = 1 - ss(FIRE - .30, FIRE - .08, fire); indoors = 1; leds = fire ? Math.min(1, ss(.15, .75, fire) + .001) : 0; S.uHead!.value *= ss(.25, .6, fire);
+    } else if (C.stand) {
+      // first out through the doors, then along the lane, and looking at the road in front of the car as long as the car is right below
+      C.left += dt / 1.9; const l = C.left, from = C.stand.o, to = p.o, f = C.door, dx = to.x - from.x, dz = to.z - from.z, along = ss(.30, 1, l) * (dx * f.c + dz * f.s), out = ss(.08, .82, l) * (dz * f.c - dx * f.s), front = 7 * (1 - ss(.15, .6, l)); from.y += dt * 1.1 * (1 - ss(0, .5, l)); p = this.blend(C.stand, p, ss(.12, 1, l));
+      p.o.x = from.x + along * f.c - out * f.s; p.o.z = from.z + along * f.s + out * f.c; p.q.slerp(this.watch(p.o, { x: d.x + front * car.c, z: d.z + front * car.s }, .9), ss(.02, .28, l) * (1 - ss(.55, 1, l))); indoors = 1 - ss(.35, .8, C.left); if (C.left >= 1) C.stand = null;
     }
-    if (C.stand && (!y || y.part === 'out')) { C.left += dt / 2.7; const k = ss(.12, 1, C.left); p = this.blend(C.stand, p, k); look(ss(0, .16, C.left) * (1 - ss(.55, 1, C.left))); if (C.left >= 1) C.stand = null; }
     // taking over from the scrolled drive: glide from where the camera was, unless that is far away
     if (C.from) { C.glide = Math.min(1, C.glide + dt / .9); const k = ss(0, 1, C.glide), rest: Pose = { ...C.from, o: C.from.o.clone().add(new T.Vector3(d.x - C.at[0], 0, d.z - C.at[1])) }; p = this.blend(rest, p, k); p.q.slerp(this.watch(p.o, car, tall ? 1.2 : 2.2), ss(0, .8, 1 - Math.abs(2 * k - 1)) * .7); if (C.glide >= 1) C.from = null; }
     const studio = (k: 'moon' | 'fill' | 'strip') => this.stops[0]!.studio[k].map((q, n) => mix(q, this.stops[pits]!.studio[k][n]!, C.box)).map((q, n) => mix(mix(q, view.studio[k][n]!, k0), RING[k][n]!, indoors));
     this.paint({ i, j, s, car, p, time, fade, moon: t, city: e, moonUp: -.002, studio, rolled: d.trip, steer: d.steer, wake: .5 * ss(8, 34, Math.abs(d.v)), box: d.box,
-      body: [C.push * .00042 - .004 * C.shift, C.side * .00062, .012 * rumble * Math.sin(time * 53)], red: d.limiter ? (Math.sin(time * 15) > 0 ? 1.15 : .25) : d.brake && d.v > 1 ? 1.45 : y && y.part !== 'stop' && y.part !== 'out' ? (y.part === 'fire' ? ss(.3, .5, y.t) : 1 - ss(0, .25, y.since)) : 1, rest: Math.max(k0, y && y.part !== 'stop' ? 1 : C.stand ? 1 - C.left : 0), spun: d.spun, stay: y });
+      body: [C.push * .00042 - .004 * C.shift, C.side * .00062, .012 * rumble * Math.sin(time * 53)], red: d.limiter ? (Math.sin(time * 15) > 0 ? 1.15 : .25) : d.brake && d.v > 1 ? 1.45 : 1, rest: Math.max(k0, C.stand ? 1 - C.left : 0), spun: d.spun, seat, leds });
   }
-  private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number; along: number; fresh: boolean; /** Where the camera stood in the garage the car is leaving, and how far it has walked after it. */ stand: Pose | null; left: number } = { on: false, along: 0, fresh: true, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1, stand: null, left: 0 };
+  private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number; along: number; fresh: boolean; /** Where the camera rose out of the car that is leaving its garage, and how far it has gone after it. */ stand: Pose | null; left: number; door: { c: number; s: number } } = { on: false, along: 0, fresh: true, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1, stand: null, left: 0, door: { c: 1, s: 0 } };
   /** The camera of the last picture. */
   private last: { p: Pose; x: number; z: number } | null = null;
   /** The scrolled lap takes the car over where it is: from there both the car and the camera glide to their places on it. */
@@ -199,7 +205,7 @@ export class Stage {
   /** The next `drive` starts afresh. Says whether the camera is close enough to glide there; if not, fade across. */
   takeOver(x = 1e9, z = 1e9) { const C = this.chaser, l = this.last; C.on = false; C.stand = null; C.from = null; C.glide = 1; this.bits.clear(); if (!l || Math.hypot(l.p.o.x - x, l.p.o.y - 2, l.p.o.z - z) > 90 || l.p.o.y > 20) return false; C.from = l.p; C.at = [l.x, l.z]; C.glide = 0; return true; }
 
-  private paint({ i, j, s, car, p, time, fade, moon, city, moonUp, studio, rolled, steer, wake, box, body = [0, 0, 0], red = 1, rest = 0, spun = 0, stay = null, world = 1, landing }: Painted) {
+  private paint({ i, j, s, car, p, time, fade, moon, city, moonUp, studio, rolled, steer, wake, box, body = [0, 0, 0], red = 1, rest = 0, spun = 0, seat = 0, leds = 0, world = 1, landing }: Painted) {
     const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', last = this.stops.length - 1, A = this.stops[i]!, B = this.stops[j]!; this.last = { p, x: car.x, z: car.z };
     const view = new T.Matrix4().compose(p.o, p.q, new T.Vector3(1, 1, 1)).invert(), asp = this.w / this.h, n = .12, far = 4000;
     // the car stays clear of the edges: on a narrow phone the picture slides over a little when it would not. Not while the driver has stopped to look at a project
@@ -216,15 +222,14 @@ export class Stage {
     const there = this.step.dots * world; this.ground.group.visible = this.sky.group.visible = world > 0; if (world > 0) this.ground.update(v, there); this.walls.update(cs, h[0] * look.x + h[1] * look.z, world > 0 ? high : 1e4, there); if (this.music) this.turned = (this.turned - Math.min(.1, Math.max(0, time - this.clock)) * 3.49) % (2 * Math.PI); this.clock = time; this.side?.update(v, there, world, this.turned);
     this.above.show(landing ? 0 : ss(22, 110, high)); this.landing?.update(landing?.grown ?? 1, landing?.all ?? 0, time, this.step.dots); this.sky.own.uAll.value = mix(A.city, B.city, city) * world; this.sky.own.uHigh.value = ss(20, 120, high); this.aimMoon(A.moon, B.moon, moon, moonUp, world);
     if (this.car) {
-      const c = this.car.own; this.car.group.visible = world > 0; c.uFade!.value = world; c.uMoon!.value.set(...studio('moon')).normalize(); c.uFill!.value.set(...studio('fill')).normalize(); c.uStudio!.value.set(...studio('strip'));
+      const c = this.car.own; this.car.group.visible = world > 0; this.car.look(seat, world); if (this.car.seat) { const q = this.car.seat.own; q.uLeds!.value = leds; q.uRuns!.value = leds > 0 ? 1 : 0; } c.uMoon!.value.set(...studio('moon')).normalize(); c.uFill!.value.set(...studio('fill')).normalize(); c.uStudio!.value.set(...studio('strip'));
       // the mast ahead sweeps its light over the car as it passes
       const q = near0(s) / MAST_GAP, d = (Math.round(q) - q) * MAST_GAP; c.uSweep!.value.set(d, 9, box ? -3 : 3, box ? .5 : .75);
       const ds = this.lastS === null ? 0 : rolled - this.lastS; // a wheel that turns too far between two pictures seems to stand still or run backwards, so the turn shown is held below that
       const turn = Math.abs(ds) < 20 ? ds / .335 : 0; this.roll += .30 * Math.tanh(turn / .30); this.lastS = rolled; c.uRoll!.value = this.roll % 6.28318;
       const extra = (spun - this.lastSpun) / .335; this.lastSpun = spun; this.rear += .30 * Math.tanh(Math.abs(extra) < 20 ? extra / .30 : 0); c.uRear!.value = this.rear % 6.28318;
       [Math.min(1, Math.abs(turn) / .12), Math.abs(turn) / (Math.abs(turn) + 2)].forEach((w, q) => { this.spin[q]! += (w - this.spin[q]!) * .3; }); c.uSpin!.value.set(...this.spin); c.uBody!.value.set(...body); c.uRed!.value = red; c.uSteer!.value = steer; c.uWake!.value = wake; this.car.update(this.step.dots); }
-    this.crews?.update(p.o, car, stay, time, there);
     this.finish.render(this.renderer, this.scene, this.cam3, this.step.glow, fade);
   }
-  dispose() { this.gone = true; for (const p of this.parts.values()) p.dispose(); this.moon?.dispose(); this.side?.dispose(); this.sky?.dispose(); this.above?.dispose(); this.landing?.dispose(); this.car?.dispose(); this.crews?.dispose(); this.walls.dispose(); this.ground.dispose(); this.finish.dispose(); this.bits.dispose(); this.renderer.dispose(); }
+  dispose() { this.gone = true; for (const p of this.parts.values()) p.dispose(); this.moon?.dispose(); this.side?.dispose(); this.sky?.dispose(); this.above?.dispose(); this.landing?.dispose(); this.car?.dispose(); this.walls.dispose(); this.ground.dispose(); this.finish.dispose(); this.bits.dispose(); this.renderer.dispose(); }
 }
