@@ -168,6 +168,8 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
       // from the landing page the camera comes straight down to a place, and it goes back up the same way. The finish is seen from high up itself, so that one fades
       if (to === 'landing') { if (here > 0 && here < 5) { under = here; f = startFollow(0); } } else if (i >= 0 && f.pos <= -.999 && i < 5) under = i;
       if (to === 'landing' || i >= 0) { scrollTo({ top: i < 0 ? 0 : tops[i]!, behavior: 'instant' }); read(); }
+      // the next project in a write-up: the drive rests, so the scene beside the text is changed at once
+      if (paused && i >= 0 && !wheel) { f = startFollow(i); under = 0; tell(); picture(1); }
     },
     pause() { paused = true; stop(); }, resume() { paused = false; run(); },
     destroy() { failed = true; stop(); off.abort(); stage.dispose(); },

@@ -11,7 +11,7 @@ import Landing from '../components/Landing.astro';
 import Screens from '../components/Screens.astro';
 import { GARAGES } from '../world/garages';
 import motion from '../ui/motion-early.js?raw';
-import { EMAIL, GARAGE_NAMES, GITHUB, HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, SUBLINE, TRACK_SOURCE, url } from '../data/site';
+import { EMAIL, GARAGE_NAMES, GITHUB, HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, START_ALT, SUBLINE, TRACK_SOURCE, url } from '../data/site';
 import { PHOTOS } from '../data/photos';
 import { SCREENS } from '../world/drive';
 const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
@@ -19,7 +19,7 @@ const long = (i: number) => `--len:${SCREENS[i]}`;
 /** What is written and hung beside the track in the 3D. */
 const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, ...Object.fromEntries(work.map((p) => [p.id, p.data.title])) }, more: MORE.map((m) => m.name), photos: PHOTOS.map((p) => url(`photos/${p.id}.webp`)) };
 ---
-<Base description={`${HEADLINE} ${SUBLINE}`} image="start" page="home">
+<Base description={`${HEADLINE} ${SUBLINE}`} image="start" alt={START_ALT} page="home">
   <script is:inline slot="head" set:html={motion} />
   <Bar home music />
   <button class="mini" type="button" data-map-open aria-haspopup="dialog" aria-label="Open the track menu"><TrackLines /></button>
@@ -35,7 +35,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, 
           <p class="hint"><span class="when-live">or scroll to drive <span aria-hidden="true">↓</span></span><span class="until-live">Getting the car ready…</span></p>
         </div>
       </div></div></div>
-      <div class="still" data-still><Still name="start" alt="A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead." sizes="max(100vw, 445px)" lap /></div>
+      <div class="still" data-still><Still name="start" alt={START_ALT} sizes="max(100vw, 445px)" lap /></div>
     </section>
 
     {work.map((p, i) => (

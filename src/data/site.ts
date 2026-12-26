@@ -10,6 +10,9 @@ export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? 'https://open
 /** Where lap times are shared, with a slash at the end. Empty: every visitor only sees their own. While the site runs on this computer it keeps them itself. */
 export const BOARD: string = import.meta.env.PUBLIC_BOARD ?? (import.meta.env.DEV ? '/api/laps/' : '');
 export const PIT_LINE = 'Who I am, some music, and a few smaller things I’ve built.';
+/** Width and height of the picture shown beside a shared link. */
+export const SHARE = [1200, 630] as const;
+export const START_ALT = 'A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead.';
 export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 
 export const HEADLINE = 'I’m looking for an AI and machine learning internship for summer 2027.';

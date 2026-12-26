@@ -1,7 +1,7 @@
 // The garages, from the page's side: the screen in front of the driver, the address, and how to get out again.
 import type { Report } from '../race/wheel';
 import { isGarage, type Garage } from '../world/garages';
-import { keepInside, one } from './dom';
+import { keepInside, one, over } from './dom';
 import type { Lap } from './lap';
 
 /** Milliseconds the screen takes to go up again; the same as in the styles. */
@@ -28,7 +28,7 @@ export function createGarages(home: string, lap: Lap) {
     if (id === now) return;
     const was = now; now = id;
     // the address names the garage while the visitor is there, so it can be shared, and the browser's own back button leads out of it
-    if (id && said() !== id) history[was ? 'replaceState' : 'pushState']({ garage: id }, '', `${home}pit-lane/#${id}`);
+    if (id && said() !== id) { const to = `${home}pit-lane/#${id}`; was ? history.replaceState({ ...history.state, garage: id }, '', to) : over({ garage: id }, to); }
     else if (!id && said()) history.back();
   }
   addEventListener('popstate', () => { const to = said(); if (now && !to) lap.wheel?.out(); else if (to && to !== now) enter(to); });

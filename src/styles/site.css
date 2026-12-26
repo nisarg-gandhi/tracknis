@@ -316,7 +316,7 @@ th:first-child { text-align: left; padding-left: 0; }
 .on :is(th, td) { color: var(--ink); font-weight: 500; }
 .write-end { margin-top: 16px; }
 .write-end p { font-size: 15px; }
-.next { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 20px; display: flex; justify-content: space-between; align-items: center; }
+.next { flex-wrap: wrap; gap: 4px 20px; margin-top: 28px; border-top: 1px solid var(--line); padding-top: 20px; display: flex; justify-content: space-between; align-items: center; }
 .next .lnk { font: 400 28px/1.2 var(--title); font-variation-settings: 'opsz' 9; text-decoration-thickness: 1px; }
 /* About me, in Nisarg's own words */
 .me { display: grid; gap: 14px; } .me p { color: var(--lead); } .me a { padding-block: 5px; color: var(--ink); text-decoration: underline 1px #7d786d; text-underline-offset: 4px; } .me a:hover { text-decoration-color: var(--ink); }
@@ -343,7 +343,7 @@ th:first-child { text-align: left; padding-left: 0; }
 .project main { padding: 90px 0 48px; }
 .banner { position: relative; margin: 0; }
 .banner > div { position: relative; overflow: hidden; }
-.banner img { width: 100%; height: clamp(210px, 32vw, 420px); object-fit: cover; }
+.banner img { width: 100%; height: clamp(210px, 32vw, 420px); object-fit: cover; object-position: 50% 75%; } .banner:is(.cifar-diffusion, .pit-lane) img { object-position: 50% 64%; }
 .banner figcaption { color: var(--soft); font-size: 15px; margin-top: 12px; }
 .panel .banner img { height: clamp(210px, 44svh, 460px); object-position: 62% 86%; }
 .panel .stylelens img { object-position: 60% 60%; }
@@ -486,9 +486,9 @@ th:first-child { text-align: left; padding-left: 0; }
     [data-stop] .lead { font-size: 16px; line-height: 1.4; margin: 8px 0 14px; max-width: 34em; }
     .more-laps { display: none; }
     .hint { min-height: 48px; display: flex; align-items: center; gap: 6px; }
-    .begin { gap: 0 8px; margin-bottom: 14px; }
+    .begin { gap: 8px; margin-bottom: 14px; }
     .begin .btn { padding: 0 18px; }
-    .begin .hint { width: 100%; }
+    .begin .hint { width: 100%; margin-top: -8px; }
     .end-head { bottom: 214px; padding-bottom: 0; background: linear-gradient(#0000, #000 24px); }
     .end-head h2 { font-size: clamp(22px, 6.9vw, 40px); letter-spacing: -.015em; }
     #finish .lead { display: none; }
@@ -548,10 +548,12 @@ th:first-child { text-align: left; padding-left: 0; }
   html[data-motion='on'] {
     .text { top: 72px; }
     #start .text { top: auto; bottom: 20px; }
-    #pit-lane .text { top: 84px; width: 38vw; }
+    #pit-lane .text { top: 72px; width: 38vw; }
+    #pit-lane .row { gap: 8px; } #pit-lane .btn { height: 44px; padding: 0 18px; }
     [data-stop] .lead { font-size: 16px; margin: 10px 0 12px; }
     .mini { width: 156px; bottom: 11px; }
-    .again { top: 50svh; }
+    .again { top: 78px; }
+    .more-laps { top: 138px; }
     &[data-drive] .mini { top: 58px; bottom: auto; }
   }
 }

@@ -35,9 +35,9 @@ export function createRace(lap: Lap, garages: Garages) {
 
   /** Called for every picture while driving, and with null when it ends. */
   function show(r: Report | null) {
-    const before = shown; shown = r; sound.hear(r); garages.show(r);
+    const before = shown; shown = r; sound.hear(r); if (r && !before) (document.activeElement as HTMLElement | null)?.blur(); garages.show(r);
     if (!r) { hud.hidden = true; result.hidden = true; delete root.dataset.drive; one('main').inert = isOpen(); down.clear(); return; }
-    if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); press(); }
+    if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); press(); }
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r.ms); else result.hidden = true; }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; const project = !!r.near && !isGarage(r.near), hint = project ? r.kmh >= 9 : r.ahead && !r.near; park.hidden = !hint; if (hint) set(park, park.dataset[project ? 'project' : 'pits']!); lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));

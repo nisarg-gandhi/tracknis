@@ -2,9 +2,10 @@
 import '../styles/site.css';
 import bodoni from '@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-opsz-normal.woff2?url';
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
-import { NAME, url } from '../data/site';
-interface Props { title?: string; description: string; image?: string; noindex?: boolean; page: string }
-const { title, description, image, noindex, page } = Astro.props;
+import { NAME, SHARE, url } from '../data/site';
+/** `image`: the still that is shown beside a shared link, with `alt` in words. */
+interface Props { title?: string; description: string; image?: string; alt?: string; noindex?: boolean; page: string }
+const { title, description, image, alt, noindex, page } = Astro.props;
 const full = title ? `${title} · ${NAME}` : NAME;
 const abs = (p: string) => new URL(p, Astro.site).href;
 ---
@@ -18,10 +19,20 @@ const abs = (p: string) => new URL(p, Astro.site).href;
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={abs(Astro.url.pathname)} />}
     <meta property="og:title" content={full} />
     <meta property="og:description" content={description} />
-    {image && <meta property="og:image" content={abs(url(`stills/${image}-wide-1600.webp`))} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={NAME} />
+    {!noindex && <meta property="og:url" content={abs(Astro.url.pathname)} />}
+    {image && <Fragment>
+      <meta property="og:image" content={abs(url(`share/${image}.jpg`))} />
+      <meta property="og:image:width" content={`${SHARE[0]}`} />
+      <meta property="og:image:height" content={`${SHARE[1]}`} />
+      <meta property="og:image:alt" content={alt} />
+      <meta name="twitter:card" content="summary_large_image" />
+    </Fragment>}
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={url('apple-touch-icon.png')} />
     <link rel="preload" href={bodoni} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={geist} as="font" type="font/woff2" crossorigin />
     <slot name="head" />

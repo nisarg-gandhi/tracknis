@@ -13,6 +13,8 @@
   }
   var wanted = choice === 'on' || (choice !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches);
   if (wanted && webgl2()) root.setAttribute('data-motion', 'on');
+  // where the visitor is, until the page's own script says so: the small map belongs to the stops after the landing page
+  if (!location.hash) root.setAttribute('data-now', 'landing');
   window.canMove = webgl2;
   window.lapPictures = function (picture) {
     var on = root.getAttribute('data-motion') === 'on';

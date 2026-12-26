@@ -1,4 +1,4 @@
-import { all, keepInside, moving, one, overlay, plain, root } from './dom';
+import { all, keepInside, moving, one, over, overlay, plain, root } from './dom';
 import { isStop, type StopId } from '../data/stops';
 import { pitShown } from './pit';
 
@@ -44,7 +44,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void, garage: (i
     try {
       const page = await get(slug);
       if (mine !== asked) return;
-      if (push) history.pushState({ panel: slug, depth: (saved().depth ?? 0) + 1, part } satisfies Saved, '', address(slug) + (part && `#${part}`));
+      if (push) over({ panel: slug, depth: (saved().depth ?? 0) + 1, part } satisfies Saved, address(slug) + (part && `#${part}`));
       const wasOpen = !box.hidden;
       box.innerHTML = page.html;
       box.prepend(one('.write-top', box)); // stays at the top, over the picture and over the text

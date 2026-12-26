@@ -286,7 +286,7 @@ test.describe('pit lane', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('.photos :is(a, button)')).toHaveCount(0);
     const published = files().filter((f) => f.startsWith('photos') && f.endsWith('.webp')); expect(published.length).toBe(2);
     for (const f of published) { const m = await sharp(`${OUT}/${f}`).metadata(); expect(m.exif).toBeUndefined(); expect(Math.max(m.width!, m.height!)).toBeLessThanOrEqual(960); }
-    expect(files().filter((f) => f.endsWith('.jpg'))).toEqual([]);
+    expect(files().filter((f) => /\.jpe?g$/i.test(f) && !f.startsWith('share/'))).toEqual([]);
   });
 });
 
@@ -296,8 +296,8 @@ test.describe('at the wheel', () => {
     const w = window as never as Record<string, unknown>, calls: string[] = [];
     let report: object | null = null;
     w.calls = calls;
-    w.testLap = async () => ({ mountLap: async (o: { onWheel(r: object | null): void; from?: number }) => {
-      w.from = o.from;
+    w.testLap = async () => ({ mountLap: async (o: { onWheel(r: object | null): void; onStop(id: string): void; from?: number }) => {
+      w.from = o.from; w.stop = o.onStop;
       w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, gear: 1, ...report, ...r }));
       const say = (name: string, r?: object | null) => (a?: unknown) => { calls.push(a === undefined ? name : `${name} ${a}`); if (r !== undefined) (w.tell as (r: object | null) => void)(r); };
       return { goTo: say('goTo'), pause() {}, resume() {}, destroy() {}, wheel: { take: (timed?: boolean) => say(timed ? 'take timed' : 'take', { phase: timed ? 'lights' : 'free' })(), press: (p: unknown) => { w.pressed = p; }, timed: say('timed', { phase: 'lights' }), free: say('free', { phase: 'free' }), reset: say('reset'), leave: say('leave', null), out: say('out', { phase: 'free', garage: null }), box: (id: string) => { calls.push(`box ${id}`); }, tape: () => [40, 5] } };
@@ -365,6 +365,29 @@ test.describe('at the wheel', () => {
     await page.goBack(); await expect(screen(page, 'Photos')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box photos', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
     await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box photos', 'out', 'box photos']);
   });
+  test('a garage entered with a click has the keyboard, and a refresh there or in a write-up begins at the top of its own page', async ({ page }) => {
+    const y = () => page.evaluate(() => Math.round(scrollY)), down = async () => { await expect(page.locator('.banner')).toBeVisible(); await page.waitForTimeout(400); return y(); };
+    await page.goto('/#stylelens'); await live(page); await page.evaluate(() => (window as never as { stop(id: string): void }).stop('stylelens')); await page.locator('#stylelens').getByRole('link').click(); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await page.reload(); expect(await down()).toBe(0);
+    await expect.poll(() => page.evaluate(() => history.scrollRestoration)).toBe('auto'); await page.evaluate(() => scrollTo(0, 300)); await page.reload(); await expect.poll(y).toBe(300);
+    await page.goBack(); await live(page); await expect.poll(() => top(page, 'stylelens')).toBe(0);
+    await page.locator('nav').getByRole('link', { name: 'About me' }).click(); await inside(page, 'about'); await expect(screen(page, 'About me').getByRole('heading', { name: 'About me' })).toBeFocused();
+    await inside(page, 'workshop'); await expect(page).toHaveURL('/pit-lane/#workshop'); await page.reload(); const title = page.locator('#workshop h2'); await expect(title).toBeInViewport(); await page.waitForTimeout(400); await expect(title).toBeInViewport();
+    await page.goBack(); await live(page); await expect(page).toHaveURL('/#stylelens'); await expect.poll(() => top(page, 'stylelens')).toBe(0);
+  });
+  test('no two things to press lie on or against each other', async ({ page }) => {
+    const close = () => page.evaluate(() => {
+      // of the small map only the drawing counts, and that is allowed to come closer
+      const box = (e: HTMLElement) => { if (!e.matches('.mini')) return e.getBoundingClientRect(); const r = e.firstElementChild!.getBoundingClientRect(); return new DOMRect(r.x + 3, r.y + 3, r.width - 6, r.height - 6); };
+      const all = [...document.querySelectorAll<HTMLElement>('a[href], button')].filter((e) => !e.closest('.me p, .credit') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => [e.textContent!.trim() || e.getAttribute('aria-label'), box(e)] as const).filter(([, r]) => r.width > 1 && r.bottom > 0 && r.top < innerHeight), out: string[] = [];
+      all.forEach(([a, r], i) => all.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right + 3 && q.left < r.right + 3 && r.top < q.bottom + 3 && q.top < r.bottom + 3) out.push(`${a} / ${b}`); })); return out;
+    });
+    for (const [width, height] of [[1440, 810], [1280, 720], [820, 1180], [844, 390], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height }); await page.goto('/'); await live(page);
+      for (const id of ['start', 'serving-labs', 'pit-lane', 'finish']) { await page.evaluate((id) => { document.getElementById(id)!.scrollIntoView(); (window as never as { stop(id: string): void }).stop(id); }, id); await page.waitForTimeout(650); expect(await close(), `${id} at ${width} x ${height}`).toEqual([]); }
+      await page.goto('/work/stylelens/'); await page.locator('.next').scrollIntoViewIfNeeded(); expect(await close(), `the end of a project at ${width} x ${height}`).toEqual([]);
+      const [word, link] = await Promise.all([page.locator('.next .soft').boundingBox(), page.locator('.next a').boundingBox()]); expect(link!.x > word!.x + word!.width + 7 || link!.y > word!.y + word!.height, `next project at ${width}`).toBe(true);
+    }
+  });
   for (const [id, name] of [['about', 'About me'], ['music', 'Music'], ['workshop', 'Workshop']] as const) test(`the ${name} screen fits every window, with the way out always in sight`, async ({ page }) => {
     await page.goto('/'); await live(page); await page.keyboard.press('w');
     for (const [width, height] of [[1440, 810], [1280, 720], [1000, 700], [768, 1024], [844, 390], [390, 844], [320, 568]] as const) {
@@ -408,6 +431,7 @@ test.describe('at the wheel', () => {
   test('the landing page waits until the track is ready, and a reload begins there again', async ({ page }) => {
     await page.addInitScript(() => { const w = window as never as { testLap: () => Promise<unknown>; go: () => void }, soon = w.testLap; const wait = new Promise<void>((ok) => { w.go = ok; }); w.testLap = async () => { await wait; return soon(); }; });
     const go = () => page.evaluate(() => (window as never as { go(): void }).go()), y = () => page.evaluate(() => Math.round(scrollY)), from = () => page.evaluate(() => (window as never as { from: unknown }).from);
+    await page.route('**/*.js', () => {}); await page.goto('/', { waitUntil: 'commit' }); await expect(page.getByText('Getting the track ready')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden(); await page.unroute('**/*.js');
     await page.goto('/'); await page.mouse.move(400, 400); await page.mouse.wheel(0, 2500); await page.waitForTimeout(300); expect(await y()).toBe(0); await expect(page.getByText('Getting the track ready')).toBeVisible();
     await go(); await live(page); expect(await from()).toBe(-1); await page.mouse.wheel(0, 2500); await expect.poll(y).toBeGreaterThan(2000);
     await page.reload(); await page.waitForTimeout(300); expect(await y()).toBe(0); await go(); await live(page); expect(await from()).toBe(-1);
@@ -546,6 +570,13 @@ test('what is published is right', async () => {
     for (const mail of t.match(/[\w.+-]+@[a-z\d-]+(\.[a-z\d-]+)*\.[a-z]{2,}/gi) ?? []) expect(mail, f).toBe('nisarggandhi.me@gmail.com');
     expect(t, f).not.toMatch(/night[ -]?lap/i);
     if (f.endsWith('.html')) expect(t, f).not.toMatch(/moon[ -]crossing/i);
+  }
+  // a link sent to someone shows a picture that every app can read, and the site has an icon where drawings in SVG are not taken
+  for (const page of ['', 'work/serving-labs/', 'work/stylelens/', 'work/cifar-diffusion/', 'pit-lane/']) {
+    const t = readFileSync(`${OUT}/${page}index.html`, 'utf8'), of = (p: string) => t.match(new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)"`))?.[1], picture = of('og:image')!;
+    expect(picture, page).toMatch(/^https?:\/\/.*\/share\/[\w-]+\.jpg$/); expect(await sharp(`${OUT}${new URL(picture).pathname}`).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 }); expect(readFileSync(`${OUT}${new URL(picture).pathname}`).length).toBeLessThan(300_000);
+    expect(of('og:url'), page).toMatch(new RegExp(`/${page}$`)); expect([of('og:type'), of('og:site_name'), of('twitter:card'), of('og:image:width'), of('og:image:height')]).toEqual(['website', 'Nisarg Gandhi', 'summary_large_image', '1200', '630']); expect(of('og:image:alt'), page).toBeTruthy();
+    const icon = t.match(/<link rel="apple-touch-icon" href="([^"]+)"/)![1]!; expect(await sharp(`${OUT}${icon}`).metadata()).toMatchObject({ format: 'png', width: 180, height: 180, hasAlpha: false });
   }
   const html = readFileSync(`${OUT}/index.html`);
   const size = [html, ...files().filter((f) => f.endsWith('.css')).map((f) => readFileSync(`${OUT}/${f}`))].reduce((a, b) => a + gzipSync(b).length, 0)

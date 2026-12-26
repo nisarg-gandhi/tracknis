@@ -1,5 +1,5 @@
 import { STOPS, isStop, type Place, type StopId } from '../data/stops';
-import { all, isOpen, moving, one, plain, root } from './dom';
+import { all, isOpen, moving, one, ownPlace, plain, root } from './dom';
 import { createGarages } from './garage';
 import { createLanding } from './landing';
 import { createLap } from './lap';
@@ -129,6 +129,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 label();
+ownPlace();
 // A reload begins again on the landing page, unless the address names a stop. Going back in history still returns to the old place.
 const again = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
 if (moving() && again && !location.hash) scrollTo({ top: 0, behavior: 'instant' });
