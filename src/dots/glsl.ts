@@ -8,7 +8,9 @@ uniform float uF, uPx, uDens, uTime, uSize; // focal length in u, device px per 
 uniform vec4 uPtr;                            // pointer, in device px from the bottom left, and its strength
 uniform sampler2D tNoise, tFbm;
 uniform mat4 uPast;                           // the camera a moment ago
-#ifdef LINES
+#ifdef SURFACE
+#define DOT 0
+#elif defined(LINES)
 #define DOT (gl_VertexID>>1)
 #else
 #define DOT gl_VertexID
@@ -44,7 +46,7 @@ void still(vec4 clip,vec2 d,float a,float r,float most){
 #endif
 }
 /** Ground with hardly any light on it stays black. A few dots here and there only look like dirt. */
-float clean(float l){return l*s_(0.,.16,l);}
+float clean(float l){return l*s_(.015,.18,l);}
 /** l: light 0..1, xi: this dot's own number, cand: candidates per square u here. Shows about l*uDens dots per square u. */
 float shown(float l,float xi,float cand){float k=min(.66,l)*uDens/max(cand,1e-6);return clamp((k-xi)/(xi*.18+.006),0.,1.);}
 float ink(float l){return .42+.58*min(1.,l*1.25)*(.95+.05*rnd(1));}
@@ -102,19 +104,20 @@ float pitFloor(float x,float s,float t,vec3 rd,int n){vec3 B=bayAt(s);float i=B.
   // the box, and in it a line for the front wheels with a short one for the nose
   if(own){float u=g+1.8,bx=max(abs(u)-3.3,abs(x-4.2)-1.45);l+=s_(.07+aa,.03,abs(bx))*.5;l+=max(s_(.08+aa,.04,abs(u-1.8))*step(abs(abs(x-4.2)-.8),.42),s_(.08+aa,.04,abs(x-4.2))*step(abs(u-2.6),.62))*.6;}
   return l;}
+// The surface is kept low and the painted lines clear, so it reads as a road and not as a field of white specks.
 float roadLight(vec3 p,Spot r,vec3 rd,float t){float off=r.off,ad=abs(off),s=r.s,aa=.0022*t;vec4 w=texelFetch(tPath,ivec2(r.i,1),0),f=texelFetch(tPath,ivec2(r.i,2),0);
   float wall=off<0.?w.g:w.b;bool hall=off<-8.4&&s>uPits.x-48.&&s<uPits.y+34.;if(ad>wall+.3&&!hall)return -1.;
-  float P=pool(s)*(f.g>1.?1.:.25),I=beamAt(p),far=exp(-t*.0035);
+  float P=pool(s)*(f.g>1.?1.:.25),I=beamAt(p)*.14,far=exp(-t*.0035);
   if(hall&&s>uPits.x&&s<uPits.y)return pitFloor(off+uPits.z,s,t,rd,r.i)+I*.16;if(off<-25.)return -1.;
   float grain=.35+1.25*s_(.35,.75,vnoise(vec2(s*.12,off*9.)))*mix(1.,.5,s_(20.,60.,t)),fine=.6+.8*vnoise(p.xz*3.1);
   if(ad>5.75){ // kerbs, then the strip of concrete before the wall
     float k=off<0.?f.b:f.a,kerb=step(ad,6.95)*s_(.25,.55,k);float stripe=step(.5,fract(s/2.6));
-    return mix((.024+.15*P*exp(-pow(ad-7.,2.)*.05))*fine+I*.10,(.05+stripe*(.34+.36*P))*mix(1.,.8,s_(60.,200.,t))+I*stripe*1.3,kerb);}
-  float l=(.015+.125*P*exp(-(off-1.5)*(off-1.5)/46.))*(.45+.6*grain);
-  float line=w.a;l+=(exp(-pow((off-line-.78)/.30,2.))+exp(-pow((off-line+.78)/.30,2.)))*.034*grain*(.4+P); // rubber laid down by the tyres
+    return mix((.012+.075*P*exp(-pow(ad-7.,2.)*.05))*fine+I*.10,(.05+stripe*(.34+.36*P))*mix(1.,.8,s_(60.,200.,t))+I*stripe*1.3,kerb);}
+  float l=(.015+.125*P*exp(-(off-1.5)*(off-1.5)/46.))*(.23+.3*grain);
+  float line=w.a;l+=(exp(-pow((off-line-.78)/.30,2.))+exp(-pow((off-line+.78)/.30,2.)))*.017*grain*(.4+P); // rubber laid down by the tyres
   l+=s_(.05+aa,.01,abs(fract(s/13.+.5)-.5)*13.)*.030*far; // joints in the surface
-  if(f.g>1.&&(s<uLine-66.||s>uLine+9.))l+=s_(.11+aa,.05,abs(ad-1.87))*step(fract(s/9.)*9.,4.)*(.27+.20*P)*(.55+.45*grain)*mix(1.,.5,s_(60.,200.,t)); // lane markings, worn: these are public roads the rest of the year
-  l+=s_(.13+aa,.06,abs(ad-5.45))*(.34+.22*P)*mix(1.,.6,s_(80.,300.,t));
+  if(f.g>1.&&(s<uLine-66.||s>uLine+9.))l+=s_(.11+aa,.05,abs(ad-1.87))*step(fract(s/9.)*9.,4.)*(.40+.30*P)*(.55+.45*grain)*mix(1.,.5,s_(60.,200.,t)); // lane markings, worn: these are public roads the rest of the year
+  l+=s_(.13+aa,.06,abs(ad-5.45))*(.50+.32*P)*mix(1.,.6,s_(80.,300.,t));
   if(s>uLine-62.&&s<uLine+.8){float q=uPole.y-s,j=floor(q/8.),g=q-j*8.,x=off-(mod(j,2.)<.5?uPole.x:-uPole.x);l+=step(0.,q)*(s_(.10+aa,.05,abs(g))*step(abs(x),1.25)+s_(.08+aa,.04,abs(abs(x)-1.2))*step(g,1.5))*.55;
     float d=s-uLine;if(abs(d)<.8)l=mix(.02,.85,mod(floor(off/.4)+floor(d/.4),2.));}
   vec2 q=toCar(p.xz);l+=uHead*(.05*exp(-length(q-vec2(-2.9,0.))*1.2)+.05*pow(max(dot(reflect(rd,vec3(0,1,0)),normalize(vec3(uGlint.x,.2,uGlint.y))),0.),24.)*(.4+grain)*uGlint.w);
@@ -125,7 +128,7 @@ float underCar(vec3 p){vec2 q=abs(toCar(p.xz)-vec2(.2,0.))-vec2(2.5,.75);return 
 float groundLight(vec3 p,Spot r,vec3 rd,float t){float l=-1.;if(r.off>-30.6&&r.off<15.5)l=roadLight(p,r,rd,t);
   if(l<0.){float e=dot(p.xz,uBay.xy);l=(e>uBay.z-40.?bay(p,e,t):land(p.xz,t)*2.4)+beamAt(p)*.05;}
   float lm=lampLight(p);if(lm>0.)l+=lm*(.55+.9*fbm(p.xz*vec2(.37,.8)));
-  l*=underCar(p);if(uHead>.01)l+=beam(p,t)*.060*uHead;return l;}
+  l*=underCar(p);if(uHead>.01)l+=beam(p,t)*.006*uHead;return l;}
 `;
 
 /** Light on the car. Works in the car's own space. */

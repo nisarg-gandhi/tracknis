@@ -48,7 +48,7 @@ void main(){vec2 q=aUv*uTile;q+=uTile*floor((uSnap-q)/uTile+.5);vec3 p=vec3(q.x,
 #endif
  float rho=0.,mine=0.;for(int i=0;i<${TILES.length};i++){vec2 d=abs(q-uLev[i].xy)/uLev[i].z;float e=1.-s_(.72,.86,max(d.x,d.y));rho+=uRho[i]*e;if(i==uMine)mine=e;}
  float xi=aXi/uCount,cand=rho*clip.w*clip.w*clip.w/(uF*uF*uCam.y);if(xi*cand>.72*uDens*mine){hide();return;}
- vec3 v=p-uCam;float t=length(v);float l=clean(groundLight(p,spot(q),v/t,t));float a=shown(l*mine,xi,cand);clip.z-=.0004*clip.w;still(clip,d_,a*ink(l),dotR(l),90.);}`, mesh = new RangePoints(g, dotMaterial(shared, own, code), GRID * GRID);
+ vec3 v=p-uCam;float t=length(v);float l=clean(groundLight(p,spot(q),v/t,t));l*=mix(s_(.09,.24,l),1.,s_(.5,.9,uCam.y));float a=shown(l*mine,xi,cand);clip.z-=.0004*clip.w;still(clip,d_,a*ink(l),dotR(l),90.);}`, mesh = new RangePoints(g, dotMaterial(shared, own, code), GRID * GRID);
       let lines: RangePoints | undefined; if (tile <= LINED) { const t = twice(n), q = new T.BufferGeometry(); q.setAttribute('aUv', t.uv); q.setAttribute('aXi', t.xi); q.setDrawRange(0, n * 2); lines = new RangePoints(q, dotMaterial(shared, own, code, undefined, true), GRID * GRID).asLines(); this.group.add(lines); }
       this.levels.push({ mesh, lines, tile, count: n, own, first: k.first, size: k.size }); this.group.add(mesh);
     });

@@ -7,6 +7,7 @@ import { STOPS, isStop } from '../../src/data/stops';
 import { workSchema } from '../../src/data/work-schema';
 import { HOLD } from '../../src/world/drive';
 import { SONGS } from '../../src/data/songs';
+import { EACH, dust } from '../../src/world/landing';
 import { drivenAt, progressAt, scrollAt, settle, textOpacity } from '../../src/ui/progress';
 
 const dir = 'src/content/work/';
@@ -57,6 +58,9 @@ describe('scroll arithmetic', () => {
   });
   it('names each song once, with a YouTube id and a length', () => {
     expect(new Set(SONGS.map((s) => s.id)).size).toBe(SONGS.length); expect(new Set(SONGS.map((s) => s.name)).size).toBe(SONGS.length); for (const s of SONGS) { expect(s.id).toMatch(/^[\w-]{11}$/); expect(s.time).toMatch(/^\d+:[0-5]\d$/); expect(s.by).not.toBe(''); }
+  });
+  it('draws the same track out of dust at every visit, and a thinner one for phones', () => {
+    const a = dust(), b = dust(0.6); expect(a.length % EACH).toBe(0); expect(a.length / EACH).toBeGreaterThan(150000); expect(a.length / EACH).toBeLessThan(210000); expect(b.length / a.length).toBeCloseTo(0.6, 1); expect(a.every(Number.isFinite)).toBe(true); expect(dust().slice(0, 600)).toEqual(a.slice(0, 600));
   });
   it('knows its stops', () => { expect(isStop('finish')).toBe(true); expect(isStop('toString')).toBe(false); });
 });

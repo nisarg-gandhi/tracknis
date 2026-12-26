@@ -127,13 +127,13 @@ html[data-motion='on'] {
   .mini { display: block; transition: opacity .3s; }
   &:is([data-now='finish'], [data-now='landing']) .mini { opacity: 0; visibility: hidden; }
   .landing { height: calc(var(--len) * 100svh); }
-  /* the picture shows until the live one is there */
-  .landing[data-current] { --still: 1; } &[data-lap='live'] .landing { --still: 0; }
+  /* no picture while the track loads: it would lie over the words, and the track draws itself */
+  .landing .still { display: none; }
   .landing .pin { position: fixed; inset: 0; opacity: 1; pointer-events: none; }
   .landing .pin > * { pointer-events: none; } .landing .pin :is(a, button) { pointer-events: auto; }
   .landing:not([data-current]) .pin, &[data-below] .landing .pin { visibility: hidden; }
   .view { position: absolute; inset: 0; }
-  .card, .down { position: absolute; bottom: 46px; opacity: var(--clear, 1); }
+  .card, .down { position: absolute; bottom: 46px; } &[data-lap='live'] :is(.card, .down) { opacity: var(--clear, 1); }
   .card { left: var(--edge); width: min(460px, 60vw); }
   .card::before { content: ''; position: absolute; z-index: -1; inset: -20px -30px; background: #000a; filter: blur(22px); }
   .down { right: var(--edge); height: 48px; display: flex; align-items: center; }

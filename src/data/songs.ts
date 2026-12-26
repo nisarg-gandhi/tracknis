@@ -1,11 +1,12 @@
 /** What plays in the music garage, whole, from YouTube. `id` is the part after "watch?v=" in a video's address: use the artist's own upload.
- *  The first five are Nisarg's. The rest come from Formula 1's own playlist, for now. */
+ *  The first six are Nisarg's. The rest come from Formula 1's own playlist, for now. */
 export const SONGS = [
   { id: 'hmoKkjG7gmw', name: '7', by: 'Arctic Monkeys', time: '2:09' },
   { id: 'x47TgeRJtH0', name: 'Reflections', by: 'The Neighbourhood', time: '4:06' },
   { id: '_G0WKkjgNU4', name: 'It’s Not Living (If It’s Not With You)', by: 'The 1975', time: '4:14' },
   { id: 'whbczRUgYQw', name: 'Lose My Mind', by: 'Don Toliver and Doja Cat', time: '3:30' },
   { id: 'pAgnJDJN4VA', name: 'Back In Black', by: 'AC/DC', time: '4:14' },
+  { id: '9leAwpph-xs', name: 'Last Thing You Need', by: 'Morgan Wallen', time: '3:16' },
   { id: '5f3sMmdG2sg', name: 'Sunshine', by: 'Jungle', time: '4:01' },
   { id: 'Y9oQFpblqzM', name: 'Mother Never Told You', by: 'Royal Blood', time: '3:00' },
   { id: 'lWNxWy012Ro', name: 'Marianne', by: 'Fontaines D.C.', time: '3:43' },

@@ -23,11 +23,20 @@ const flight = (p: Page, ms: number) => p.evaluate(ms => new Promise<number[][]>
 const side = (p: Page) => p.evaluate(() => { const st = (window as any).lab.stage, c = st.shared.uCar.value, o = st.last.p.o, x = o.x - c.x, z = o.z - c.y; return (x * c.z + z * c.w) / Math.hypot(x, z); });
 test('the landing page shows the car from the front, and Start the lap goes round behind it', async ({ page }) => {
   const begin = page.locator('#landing').getByRole('link', { name: 'Start the lap' });
-  await page.goto('/'); await live(page); await at(page, 'landing'); await expect(begin).toBeVisible(); expect(await side(page)).toBeGreaterThan(.8); expect(await lit(page)).toBeGreaterThan(.05);
+  await page.goto('/'); await live(page); await at(page, 'landing'); await expect(begin).toBeVisible({ timeout: 12_000 }); expect(await side(page)).toBeGreaterThan(.8); expect(await lit(page)).toBeGreaterThan(.05);
   await begin.click(); await at(page, 'start', 5000); await expect.poll(() => side(page), { timeout: 5000 }).toBeLessThan(-.8); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible();
   // it goes back the same way. A project is too far from here, so the picture fades across, both ways
   await page.locator('.name').click(); await at(page, 'landing', 5000); await expect.poll(() => side(page), { timeout: 6000 }).toBeGreaterThan(.8);
   await page.locator('nav').getByRole('link', { name: 'Work' }).click(); await at(page, 'serving-labs', 3000); await page.locator('.name').click(); await at(page, 'landing', 3000); await expect(begin).toBeVisible(); expect(await side(page)).toBeGreaterThan(.8); expect(errors).toEqual([]); });
+test('the page opens on the track drawing itself, and the camera comes down to the car without a jump', async ({ page }) => {
+  // the dust is there and moves while the car is still on its way
+  let send = () => {}; const held = new Promise<void>(ok => { send = ok; }); await page.route('**/lap/car.bin', async r => { await held; await r.continue(); }); await page.goto('/'); const words = page.getByText('Getting the track ready…'), begin = page.locator('#landing').getByRole('link', { name: 'Start the lap' });
+  await expect.poll(() => lit(page), { timeout: 12_000 }).toBeGreaterThan(.02); await expect(words).toBeVisible(); await expect(begin).toBeHidden(); await expect(page.locator('html')).not.toHaveAttribute('data-lap', 'live');
+  send(); await live(page); await expect(words).toBeHidden(); const path = await flight(page, 7500); await expect(begin).toBeVisible({ timeout: 8000 }); expect(path[0]![1]).toBeGreaterThan(150); expect(path.at(-1)![1]).toBeLessThan(2); expect(await side(page)).toBeGreaterThan(.8);
+  // never faster than twice its usual pace, and it only ever comes down
+  const v = path.slice(1).map((p, i) => Math.hypot(p[0]! - path[i]![0]!, p[1]! - path[i]![1]!, p[2]! - path[i]![2]!)), far = v.reduce((a, b) => a + b); expect(Math.max(...v)).toBeLessThan(far * .06); for (let i = 1; i < path.length; i++) expect(path[i]![1]! - path[i - 1]![1]!).toBeLessThan(1.5);
+  // it is for the first time only
+  await begin.click(); await at(page, 'start', 5000); await page.locator('.name').click(); await at(page, 'landing', 5000); expect(Math.max(...(await flight(page, 1500)).map(p => p[1]!))).toBeLessThan(6); expect(errors).toEqual([]); });
 /** Two pictures one after the other, 1/60 s apart, at a place on the lap while the car goes at `speed` times its own: how much of the light on the road is somewhere else in the second. */
 const change = (p: Page, place: number, speed: number) => p.evaluate(([place, speed]) => { const { stage, stop, seconds } = (window as any).lab; stop(); const c = stage.renderer.domElement as HTMLCanvasElement, k = new OffscreenCanvas(c.width, c.height).getContext('2d', { willReadFrequently: true })!, pics: Uint8ClampedArray[] = [];
   for (let n = -12; n <= 1; n++) { stage.draw(place! + speed! * n / 60 / seconds[Math.floor(place!)], 5 + n / 60); if (n >= 0) { k.drawImage(c, 0, 0); pics.push(k.getImageData(0, c.height >> 1, c.width, c.height >> 1).data); } }

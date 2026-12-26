@@ -256,7 +256,7 @@ test.describe('pit lane', () => {
   });
   test('the record in the header opens the songs, and a song fades before it changes or rests', async ({ page }) => {
     await quiet(page); await lapMode(page); await page.goto('/'); const { html, film, disc, tunes } = parts(page), song = (name: string) => tunes.getByRole('button', { name });
-    await expect(tunes).toBeHidden(); await disc.click(); await expect(tunes).toContainText('14 songs'); await expect(song('Play music')).toBeFocused(); await expect(tunes.getByRole('listitem')).toHaveCount(14); await expect(tunes.getByRole('listitem').nth(4)).toHaveText('Back In Black AC/DC'); expect(await axe(page)).toEqual([]);
+    await expect(tunes).toBeHidden(); await disc.click(); await expect(tunes).toContainText('15 songs'); await expect(song('Play music')).toBeFocused(); await expect(tunes.getByRole('listitem')).toHaveCount(15); await expect(tunes.getByRole('listitem').nth(4)).toHaveText('Back In Black AC/DC'); await expect(tunes.getByRole('listitem').nth(5)).toHaveText('Last Thing You Need Morgan Wallen'); expect(await axe(page)).toEqual([]);
     await song('Play music').click(); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(html).toHaveAttribute('data-playing', ''); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect.poll(() => volume(page)).toBe(100);
     await song('Next song').click(); await expect(tunes.getByRole('heading')).toHaveText('Reflections'); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(film).toHaveAttribute('title', 'x47TgeRJtH0'); await expect.poll(() => volume(page)).toBe(100);
     await song('Song before').click(); await song('Song before').click(); await expect(film).toHaveAttribute('title', 'IXA6bQsVNjs'); await expect(tunes.getByRole('heading')).toHaveText('Nicole Kidman');
@@ -360,7 +360,7 @@ test.describe('at the wheel', () => {
   });
   test('songs are chosen on the screen of the music garage and play on, and the next garage or the way out is one press away', async ({ page }) => {
     await quiet(page); await page.goto('/#stylelens'); await live(page); const html = page.locator('html');
-    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(14);
+    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(15);
     await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Side projects' }).click(); expect(await calls(page)).toEqual(['box music', 'box projects']); await expect(music).toBeHidden(); await inside(page, 'projects'); await expect(screen(page, 'Side projects').getByRole('link', { name: 'micrograd-cpp' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#projects');
     await page.goBack(); await expect(screen(page, 'Side projects')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box projects', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
     await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box projects', 'out', 'box projects']);
@@ -524,10 +524,15 @@ test.describe('the landing page', () => {
   test('one touch starts the lap on a phone', async ({ browser }) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await arrive(page); await begin(page).tap(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await c.close();
   });
-  test('while the track loads the picture is there already, and gives way to the live one', async ({ page }) => {
+  test('while the track loads the words can be read whole, and no picture lies over them', async ({ page }) => {
+    const seen: string[] = []; page.on('request', (r) => { if (/stills\/landing/.test(r.url())) seen.push(r.url()); });
     await lapMode(page); await quick(page); await page.addInitScript(() => { const w = window as never as { testLap: () => Promise<unknown>; go: () => void }, soon = w.testLap, wait = new Promise<void>((ok) => { w.go = ok; }); w.testLap = async () => { await wait; return soon(); }; });
-    await page.goto('/'); const still = page.locator('#landing .still'), img = still.locator('img'); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true); await expect(still).toHaveCSS('opacity', '1'); await expect(begin(page)).toBeHidden();
-    await page.evaluate(() => (window as never as { go(): void }).go()); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); await expect(still).toHaveCSS('opacity', '0');
+    const words = page.getByText('Getting the track ready…');
+    for (const [width, height] of [[1440, 810], [390, 844], [320, 568], [844, 390]] as const) {
+      await page.setViewportSize({ width, height }); await page.goto('/'); await expect(words).toBeVisible(); await expect(page.locator('#landing .still')).toBeHidden(); await expect(begin(page)).toBeHidden();
+      const b = (await words.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(8); expect(b.x + b.width).toBeLessThanOrEqual(width - 8); expect(b.y + b.height).toBeLessThanOrEqual(height); expect(await words.evaluate((e) => { let o = 1; for (let n: Element | null = e; n; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; })).toBe(1);
+    }
+    expect(seen).toEqual([]); await page.evaluate(() => (window as never as { go(): void }).go()); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); await expect(words).toBeHidden(); await expect(begin(page)).toBeVisible();
   });
   test('without motion there is a picture, and the start below it', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });

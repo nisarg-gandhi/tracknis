@@ -1,6 +1,8 @@
 // Draws the dots into a picture, adds a soft glow at a quarter of the size, and puts the result on screen.
 import * as T from 'three';
 const VERT = 'in vec3 position;out vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
+/** Until the next picture has been drawn, or a moment longer when the page is out of sight and draws none. */
+export const breath = () => new Promise<void>(ok => { const late = setTimeout(ok, 60); requestAnimationFrame(() => { clearTimeout(late); setTimeout(ok); }); });
 export class Finish {
   private full = new T.WebGLRenderTarget(1, 1, { depthBuffer: true, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); private a = new T.WebGLRenderTarget(1, 1, { depthBuffer: false }); private b = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   private tri = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); private s = new T.Scene(); private cam = new T.Camera();
@@ -16,6 +18,11 @@ export class Finish {
     r.setRenderTarget(this.full); r.clear(); r.render(scene, cam);
     if (glow) { const px = this.q.h * 10 / 900 / 2.1; this.pass(r, this.down, this.a); for (const k of [1, 1.6]) { this.blur.uniforms.t.value = this.a.texture; this.blur.uniforms.d.value.set(px * k * .5 / this.q.w, 0); this.pass(r, this.blur, this.b); this.blur.uniforms.t.value = this.b.texture; this.blur.uniforms.d.value.set(0, px * k * .5 / this.q.h); this.pass(r, this.blur, this.a); } }
     this.out.uniforms.k.value = glow ? .55 : 0; this.out.uniforms.f.value = fade; this.pass(r, this.out, null);
+  }
+  /** Lets the graphics chip prepare what it needs for a scene, one program at a time and a picture between them, so what is on screen meanwhile keeps moving. */
+  async prepare(r: T.WebGLRenderer, scene: T.Scene, cam: T.Camera, gone: () => boolean) {
+    const one = new Map<T.Material, T.Object3D>(); scene.traverse(o => { const m = (o as T.Mesh).material as T.Material | undefined; if (m && !one.has(m)) one.set(m, o); });
+    for (const o of one.values()) { if (gone()) return; r.setRenderTarget(this.full); const done = r.compileAsync(o, cam, scene); r.setRenderTarget(null); await done; await breath(); }
   }
   dispose() { this.full.dispose(); this.a.dispose(); this.b.dispose(); this.tri.geometry.dispose(); [this.down, this.blur, this.out].forEach(m => m.dispose()); }
 }
