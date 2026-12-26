@@ -13,7 +13,7 @@ import { BEND, LENGTH, MAST_GAP, N, PIT, POINTS, STEP, beside, car as carAt, cen
 import { locate } from '../race/car';
 import { FIRE, type Part } from '../race/stay';
 import { UNIT } from '../world/city';
-import { run } from '../world/drive';
+import { round, run } from '../world/drive';
 import type { Baked } from '../world/kit';
 import { Barriers } from './barriers';
 import { Bits } from './bits';
@@ -104,12 +104,16 @@ export class Stage {
     const m: Moon = { c, x: x.multiplyScalar(r), y: y.multiplyScalar(r), at: this.moonAt.value.set(c.x, c.y, c.z, Math.cos(Math.atan(r))), show: all * (a.show && b.show ? 1 : mix(a.show ? 1 - ss(.3, .6, t) : 0, b.show ? 1 : 0, ss(.35, .6, t))) };
     if (m.show < .5) this.moonAt.value.w = 0; this.shared.uGlint!.value.set(Math.sin(az), -Math.cos(az), Math.atan(r), m.show); this.moon?.set(m, up); return m;
   }
-  private partsOf(i: number) { const s = this.stops[i]!, f = this.frames[i]; if (!s.set || !f) return; let p = this.parts.get(s.id); if (!p) { p = s.set.build(); p.group.matrixAutoUpdate = false; p.group.matrix.set(f.k * f.c, 0, -f.k * f.s, f.x, 0, f.k, 0, 0, f.k * f.s, 0, f.k * f.c, f.z, 0, 0, 0, 1); p.group.matrixWorld.copy(p.group.matrix); this.parts.set(s.id, p); this.scene.add(p.group); } return p; }
+  /** The dots of a project, made now if they are not there yet. */
+  private partsOf(i: number) { const s = this.stops[i]!; if (!s.set || !this.frames[i]) return; const p = this.parts.get(s.id); if (p) return p; const made = s.set.build(); if (!('next' in made)) return this.place(i, made); for (;;) { const r = made.next(); if (r.done) return this.place(i, r.value); } }
+  /** The same with time for pictures in between. */
+  private async makeParts(i: number) { const s = this.stops[i]!; if (!s.set || !this.frames[i] || this.parts.has(s.id)) return; const made = s.set.build(); if (!('next' in made)) { this.place(i, made); return; } let r = made.next(); while (!r.done) { await breath(); if (this.gone) return; r = made.next(); } if (this.stops[i] === s && !this.parts.has(s.id)) this.place(i, r.value); else r.value.dispose(); }
+  private place(i: number, p: SceneParts) { const f = this.frames[i]!; p.group.matrixAutoUpdate = false; p.group.matrix.set(f.k * f.c, 0, -f.k * f.s, f.x, 0, f.k, 0, 0, f.k * f.s, 0, f.k * f.c, f.z, 0, 0, 0, 1); p.group.matrixWorld.copy(p.group.matrix); this.parts.set(this.stops[i]!.id, p); this.scene.add(p.group); return p; }
 
   /** Makes a stop's dots and draws it once unseen. Done for every stop before the live view shows: the browser finishes shaders at their first use, which would stutter mid-drive. */
   build(i: number) { if (this.stops[i]) this.cost(() => this.draw(i, 0, 0)); }
   /** Everything there is, prepared in the background and piece by piece, so what is on screen meanwhile keeps moving. */
-  async prepare() { for (let i = 0; i < this.stops.length && !this.gone; i++) { this.partsOf(i); await breath(); } await this.finish.prepare(this.renderer, this.scene, this.cam3, () => this.gone); }
+  async prepare() { for (let i = 0; i < this.stops.length && !this.gone; i++) { await this.makeParts(i); await breath(); } const gone = () => this.gone; await this.finish.prepare(this.renderer, this.scene, this.cam3, gone); const side = this.side; await side?.send(this.renderer.getContext() as WebGL2RenderingContext, breath, () => this.gone || this.side !== side); await this.finish.warm(this.renderer, this.scene, this.cam3, gone, d => this.cost(d)); }
   /** Draws one picture and waits for the graphics chip to finish it: the true cost in ms. */
   cost(draw: () => void) { const g = this.renderer.getContext(), px = new Uint8Array(4), sync = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); sync(); const t = performance.now(); draw(); sync(); return performance.now() - t; }
   ready(i: number) { const s = this.stops[i]!; return !!this.car && !!this.side && (this.parts.get(s.id)?.ready?.() ?? true) && (!s.moon.show || !!this.moon || this.moonMissing); }
@@ -169,7 +173,7 @@ export class Stage {
 
   /** Draws the car wherever a visitor has driven it. `dt`: seconds since the last picture, for the camera, which follows a little late. */
   drive(d: Driven, time: number, dt: number, fade = 1) {
-    const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', from = this.stops[0]!.s, s = ((d.s - from) % LENGTH + LENGTH) % LENGTH + from, pits = this.stops.length - 2;
+    const S = this.shared as Record<string, { value: any }>, tall = this.layout === 'tall', from = this.stops[0]!.s, s = round(d.s) + from, pits = this.stops.length - 2;
     let i = 0; while (i < pits && s >= this.stops[i + 1]!.s) i++; const j = i === pits ? 0 : i + 1, A = this.stops[i]!, B = this.stops[j]!, t = (s - A.s) / ((j ? B.s : from + LENGTH) - A.s), e = ss(.2, .8, t);
     const car = { x: d.x, z: d.z, c: Math.cos(d.a), s: Math.sin(d.a) }, C = this.chaser, late = (k: number) => 1 - Math.exp(-dt * k), fast = Math.min(1, Math.abs(d.v) / 54);
     if (!C.on) { C.on = C.fresh = true; C.a = d.a; C.fast = fast; C.box = d.box ? 1 : 0; C.shake = 0; C.v = d.v; C.was = d.a; C.push = C.side = C.shift = C.rest = C.look = 0; C.gear = d.gear; }
@@ -227,7 +231,7 @@ export class Stage {
     const look = new T.Vector3(0, 0, -1).applyQuaternion(p.q), down = Math.atan((1 + p.sy) / p.f) - Math.asin(look.y), bottom = down > .01 ? p.o.y / Math.tan(Math.min(1.5, down)) : 1e4, high = p.o.y;
     // the projects: lamps on the ground and dots, brighter the closer the car is
     const fin = this.stops[last]!, dir = [fin.cam.t[0] - fin.cam.o[0], fin.cam.t[2] - fin.cam.o[2]]; S.uBay!.value.set(dir[0], dir[1], (tall ? 14.5 : 10.2) * UNIT, 0);
-    [[i, S.uLampA!], [j, S.uLampB!]].forEach(([n, L], k) => { const stop = this.stops[n as number]!, f = this.frames[n as number], near = Math.max(1 - Math.min(1, Math.abs(s - stop.s) / 150), n === this.chaser.at0 ? rest : 0), lamps = (L as { value: T.Vector4[] }).value; S.uK!.value[k] = f?.k ?? 1; for (let q = 0; q < 5; q++) { const l = stop.set?.lamps[q]; if (!l || !f) { lamps[q]!.set(0, 0, 0, 0); continue; } lamps[q]!.set(f.x + f.k * (f.c * l[0] - f.s * l[2]), l[1] * f.k, f.z + f.k * (f.s * l[0] + f.c * l[2]), l[3] * Math.min(1, Math.max(0, (near - .3 - q * .09) / .22))); } this.partsOf(n as number)?.update(near, time); });
+    [[i, S.uLampA!], [j, S.uLampB!]].forEach(([n, L], k) => { const stop = this.stops[n as number]!, f = this.frames[n as number], near = Math.max(1 - Math.min(1, Math.abs(s - stop.s) / 150), n === this.chaser.at0 ? rest : 0), lamps = (L as { value: T.Vector4[] }).value; S.uK!.value[k] = f?.k ?? 1; for (let q = 0; q < 5; q++) { const l = stop.set?.lamps[q]; if (!l || !f) { lamps[q]!.set(0, 0, 0, 0); continue; } lamps[q]!.set(f.x + f.k * (f.c * l[0] - f.s * l[2]), l[1] * f.k, f.z + f.k * (f.s * l[0] + f.c * l[2]), l[3] * Math.min(1, Math.max(0, (near - .3 - q * .09) / .22))); } (world > 0 ? this.partsOf(n as number) : this.parts.get(stop.id))?.update(near, time); });
     for (const [id, q] of this.parts) if (world <= 0 || id !== A.id && id !== B.id) q.group.visible = false;
     // the road point nearest the camera, for the walls
     let best = 1e9, cs = s; for (let k = -140; k <= 60; k += 2) { const q = POINTS[((Math.round((s + k) / STEP) % N) + N) % N]!, d = Math.hypot(q[0] - p.o.x, q[1] - p.o.z); if (d < best) { best = d; cs = s + k; } }

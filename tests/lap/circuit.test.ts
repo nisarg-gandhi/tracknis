@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as c from '../../src/world/circuit';
-import { AT, HOLD, SCREENS, SECONDS, run, share } from '../../src/world/drive';
+import { Wheel } from '../../src/race/wheel';
+import { AT, HOLD, SCREENS, SECONDS, mapped, run, share } from '../../src/world/drive';
 const { hypot, abs, max, min } = Math;
 describe('the circuit', () => {
   it('is long enough to drive and closes on itself', () => {
@@ -26,5 +27,10 @@ describe('the drive', () => {
     expect(max(...tight)).toBeLessThan(50); expect(max(...free)).toBeGreaterThan(70); expect(max(...free)).toBeLessThan(100);
   });
   it('pulls away and stops gently', () => { for (const i of legs.slice(0, 4)) { expect(speed(i, .01)).toBeLessThan(12); expect(speed(i, .99)).toBeLessThan(14); } });
+  // Parked exactly on the first stop, the car is a hair in front of it in one picture and a hair behind in the next. That made the map and the fence blink.
+  it('keeps its place on the map while the car stands still', () => {
+    for (const i of [0, 1, 2, 3, 4]) { const w = new Wheel(AT[i]!, i > 3), seen: number[] = []; for (let n = 0; n < 1800; n++) { w.advance(1 / 60 + (n % 3 ? 0 : .004)); seen.push(mapped(w.view().s)); } expect(max(...seen) - min(...seen), `stop ${i}`).toBeLessThan(.001); expect(seen.at(-1)).toBeCloseTo(i, 3); }
+    expect(mapped(AT[0]! - 5)).toBeGreaterThan(4.5); expect(mapped(AT[0]! + c.LENGTH + 5)).toBeCloseTo(mapped(AT[0]! + 5), 6);
+  });
   it('gives longer drives more scrolling', () => { for (const i of legs) expect(SCREENS[i]).toBeCloseTo(HOLD + SECONDS[i]! / 3.4, 1); });
 });

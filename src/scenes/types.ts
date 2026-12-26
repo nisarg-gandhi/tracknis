@@ -8,7 +8,9 @@ export interface Cam { o: V3; t: V3; f: number; sh: [number, number]; roll?: num
 export interface Frame { x: number; z: number; c: number; s: number; k: number }
 
 /** What stands beside the road at a project stop, in its own units. */
-export interface Set { lamps: V4[]; build(): SceneParts }
+/** Makes the dots of a project. Every `yield` is a place where a picture may be drawn in between, because this happens while the page opens. */
+export type Making = Generator<void, SceneParts, void>;
+export interface Set { lamps: V4[]; build(): SceneParts | Making }
 export interface SceneParts { group: Object3D; /** Absent when the dots are there from the start. */ ready?: () => boolean; /** near: 0 far away .. 1 at the stop */ update(near: number, time: number): void; dispose(): void }
 
 /** One stop on the lap. */

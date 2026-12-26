@@ -2,7 +2,7 @@
 // On wide screens they stand in one long wall; on tall screens they stack into a tower.
 import * as T from 'three';
 import { blackMaterial, dotMaterial, gauss, points, seeded, solid, type Uniforms } from '../stage/shared';
-import type { SceneParts, Set, V4 } from './types';
+import type { Making, Set, V4 } from './types';
 
 /** Requests a second, measured. The scene is drawn from these numbers. */
 const RATE = [153, 222, 493, 613];
@@ -14,7 +14,7 @@ export function servingLabs(tall: boolean, shared: Uniforms): Set {
   return { lamps, build: () => build(tall, gates, lamps, light, shared) };
 }
 
-function build(tall: boolean, gates: { x: number; y: number; z: number; rate: number }[], lamps: V4[], light: number[], shared: Uniforms): SceneParts {
+function* build(tall: boolean, gates: { x: number; y: number; z: number; rate: number }[], lamps: V4[], light: number[], shared: Uniforms): Making {
   const group = new T.Group(), rnd = seeded(7), own: Uniforms = { uModel: { value: new T.Matrix4() }, uLamp: { value: [...lamps, [0, 0, 0, 0]].map(l => new T.Vector4(...l as V4)) }, uSun: { value: new T.Vector3(...light).normalize() }, uNear: { value: 1 }, uGate: { value: new T.Vector4(1, 1, 1, 1) }, uRho: { value: 1 }, uN: { value: 1 }, uScale: { value: 1 }, uCamL: { value: new T.Vector3() } };
   const blocks: Block[] = tall
     ? [0, 1, 2, 3].map(k => ({ x: 0, y0: k * 4 - .1, y1: (k + 1) * 4, z: -k * 5, half: 4.3 - k * .22, deep: 5, gate: [{ x: 0, w: 1.55, h: 2.95, y: k * 4 }], grooves: [] }))
@@ -33,7 +33,7 @@ function build(tall: boolean, gates: { x: number; y: number; z: number; rate: nu
   }
   const RHO = tall ? 520 : 170, P: number[] = [], N: number[] = [];
   for (const f of faces) { const A = Math.hypot(...f.u) * Math.hypot(...f.v), n = Math.round(A * RHO); let x = rnd(), y = rnd();
-    for (let i = 0; i < n; i++) { x = (x + .7548776662466927) % 1; y = (y + .5698402909980532) % 1; const j = .4 / Math.sqrt(i + 1), X = (x + (rnd() - .5) * j + 2) % 1, Y = (y + (rnd() - .5) * j + 2) % 1, p = f.o.map((c, k) => c + f.u[k] * X + f.v[k] * Y); if (f.hole?.gate.some(g => Math.abs(p[0] - g.x) < g.w && p[1] < g.y + g.h)) continue; P.push(p[0], p[1], p[2], (i + rnd()) / n); N.push(f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, 0); } }
+    for (let i = 0; i < n; i++) { if (i % 6000 === 5999) yield; x = (x + .7548776662466927) % 1; y = (y + .5698402909980532) % 1; const j = .4 / Math.sqrt(i + 1), X = (x + (rnd() - .5) * j + 2) % 1, Y = (y + (rnd() - .5) * j + 2) % 1, p = f.o.map((c, k) => c + f.u[k] * X + f.v[k] * Y); if (f.hole?.gate.some(g => Math.abs(p[0] - g.x) < g.w && p[1] < g.y + g.h)) continue; P.push(p[0], p[1], p[2], (i + rnd()) / n); N.push(f.n[0] * 127, f.n[1] * 127, f.n[2] * 127, 0); } }
   // edges and joints, a fine row of dots
   const row = (a: number[], b: number[], l: number) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.round(L * (tall ? 34 : 17)); for (let i = 0; i < n; i++) { const t = rnd(); P.push(...a.map((v, k) => v + (b[k] - v) * t + gauss(rnd) * .012), -l * (.5 + rnd() * .5)); N.push(0, 0, 127, 0); } };
   for (const b of blocks) { const l = b.x - b.half, r = b.x + b.half; row([l, b.y1, b.z], [r, b.y1, b.z], .55); row([r, 0, b.z], [r, b.y1, b.z], .5); row([l, 0, b.z], [l, b.y1, b.z], tall ? .5 : .25); for (const g of b.grooves) row([g, 0, b.z], [g, b.y1, b.z], .42); if (tall) for (const g of b.gate) row([g.x + g.w, g.y, b.z], [g.x + g.w, g.y + g.h, b.z], .9); }
@@ -49,11 +49,11 @@ void main(){vec3 p=aP.xyz;vec4 c=uProj*uView*uModel*vec4(p,1.);if(c.w<.1){hide()
  emit(c,shown(l,aP.w,cand)*ink(l),dotR(l));}`)));
   // threads of light: they fall out of each gate and run across the ground
   const S: number[] = [], M: number[] = [], ss = (a: number, b: number, x: number) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-  gates.forEach((g, i) => { for (let k = 0; k < g.rate; k++) {
+  for (const [i, g] of gates.entries()) { yield; for (let k = 0; k < g.rate; k++) {
     const a = (rnd() * 2 - 1) * (tall ? 1.45 : 1.62), ph = rnd() * 9, g0 = rnd(), step = tall ? .075 : .135;
     const y0 = tall ? .1 + rnd() ** 1.2 * 2.6 : .15 + rnd() ** 1.3 * 4.9, sp = gauss(rnd) * .10 + a * (tall ? .10 : .05), len = tall ? (i < 3 ? 2.6 + 2 * rnd() : 3 + 3.2 * rnd()) : 9 + 15 * rnd(), b = (tall ? .4 : .35) + (tall ? .6 : .65) * rnd();
     for (let z = tall ? -2.6 : -3; z < len; z += step) { const Z = Math.max(0, z), f = Z / len, y = tall ? Math.max(.03, y0 * (1 - ss(-.6, 1.6 + 1.6 * b, z)) + .03) : Math.max(.04, y0 * (1 - ss(-1, 9 + 4 * b, z)) + .05 * Math.sin(z * 1.3 + ph) * (1 - f) + .05), x = tall ? a + sp * Z * (1 + .08 * Z) + .06 * Math.sin(z * 1.2 + ph) * f * 3 : a + sp * Z * (1 + .04 * Z) + .12 * Math.sin(z * .6 + ph) * f * 3;
-      const e = b * (1 - f) ** (tall ? 1.2 : 1.25) * (tall ? .8 : .85); if (e < .03) break; S.push(g.x + x, g.y + y, g.z + z); M.push(e * 255, (((z * (tall ? .6 : .35) - g0 * 5) % 1) + 1) % 1 * 255, i, 0); } } });
+      const e = b * (1 - f) ** (tall ? 1.2 : 1.25) * (tall ? .8 : .85); if (e < .03) break; S.push(g.x + x, g.y + y, g.z + z); M.push(e * 255, (((z * (tall ? .6 : .35) - g0 * 5) % 1) + 1) % 1 * 255, i, 0); } } }
   const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(S, 3)); sg.setAttribute('aM', new T.BufferAttribute(new Uint8Array(M), 4));
   group.add(points(sg, dotMaterial(shared, own, `in vec3 position;in vec4 aM;uniform mat4 uModel;uniform vec4 uGate;void main(){vec4 c=uProj*uView*uModel*vec4(position,1.);float d=.35+.65*fract(aM.y/255.-uTime*.16);emit(c,aM.x/255.*d*uGate[int(aM.z)]*${tall ? '.74' : '1.05'},${tall ? '.5' : '.52'});}`)));
   const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(quads, 3));

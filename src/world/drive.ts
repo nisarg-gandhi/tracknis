@@ -28,6 +28,11 @@ export function run(i: number, t: number) { const a = legs[i]!.at, u = Math.min(
 /** The same as a share of the road between the two stops. */
 export const share = (i: number, t: number) => (run(i, t) - AT[i]!) / (AT[i + 1]! - AT[i]!);
 
+/** Metres round the lap from the first stop, wherever the car is. Parked right there, rounding puts it a hair in front of the stop in one picture and a hair behind it in the next. A hair behind is still the stop, and not a whole lap further on. */
+export function round(s: number) { const u = ((s - AT[0]!) % LENGTH + LENGTH) % LENGTH; return u > LENGTH - .001 ? 0 : u; }
+/** The same as a place on the map: 0 at the first stop, 1.5 halfway from the second to the third. */
+export function mapped(s: number) { const u = round(s) + AT[0]!; let i = 0; while (i < 4 && u >= AT[i + 1]!) i++; return i + (u - AT[i]!) / ((i < 4 ? AT[i + 1]! : LENGTH + AT[0]!) - AT[i]!); }
+
 /** Screens of scrolling before the car leaves a stop, and in all for each leg. */
 export const HOLD = .35;
 /** The landing page comes before all of them: screens of scrolling until the car's own first stop, the part of it that does nothing yet, and the seconds the camera takes to go round behind the car. On the way in: seconds for the dust to become the track, and for the camera to dive down to the car. */

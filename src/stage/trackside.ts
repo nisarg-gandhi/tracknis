@@ -5,9 +5,11 @@ import { RangePoints, type View } from './ground';
 import { blackMaterial, dotMaterial, points, seeded, solid, type Uniforms } from './shared';
 
 export class Trackside {
-  group = new T.Group(); private dots: RangePoints; private chunks: Baked['chunks']; private turned = { value: 0 }; private record?: T.Points; private at?: T.Vector3;
+  group = new T.Group(); private dots: RangePoints; private chunks: Baked['chunks']; private turned = { value: 0 }; private record?: T.Points; private at?: T.Vector3; private free: (() => void)[] = [];
   constructor(shared: Uniforms, b: Baked) {
     this.chunks = b.chunks; const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(b.pos, 3)); g.setAttribute('aN', new T.BufferAttribute(b.nor, 4, true)); g.setAttribute('aM', new T.BufferAttribute(b.own, 2)); g.setDrawRange(0, b.pos.length / 3);
+    // where it all is, from the objects: asking the dots one by one takes long, and once they are on the chip it can't be done
+    const all = new T.Box3(); for (const c of b.chunks) { const at = new T.Vector3(...c.at); all.expandByPoint(at.clone().subScalar(c.r)).expandByPoint(at.addScalar(c.r)); } g.boundingSphere = all.getBoundingSphere(new T.Sphere());
     this.dots = new RangePoints(g, dotMaterial(shared, {}, `in vec3 position;in vec4 aN;in vec2 aM;void main(){vec4 c=uProj*uView*vec4(position,1.);if(c.w<.1||abs(c.x)>c.w*1.03||abs(c.y)>c.w*1.03){hide();return;}
  float l=aN.w,xi=aM.x,t=distance(position,uCam),haze=mix(1.,.5,s_(60.,460.,t));c.z-=.0007*c.w;
  if(aM.y==0.){emit(c,l*haze*.9,mix(1.05,.55,s_(20.,200.,t)));return;}
@@ -41,5 +43,15 @@ void main(){vec2 p=position.xy;vec3 w=uAt+uRight*p.x+vec3(0.,p.y,0.);vec4 c=uPro
       const near = Math.max(.1, d - c.r) / F; let i = -1; while (i < 31 && FAR_OF(i + 1) < near) i++; const n = Math.floor((i < 0 ? c.count : c.steps[i]) * dots); if (n > 0) this.dots.range(c.first, n);
     }
   }
-  dispose() { this.group.traverse(o => { const m = o as T.Mesh; m.geometry?.dispose(); (m.material as T.Material)?.dispose?.(); }); }
+  /** Sends the dots to the chip in slices, with a picture between them. They are by far the most there is: 47 MB in one go is a quarter of a second in which nothing moves. */
+  async send(gl: WebGL2RenderingContext, rest: () => Promise<void>, gone: () => boolean) {
+    const g = this.dots.geometry, SLICE = 2 ** 22;
+    for (const name of ['position', 'aN', 'aM']) {
+      const a = g.getAttribute(name) as T.BufferAttribute, bytes = new Uint8Array(a.array.buffer, a.array.byteOffset, a.array.byteLength), to = gl.createBuffer()!; this.free.push(() => gl.deleteBuffer(to));
+      gl.bindBuffer(gl.ARRAY_BUFFER, to); gl.bufferData(gl.ARRAY_BUFFER, bytes.length, gl.STATIC_DRAW);
+      for (let i = 0; i < bytes.length; i += SLICE) { if (gone()) return; gl.bindBuffer(gl.ARRAY_BUFFER, to); gl.bufferSubData(gl.ARRAY_BUFFER, i, bytes, i, Math.min(SLICE, bytes.length - i)); gl.bindBuffer(gl.ARRAY_BUFFER, null); await rest(); }
+      g.setAttribute(name, new T.GLBufferAttribute(to, name === 'aN' ? gl.BYTE : gl.FLOAT, a.itemSize, a.array.BYTES_PER_ELEMENT as 1 | 4, a.count, a.normalized) as unknown as T.BufferAttribute);
+    }
+  }
+  dispose() { this.group.traverse(o => { const m = o as T.Mesh; m.geometry?.dispose(); (m.material as T.Material)?.dispose?.(); }); this.free.forEach(f => f()); }
 }

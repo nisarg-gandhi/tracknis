@@ -3,6 +3,8 @@ import * as T from 'three';
 const VERT = 'in vec3 position;out vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 /** Until the next picture has been drawn, or a moment longer when the page is out of sight and draws none. */
 export const breath = () => new Promise<void>(ok => { const late = setTimeout(ok, 60); requestAnimationFrame(() => { clearTimeout(late); setTimeout(ok); }); });
+/** Bytes of dots that are worth a picture of their own. */
+const LARGE = 4e5;
 export class Finish {
   private full = new T.WebGLRenderTarget(1, 1, { depthBuffer: true, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter }); private a = new T.WebGLRenderTarget(1, 1, { depthBuffer: false }); private b = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   private tri = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); private s = new T.Scene(); private cam = new T.Camera();
@@ -23,6 +25,14 @@ export class Finish {
   async prepare(r: T.WebGLRenderer, scene: T.Scene, cam: T.Camera, gone: () => boolean) {
     const one = new Map<T.Material, T.Object3D>(); scene.traverse(o => { const m = (o as T.Mesh).material as T.Material | undefined; if (m && !one.has(m)) one.set(m, o); });
     for (const o of one.values()) { if (gone()) return; r.setRenderTarget(this.full); const done = r.compileAsync(o, cam, scene); r.setRenderTarget(null); await done; await breath(); }
+  }
+  /** Draws the large things once, unseen and one at a time. The first drawing is when their dots go to the chip, and all at once that would hold the picture up for half a second. */
+  async warm(r: T.WebGLRenderer, scene: T.Scene, cam: T.Camera, gone: () => boolean, cost: (draw: () => void) => number) {
+    const all: T.Mesh[] = []; scene.traverse(o => { if ((o as T.Mesh).material) all.push(o as T.Mesh); }); const size = (o: T.Mesh) => Object.values(o.geometry.attributes).reduce((n, a) => n + ((a as T.BufferAttribute).array?.byteLength ?? LARGE), 0);
+    for (const o of all.filter(o => size(o) >= LARGE)) {
+      if (gone()) return; const above: T.Object3D[] = []; for (let q = o.parent; q; q = q.parent) above.push(q); const was = [...all, ...above].map(q => [q, q.visible] as const); for (const [q] of was) q.visible = q === o || above.includes(q);
+      cost(() => { r.setRenderTarget(this.full); r.render(scene, cam); r.setRenderTarget(null); }); for (const [q, v] of was) q.visible = v; await breath();
+    }
   }
   dispose() { this.full.dispose(); this.a.dispose(); this.b.dispose(); this.tri.geometry.dispose(); [this.down, this.blur, this.out].forEach(m => m.dispose()); }
 }
