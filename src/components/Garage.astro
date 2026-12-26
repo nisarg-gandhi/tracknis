@@ -1,0 +1,24 @@
+---
+// What one garage holds. The pit lane page and the screens in the 3D garages show the same thing.
+import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, PLAYLIST, RESUME, url } from '../data/site';
+import { PHOTOS } from '../data/photos';
+import { SONGS } from '../data/songs';
+import type { Garage } from '../world/garages';
+const { id } = Astro.props as { id: Garage };
+---
+{id === 'about' && <>
+  <div class="me">{ABOUT.map((text) => <p set:html={text} />)}</div>
+  <div class="row"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href={`mailto:${EMAIL}`}>Email me</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
+</>}
+{id === 'music' && <>
+  <p>Whole songs, played from YouTube, no signing in. They keep playing while you drive. Nothing loads until you press play.</p>
+  <ol class="songs">{SONGS.map((m) => (
+    <li><button type="button" data-song={m.id} hidden>Play {m.name}</button><b>{m.name}</b><span>{m.by}</span><time>{m.time}</time><noscript><a class="lnk" href={`https://www.youtube.com/watch?v=${m.id}`}>Listen<span class="sr"> to {m.name}</span></a></noscript></li>
+  ))}</ol>
+  <p class="said" role="status" data-music></p>
+  {PLAYLIST && <div class="row"><a class="btn" href={PLAYLIST}>Formula 1’s playlist on Spotify</a></div>}
+</>}
+{id === 'photos' && (PHOTOS.length ? (
+  <ul class="photos">{PHOTOS.map((p) => <li><figure><img src={url(`photos/${p.id}.webp`)} alt="" loading="lazy" decoding="async" /><figcaption>{p.caption}</figcaption></figure></li>)}</ul>
+) : <p>This garage isn’t open yet.</p>)}
+{id === 'workshop' && <ul class="things">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span>{m.about}</span></li>)}</ul>}

@@ -7,8 +7,9 @@ interface Saved { panel?: string; depth?: number; part?: string }
 /**
  * A project write-up or the pit lane over the scene. It shows the project page's own HTML and keeps the address bar right, so back,
  * forward, refresh and sharing work. `depth` counts the write-ups opened since the lap, for "Back to the track".
+ * `garage` takes the car into a garage instead, and says false when there is no car yet.
  */
-export function createPanel(home: string, goTo: (id: StopId) => void) {
+export function createPanel(home: string, goTo: (id: StopId) => void, garage: (id: string) => boolean) {
   /** Opened from the menu and not from its own stop: closing leaves the visitor where they were. */
   let visit = false, opener: HTMLElement | null = null;
   const box = one('.panel');
@@ -88,7 +89,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
   }
   /** Makes the page match the address after back, forward or "Back to the track". */
   function settle() {
-    const slug = slugOf(location.pathname);
+    const slug = history.state?.garage ? '' : slugOf(location.pathname);
     if (slug) { if (slug !== shown) show(slug, false, saved().part); return; }
     const from = leaving, stay = visit;
     leaving = '';
@@ -105,6 +106,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void) {
     const link = (e.target as Element).closest<HTMLAnchorElement>('[data-read], [data-back]');
     if (!link || !plain(e)) return;
     if (link.matches('[data-back]')) { e.preventDefault(); back(); }
+    else if (link.dataset.part && box.hidden && moving() && garage(link.dataset.part)) e.preventDefault();
     else if (moving() || !box.hidden) { e.preventDefault(); if (box.hidden) opener = link; show(link.dataset.read!, true, link.dataset.part); }
   });
   const early = (e: Event) => {

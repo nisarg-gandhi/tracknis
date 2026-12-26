@@ -156,6 +156,8 @@ html[data-motion='on'] {
   .pin > * { pointer-events: auto; }
   /* on the way down from the landing page a stop's text waits until the camera is halfway, and for a driver it does not come at all */
   [data-stop] .pin > * { transition: opacity .5s; } &:is([data-now='landing'], [data-taking]) [data-stop] .pin > * { opacity: 0; }
+  /* and the finish waits until the car has left the pits, whatever way it came out of them */
+  &[data-now='pit-lane'] #finish .pin > * { opacity: 0; }
   .still { position: fixed; z-index: 1; inset: 0; opacity: var(--still); transition: opacity .7s; pointer-events: none; overflow: hidden; }
   .still picture { height: 100%; }
   .still img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
@@ -243,6 +245,23 @@ html[data-drive] {
   .mini { opacity: 1 !important; visibility: visible !important; pointer-events: none; }
 }
 
+/* In a garage: the screen that comes down from the ceiling on two rods, like the ones in front of a driver */
+.screen { --top: clamp(92px, 12svh, 128px); position: fixed; z-index: 19; right: var(--edge); top: var(--top); width: clamp(440px, 40vw, 640px); max-height: calc(100svh - var(--top) - 44px); display: flex; flex-direction: column; background: #060606; border: 1px solid #86806f; border-radius: 12px; box-shadow: 0 0 0 7px #0c0c0b, 0 0 0 8px var(--line), 0 30px 80px #000c; animation: lower 1s cubic-bezier(.2, .8, .25, 1) backwards; }
+.screen::before, .screen::after { content: ''; position: absolute; bottom: calc(100% + 8px); height: 100svh; width: 9px; border: solid var(--line); border-width: 0 1px; background: #0c0c0b; }
+.screen::before { left: 18%; } .screen::after { right: 18%; }
+@keyframes lower { from { transform: translateY(calc(-100% - var(--top) - 20px)); } }
+.screen.up { transform: translateY(calc(-100% - var(--top) - 20px)); transition: transform .7s cubic-bezier(.6, 0, .8, .3); animation: none; }
+.screen-top { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px clamp(20px, 2.2vw, 32px) 16px; border-bottom: 1px solid var(--line); }
+.screen h2 { font-size: clamp(32px, 2.9vw, 46px); line-height: 1; }
+.screen-in { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px clamp(20px, 2.2vw, 32px) 24px; }
+.screen .row { gap: 8px; } .screen .row .btn { padding: 0 17px; }
+.screen .songs { margin-top: 12px; } .screen .songs li:first-child { border-top: 0; }
+.screen .photos { grid-template-columns: 1fr 1fr; }
+.others { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding: 6px clamp(20px, 2.2vw, 32px); border-top: 1px solid var(--line); font-size: 16px; }
+@media (max-height: 780px) and (min-width: 900px) { .screen { --top: 84px; max-height: calc(100svh - var(--top) - 24px); font-size: 16px; } .screen-top { padding-block: 14px 12px; } .screen-in { padding-block: 16px 18px; } .screen .me { gap: 10px; } .screen .me + .row { margin-top: 16px; } .others { padding-block: 2px; } }
+html[data-drive='pit'] :is(.speed, .howto, .nearby, .pads, .acts, .mini) { opacity: 0 !important; visibility: hidden !important; }
+.hud :is(.speed, .acts, .nearby), .mini { transition: opacity .4s; }
+
 /* Track menu */
 html:is([data-map], [data-panel], [data-board]) { overflow: hidden; }
 html:is([data-map], [data-panel], [data-board]):not([data-drive]) :is(body, .bar) { margin-right: var(--scrollbar, 0); }
@@ -298,12 +317,10 @@ th:first-child { text-align: left; padding-left: 0; }
 .write-end p { font-size: 15px; }
 .next { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 20px; display: flex; justify-content: space-between; align-items: center; }
 .next .lnk { font: 400 28px/1.2 var(--title); font-variation-settings: 'opsz' 9; text-decoration-thickness: 1px; }
-.driver .lead { margin-bottom: 18px; }
-.driver .things { gap: 12px; }
-.driver .things > div { display: grid; grid-template-columns: 10em 1fr; gap: 0 20px; }
-.driver dt { color: var(--ink); font-weight: 500; }
-.driver dd { color: var(--soft); }
-.driver > .row { margin-top: 22px; }
+/* About me, in Nisarg's own words */
+.me { display: grid; gap: 14px; } .me p { color: var(--lead); } .me a { padding-block: 5px; color: var(--ink); text-decoration: underline 1px #7d786d; text-underline-offset: 4px; } .me a:hover { text-decoration-color: var(--ink); }
+.me + .row { margin-top: 22px; }
+.pits .me { max-width: 690px; }
 .garage { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 22px; }
 .things { display: grid; gap: 6px; }
 .things li { display: grid; grid-template-columns: 11em 1fr; gap: 0 20px; align-items: center; color: var(--soft); }
@@ -394,6 +411,14 @@ th:first-child { text-align: left; padding-left: 0; }
   .panel > .write-top { height: 72px; margin-bottom: -72px; padding: 0 20px; }
   html[data-motion='on'][data-panel] :is(#lap, .still img) { transform: none; opacity: .8; }
 }
+/* On an upright screen the car is above, and this one comes up from below */
+@media (orientation: portrait) {
+  .screen { inset: auto 12px calc(12px + env(safe-area-inset-bottom)); width: auto; max-width: 720px; margin: 0 auto; max-height: 57svh; border-radius: 16px; box-shadow: 0 0 0 5px #0c0c0b, 0 0 0 6px var(--line); }
+  .screen::before, .screen::after { display: none; }
+  .screen h2 { font-size: 30px; white-space: nowrap; } .screen-top { padding: 14px 18px 12px; } .screen-top .btn { height: 44px; padding: 0 16px; font-size: 15px; } .screen-in { padding: 16px 18px 20px; } .others { padding: 4px 18px; gap: 0 18px; font-size: 15px; } .others span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @keyframes lower { from { transform: translateY(calc(100% + 30px)); } }
+  .screen.up { transform: translateY(calc(100% + 30px)); }
+}
 @media (max-width: 899px) {
   .write-top { min-height: 48px; }
   .write-top .soft { font-size: 15px; }
@@ -420,7 +445,7 @@ th:first-child { text-align: left; padding-left: 0; }
   .numbers { display: grid; grid-template-columns: max-content auto min-content; justify-content: space-between; gap: 12px; margin: 24px 0 26px; }
   .numbers dd { font-size: 34px; }
   .numbers dt { font-size: 14px; line-height: 1.35; max-width: 8.8em; }
-  .things li, .driver .things > div { display: block; }
+  .things li { display: block; }
   .things span { display: block; margin-top: -8px; }
   .photos { grid-template-columns: 1fr 1fr; }
   .songs li { grid-template-columns: 48px 1fr auto; } .songs li > span { grid-area: 2 / 2; } .songs button { grid-row: span 2; }
@@ -483,7 +508,7 @@ th:first-child { text-align: left; padding-left: 0; }
 }
 /* Touch */
 @media (pointer: coarse) {
-  .hud kbd, .howto { display: none; }
+  .hud kbd, .howto, .screen kbd { display: none; }
   .pads { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto auto 1fr auto auto; gap: clamp(6px, 2vw, 10px); padding: 0 14px calc(18px + env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .pads button { width: clamp(56px, 20vw, 78px); aspect-ratio: 1; border: 1px solid var(--ink); border-radius: 50%; background: #000a; font-size: 16px; font-weight: 500; touch-action: none; display: grid; place-items: center; }
   .pads button.on { background: var(--ink); color: #000; }
@@ -505,7 +530,6 @@ th:first-child { text-align: left; padding-left: 0; }
   html[data-drive] .mini { top: 72px; bottom: auto; right: 4px; width: 118px; }
   html[data-drive] .clock-box { left: 20px; translate: none; justify-items: start; text-align: left; }
 }
-@media (max-width: 1199px) { html[data-motion='on'] #pit-lane .wide-only { display: none; } }
 /* The song that plays: a row of its own under the header where there is no room in it */
 @media (max-width: 999px) and (orientation: portrait) { html[data-tuned] .deck { position: fixed; left: 12px; top: 68px; max-width: calc(100vw - 24px); margin: 0; background: #000b; } html[data-tuned] .bar > .name { margin-right: auto; } html[data-tuned] .tunes { left: 12px; top: 124px; max-height: min(520px, 100svh - 140px); } }
 @media (max-width: 999px) and (orientation: landscape) { html[data-tuned] nav { gap: 20px; } }
@@ -513,8 +537,11 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (max-width: 1239px) and (orientation: landscape) { html[data-drive] .song { max-width: 160px; } }
 @media (min-width: 1240px) and (max-width: 1439px) { html[data-drive] .song { max-width: 178px; } }
 @media (max-width: 899px) and (orientation: portrait) { html[data-drive] { .clock-box { top: 128px; } &[data-tuned] .mini { top: 124px; } } }
+@media (max-width: 699px) { .screen kbd { display: none; } }
+@media (max-width: 359px) { .screen h2 { font-size: 24px; } .screen-top { gap: 8px; padding-inline: 14px; } .screen-top .btn { padding: 0 12px; } }
 /* A phone on its side */
 @media (max-height: 500px) and (orientation: landscape) {
+  .screen { --top: 14px; z-index: 21; width: 48vw; max-height: calc(100svh - 28px); } .screen h2 { font-size: 28px; white-space: nowrap; } .screen-top { padding: 10px 18px; } .screen-top .btn { height: 44px; padding: 0 16px; font-size: 15px; } .screen-in { padding: 14px 18px 18px; } .others { padding: 0 18px; gap: 0 18px; font-size: 15px; } .others span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   html[data-motion='off'] .view { width: 100%; }
   html[data-motion='on'] { .mark { --stem: 6cqh; } .card, .down { bottom: 20px; } }
   html[data-motion='on'] {

@@ -40,7 +40,7 @@ export const ROAD_GLSL = /* glsl */ `
 uniform sampler2D tWorld, tPath; uniform vec4 uWin; uniform vec3 uLap; // window: min x, min z, 1/size, pixels; lap: length, step, points
 uniform vec4 uCar; uniform float uHead, uMast; // car x, z, cos, sin; headlights; metres between light masts
 struct Spot { float off, s; int i; };
-Spot spot(vec2 p){Spot r;vec2 q=(p-uWin.xy)*uWin.z;vec4 w=textureLod(tWorld,q,0.);r.off=w.r;r.s=0.;r.i=0;if(w.r<-26.||w.r>16.)return r;
+Spot spot(vec2 p){Spot r;vec2 q=(p-uWin.xy)*uWin.z;vec4 w=textureLod(tWorld,q,0.);r.off=w.r;r.s=0.;r.i=0;if(w.r<-31.||w.r>16.)return r;
   int i=int(texelFetch(tWorld,ivec2(q*uWin.w),0).g+.5),n=int(uLap.z);i=((i%n)+n)%n;vec4 A=texelFetch(tPath,ivec2(i,0),0);float k=texelFetch(tPath,ivec2(i,1),0).r;vec2 d=p-A.xy;
   r.off=dot(d,vec2(-A.w,A.z));r.s=float(i)*uLap.y+dot(d,A.zw)/max(1.-r.off*k,.3);if(r.s>uLap.x*.5)r.s-=uLap.x;r.i=i;return r;}
 /** Road point at a distance: place, direction and a second row of numbers. */
@@ -55,22 +55,36 @@ float beamAt(vec3 p){vec2 q=toCar(p.xz);vec3 v=vec3(q.x-2.3,p.y-.42,q.y);float d
 export const GROUND = /* glsl */ `
 uniform vec4 uLampA[5], uLampB[5]; uniform float uK[2]; // lamps of the two nearest projects, and how large those sets are
 uniform vec4 uBay; uniform vec4 uGlint; // bay: direction and distance of the shore; glint: direction of the moon, half width, strength
-uniform vec4 uPits; uniform float uLine; // pit building: from, to, how far left it stands, pit box; start line
+uniform vec4 uPits; uniform float uLine; // pit building: from, to, how far left it stands, middle of the first garage; start line
 float lampLight(vec3 p){float l=0.;for(int k=0;k<2;k++)for(int j=0;j<5;j++){vec4 a=k==0?uLampA[j]:uLampB[j];if(a.w<=0.)continue;vec3 v=a.xyz-p;float d=length(v);l+=a.w*max(v.y/d+.05,0.)/(1.+d*d*.085/(uK[k]*uK[k]));}return l;}
 float land(vec2 p,float t){float f=fbm(p*.11);return (.004+.013*pow(.5+.5*sin(p.y*.7+9.6*f),4.))*(.4+1.2*fbm(p*.06+3.))*exp(-t*.0016);}
 float bay(vec3 p,float e,float t){float f=fbm(p.xz*.03);float side=dot(p.xz,vec2(-uBay.y,uBay.x));float sh=uBay.z+18.*sin(side*.008+1.)+11.*fbm(p.xz*.022),w=s_(sh,sh+5.,e);
   vec2 v=normalize(p.xz-uCam.xz);float a=abs(atan(v.x*uGlint.y-v.y*uGlint.x,dot(v,uGlint.xy)));
   float rp=vnoise(vec2(side*.026,e*.115-uTime*.12))*vnoise(vec2(side*.076,e*.245+uTime*.1));return mix(.012+.030*f*f+.10*s_(5.,0.,abs(e-sh)),.004+exp(-pow(a/(uGlint.z*.45),2.))*.95*pow(rp,1.5)*uGlint.w,w)*mix(1.,.55,s_(300.,900.,t));}
 float hs(float i){return fract(sin(i*12.99+4.1)*437.5);}
-/** Pit lane floor: light from the doors and the truss, painted lines, the box. x runs from the doors to the pit wall. */
-float pitFloor(float x,float s,float t){float P=6.6,z=s-uPits.w+1.6,i=floor(z/P+.5),g=z-P*i,aa=.0018*t,glow=i<0.||i>3.?.45+.6*hs(i+3.):1.;float b=i>3.?2.6:3.;
-  float door=s_(3.5,2.2,abs(g))*glow;float l=.006+(door*.40*exp(-x*.42)+.15*exp(-pow((x-4.2)/4.2,2.))*(.55+.45*exp(-pow(mod(z,P)-P*.5,2.)*.35)))*(x>8.2?.42*(.4+1.1*vnoise(vec2(x*5.,s*1.5))):.62+.5*vnoise(vec2(x,s)*4.));
-  if(x<7.)l+=s_(.07+aa,.02,abs(x-.35))*.35;l=mix(l,(.05+.17*s_(.49,.51,abs(fract(s/(P*2.))-.5)*2.))*(.7+.6*fbm(vec2(x,s)*3.)),step(7.,x)*step(x,8.2));
-  l+=(s_(.09+aa,.05,abs(x-7.))+s_(.09+aa,.05,abs(x-8.2))+s_(.13+aa,.09,abs(x-12.)))*.6;float bx=max(abs(s-uPits.w)-3.3,abs(x-4.2)-1.35);l+=s_(.07+aa,.03,abs(bx))*.5;return l;}
+/** Which bay of the pit building this is: number, metres from its middle, width. The same as BAYS in world/garages.ts. */
+vec3 bayAt(float s){float z=s-uPits.w+5.,L=(uPits.w-5.-uPits.x)/3.,R=(uPits.y-uPits.w-35.)/14.;if(z<0.){float i=floor(z/L);return vec3(i,z-(i+.5)*L,L);}if(z<40.){float i=floor(z/10.);return vec3(i,z-(i+.5)*10.,10.);}z-=40.;float i=floor(z/R);return vec3(i+4.,z-(i+.5)*R,R);}
+/** Inside a garage: a smooth floor that mirrors the ring of light on the ceiling, a painted edge, and the place for the car. */
+float garageFloor(float x,float g,vec3 rd,int n){if(x<-9.||abs(g)>4.5)return .004;
+  float f=vnoise(vec2(x,g)*5.),l=.17+.08*f+.13*exp(-(g*g*.09+(x+4.3)*(x+4.3)*.05));
+  // the ceiling, seen in the floor: follow the look down to the floor and up again to 3.2 metres
+  float k=3.2/max(-rd.y,.02);vec2 d=rd.xz*k;vec4 A=texelFetch(tPath,ivec2(n,0),0);float gx=dot(d,A.zw)+g,xx=dot(d,vec2(-A.w,A.z))+x;
+  vec2 q=abs(vec2(gx,xx+4.4))-vec2(2.5,3.3);float e=abs(max(q.x,q.y));l+=.75*exp(-e*e*6.)*(.6+.4*f);
+  vec2 m=abs(vec2(g,x+4.3))-vec2(1.55,3.1);float b=max(m.x,m.y);l+=s_(.05,.02,abs(b))*.45;
+  l+=s_(.05,.02,abs(abs(g)-4.2))*.4;return l;}
+/** Pit lane floor: light from the doors and the truss, painted lines, a box in front of every garage. x runs from the doors to the pit wall. */
+float pitFloor(float x,float s,float t,vec3 rd,int n){vec3 B=bayAt(s);float i=B.x,g=B.y,P=B.z,aa=.0018*t;bool own=i>=0.&&i<4.;float glow=own?1.:.45+.6*hs(i+3.),half_=own?4.5:2.85;
+  if(x<0.)return own?garageFloor(x,g,rd,n):.01;
+  float door=s_(half_+.65,half_-.65,abs(g))*glow;float l=.006+(door*.40*exp(-x*.42)+.15*exp(-pow((x-4.2)/4.2,2.))*(.55+.45*exp(-pow(P*.5-abs(g),2.)*.35)))*(x>8.2?.42*(.4+1.1*vnoise(vec2(x*5.,s*1.5))):.62+.5*vnoise(vec2(x,s)*4.));
+  if(x<7.)l+=s_(.07+aa,.02,abs(x-.35))*.35;l=mix(l,(.05+.17*s_(.49,.51,abs(fract(s/13.)-.5)*2.))*(.7+.6*fbm(vec2(x,s)*3.)),step(7.,x)*step(x,8.2));
+  l+=(s_(.09+aa,.05,abs(x-7.))+s_(.09+aa,.05,abs(x-8.2))+s_(.13+aa,.09,abs(x-12.)))*.6;
+  // the box, and in it a line for the front wheels with a short one for the nose
+  if(own){float u=g+1.8,bx=max(abs(u)-3.3,abs(x-4.2)-1.45);l+=s_(.07+aa,.03,abs(bx))*.5;l+=max(s_(.08+aa,.04,abs(u-1.8))*step(abs(abs(x-4.2)-.8),.42),s_(.08+aa,.04,abs(x-4.2))*step(abs(u-2.6),.62))*.6;}
+  return l;}
 float roadLight(vec3 p,Spot r,vec3 rd,float t){float off=r.off,ad=abs(off),s=r.s,aa=.0022*t;vec4 w=texelFetch(tPath,ivec2(r.i,1),0),f=texelFetch(tPath,ivec2(r.i,2),0);
   float wall=off<0.?w.g:w.b;bool hall=off<-8.4&&s>uPits.x-48.&&s<uPits.y+34.;if(ad>wall+.3&&!hall)return -1.;
   float P=pool(s)*(f.g>1.?1.:.25),I=beamAt(p),far=exp(-t*.0035);
-  if(hall&&s>uPits.x&&s<uPits.y)return pitFloor(off+uPits.z,s,t)+I*.16;
+  if(hall&&s>uPits.x&&s<uPits.y)return pitFloor(off+uPits.z,s,t,rd,r.i)+I*.16;if(off<-25.)return -1.;
   float grain=.35+1.25*s_(.35,.75,vnoise(vec2(s*.12,off*9.)))*mix(1.,.5,s_(20.,60.,t)),fine=.6+.8*vnoise(p.xz*3.1);
   if(ad>5.75){ // kerbs, then the strip of concrete before the wall
     float k=off<0.?f.b:f.a,kerb=step(ad,6.95)*s_(.25,.55,k);float stripe=step(.5,fract(s/2.6));
@@ -87,7 +101,7 @@ float roadLight(vec3 p,Spot r,vec3 rd,float t){float off=r.off,ad=abs(off),s=r.s
 float beam(vec3 p,float t){vec3 rd=(p-uCam)/t,h=vec3(uCar.z,-.018,uCar.w),o=vec3(uCar.x+uCar.z*2.3,.42,uCar.y+uCar.w*2.3);float T=min(t,90.),s=0.;
   for(int i=0;i<6;i++){vec3 q=uCam+rd*T*(float(i)+.5)/6.-o;float d=length(q);s+=s_(.90,.975,dot(q/d,h))*exp(-d/26.)/(1.+d*.10);}return s*T/6.;}
 float underCar(vec3 p){vec2 q=abs(toCar(p.xz)-vec2(.2,0.))-vec2(2.5,.75);return mix(.22,1.,s_(0.,.7,length(max(q,0.))));}
-float groundLight(vec3 p,Spot r,vec3 rd,float t){float l=-1.;if(r.off>-25.&&r.off<15.5)l=roadLight(p,r,rd,t);
+float groundLight(vec3 p,Spot r,vec3 rd,float t){float l=-1.;if(r.off>-30.6&&r.off<15.5)l=roadLight(p,r,rd,t);
   if(l<0.){float e=dot(p.xz,uBay.xy);l=(e>uBay.z-40.?bay(p,e,t):land(p.xz,t)*2.4)+beamAt(p)*.05;}
   float lm=lampLight(p);if(lm>0.)l+=lm*(.55+.9*fbm(p.xz*vec2(.37,.8)));
   l*=underCar(p);if(uHead>.01)l+=beam(p,t)*.060*uHead;return l;}

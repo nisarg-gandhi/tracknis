@@ -8,14 +8,16 @@ import TrackMenu from '../components/TrackMenu.astro';
 import Race from '../components/Race.astro';
 import Icon from '../components/Icon.astro';
 import Landing from '../components/Landing.astro';
+import Screens from '../components/Screens.astro';
+import { GARAGES } from '../world/garages';
 import motion from '../ui/motion-early.js?raw';
-import { EMAIL, GITHUB, HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, SUBLINE, TRACK_SOURCE, url } from '../data/site';
+import { EMAIL, GARAGE_NAMES, GITHUB, HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, SUBLINE, TRACK_SOURCE, url } from '../data/site';
 import { PHOTOS } from '../data/photos';
 import { SCREENS } from '../world/drive';
 const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
 const long = (i: number) => `--len:${SCREENS[i]}`;
 /** What is written and hung beside the track in the 3D. */
-const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', 'about': 'About me', 'music': 'Music', 'photos': 'Photos', 'workshop': 'Workshop', ...Object.fromEntries(work.map((p) => [p.id, p.data.title])) }, more: MORE.map((m) => m.name), photos: PHOTOS.map((p) => url(`photos/${p.id}.webp`)) };
+const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, ...Object.fromEntries(work.map((p) => [p.id, p.data.title])) }, more: MORE.map((m) => m.name), photos: PHOTOS.map((p) => url(`photos/${p.id}.webp`)) };
 ---
 <Base description={`${HEADLINE} ${SUBLINE}`} image="start" page="home">
   <script is:inline slot="head" set:html={motion} />
@@ -53,7 +55,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', 'about': 'About m
       <div class="run"><div class="pin"><div class="text" data-clear>
         <h2>Pit lane</h2>
         <p class="lead">{PIT_LINE}</p>
-        <div class="row"><a class="btn full" href={url('pit-lane/#about')} data-read="pit-lane" data-part="about">About me</a><a class="btn" href={url('pit-lane/#music')} data-read="pit-lane" data-part="music">Music</a><a class="btn wide-only" href={url('pit-lane/')} data-read="pit-lane">Look inside<span class="sr"> the pit lane</span></a></div>
+        <div class="row doors">{GARAGES.map((g, i) => <a class:list={['btn', i === 0 && 'full']} href={url(`pit-lane/#${g}`)} data-read="pit-lane" data-part={g}>{GARAGE_NAMES[g]}</a>)}</div>
       </div></div></div>
     </section>
 
@@ -82,6 +84,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', 'about': 'About m
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="write-title" hidden></div>
   <TrackMenu />
   <Race projects={work.map((p) => ({ id: p.id, title: p.data.title }))} />
+  <Screens />
   <p class="notice" role="status"></p>
   <script>import '../ui/boot';</script>
 </Base>

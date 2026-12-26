@@ -10,7 +10,7 @@ const PLACE = `uniform vec4 uCar;uniform vec3 uBody;vec3 body(vec3 p){p.y=max(.0
 export class Car {
   group = new T.Group();
   own: Uniforms = {
-    uMoon: { value: new T.Vector3() }, uFill: { value: new T.Vector3() }, uStudio: { value: new T.Vector4() }, uRoll: { value: 0 }, uFade: { value: 1 },
+    uMoon: { value: new T.Vector3() }, uFill: { value: new T.Vector3() }, uStudio: { value: new T.Vector4() }, uRoll: { value: 0 }, /** How much further the rear wheels have turned, spinning. */ uRear: { value: 0 }, uFade: { value: 1 },
     uSteer: { value: 0 }, uSweep: { value: new T.Vector4() }, uN: { value: 1 }, uRho: { value: 1 }, uWake: { value: .5 }, uBody: { value: new T.Vector3() }, uSpin: { value: new T.Vector2() }, uRed: { value: 1 },
   };
   private dots: T.Points; private total: number;
@@ -18,7 +18,7 @@ export class Car {
     this.total = d.count; this.own.uN.value = d.count; this.own.uRho.value = d.count / d.area;
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(d.pos, 3)); g.setAttribute('aN', new T.BufferAttribute(d.nor, 4, true)); g.setAttribute('aM', new T.BufferAttribute(d.mat, 4));
     this.dots = points(g, dotMaterial(shared, this.own, PLACE + CARLIGHT + `in vec3 position;in vec4 aN;in vec4 aM;
-uniform float uRoll,uSteer,uN,uRho,uFade;uniform vec2 uSpin; // spin: turning at all, turning too fast to see clearly
+uniform float uRoll,uRear,uSteer,uN,uRho,uFade;uniform vec2 uSpin; // spin: turning at all, turning too fast to see clearly
 /** Marks on a tyre, by the angle round it: a broken white band on the side; on the tread, bands of light that only show while it turns. */
 float tyre(float turn,float r,float z,vec3 n0,vec3 n){float side=s_(.55,.85,abs(n0.z)),q=abs(fract(turn/3.14159)-.5)*2.;float arc=s_(.30,.36,q);
  float band=s_(.017,.008,abs(r-.262))*mix(arc,.62,.75*uSpin.y)*.62;
@@ -27,7 +27,7 @@ float tyre(float turn,float r,float z,vec3 n0,vec3 n){float side=s_(.55,.85,abs(
  float tread=(.05*worn+.02+uSpin.x*(bars*(.62+.38*worn)*mix(1.,.72,uSpin.y)*mix(1.,rings,.45*uSpin.y)*.50+.03*uSpin.y))*(.42+.58*max(n.y*.75+.35,0.));
  return mix(tread,band,side);}
 void main(){float xi=(float(gl_VertexID)+.5)/uN;vec3 p=position,n=normalize(aN.xyz);float m=aM.y,mark=0.;vec3 n0=n;
- if(m>3.5){bool front=p.x>0.;vec2 h=vec2(front?1.8:-1.8,.335),e0=p.xy-h;float turn=atan(e0.y,e0.x)+(front?1.1:0.)+(p.z>0.?.7:0.);float c=cos(uRoll),s=sin(uRoll);mat2 R=mat2(c,-s,s,c);p.xy=h+R*(p.xy-h);n.xy=R*n.xy;
+ if(m>3.5){bool front=p.x>0.;vec2 h=vec2(front?1.8:-1.8,.335),e0=p.xy-h;float turn=atan(e0.y,e0.x)+(front?1.1:0.)+(p.z>0.?.7:0.);float w=uRoll+(front?0.:uRear),c=cos(w),s=sin(w);mat2 R=mat2(c,-s,s,c);p.xy=h+R*(p.xy-h);n.xy=R*n.xy;
   if(front){float e=sign(p.z)*.8;c=cos(uSteer);s=sin(uSteer);mat2 S=mat2(c,s,-s,c);p.xz=vec2(1.8,e)+S*(p.xz-vec2(1.8,e));n.xz=S*n.xz;}if(m<4.5)mark=tyre(turn,length(e0),abs(p.z),n0,n);}else p=body(p);
  vec3 P=toWorld(p),v=P-uCam;float t=length(v);vec3 rd=dirCar(v/t);float z=max((uView*vec4(P,1.)).z*-1.,.1);float face=-dot(n,rd)*t;if(face<=0.){hide();return;}
  float cand=uRho*z*z*z/(uF*uF*face);if(xi*cand>.72*uDens){hide();return;}float l=carLight(p,n,rd,m,aM.x/255.)+mark;P-=v/t*.014;emit(uProj*uView*vec4(P,1.),shown(l,xi,cand)*ink(l)*uFade,dotR(l));}`));

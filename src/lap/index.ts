@@ -6,6 +6,7 @@ import type { CarDots } from '../dots/sample.worker';
 import type { Pedals } from '../race/car';
 import { Wheel, type Report } from '../race/wheel';
 import { LENGTH, near0, ss } from '../world/circuit';
+import { GARAGES, room, type Garage } from '../world/garages';
 import { AT, HOLD, LANDING, SECONDS, run as placeOn, share } from '../world/drive';
 import type { Baked } from '../world/kit';
 import { photo, signs } from '../world/signs';
@@ -17,7 +18,9 @@ import { Governor, PHONE_STEPS, STEPS } from './quality';
 export interface High { clear: number; at: readonly [number, number]; taking: boolean }
 export interface LapHandle { goTo(id: string): void; pause(): void; resume(): void; destroy(): void; wheel: WheelHandle }
 /** The visitor drives. `take` starts from wherever the car is now, `leave` goes back to scrolling at the nearest stop. */
-export interface WheelHandle { take(timed?: boolean): void; press(p: Pedals): void; timed(): void; free(): void; reset(): void; leave(to?: string): void; /** What was pressed in the lap just finished. */ tape(): number[] | null }
+export interface WheelHandle { take(timed?: boolean): void; press(p: Pedals): void; timed(): void; free(): void; reset(): void; leave(to?: string): void;
+  /** Into a garage, from wherever the visitor is, and out of it again. `hurry` makes the way in go faster. Someone who came by scrolling goes on scrolling after it: from the pit lane on to the finish, from anywhere else back to where they were. */
+  box(id: Garage): void; out(): void; hurry(): void; /** What was pressed in the lap just finished. */ tape(): number[] | null }
 /** `names` go on the gantries over the road, `more` on the wall of the workshop, `photos` on the wall next to it. */
 export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; names: Record<string, string>; more: string[]; photos: string[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void;
   /** Every picture of the landing page, and null once the visitor is on the lap. */
@@ -76,10 +79,17 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   /** Time of one picture, the better of two. */
   const work = (fade = f.fade) => { const one = () => (wheel ? stage.drive(wheel.view(), clock, 0, veil) : picture(fade)); return Math.min(stage.cost(one), stage.cost(one)); };
 
-  // the visitor at the wheel. `veil` is the short dip to black when the car is put somewhere else
-  let wheel: Wheel | null = null, veil = 1, cut: (() => void) | null = null;
+  // the visitor at the wheel. `guest`: they came to a garage by scrolling, and after it the lap goes on from there, or it goes back to where they were. `veil` is the short dip to black when the car is put somewhere else
+  let wheel: Wheel | null = null, guest: 'along' | 'back' | null = null, veil = 1, cut: (() => void) | null = null;
   const dip = (then: () => void) => { if (cut) { cut(); veil = Math.min(veil, .01); } cut = then; };
-  const seat = (w: Wheel) => { wheel = w; o.onWheel?.(w.report()); };
+  const seat = (w: Wheel, after: typeof guest = null) => { wheel = w; guest = after; o.onWheel?.(w.report()); };
+  /** The car has left the garage and goes on along the scrolled lap, to the finish. */
+  const rejoin = (w: Wheel) => {
+    const c = w.car, s = near0(c.s) + LENGTH, last = AT.length - 2; let a = 0, b = 1; for (let n = 0; n < 30; n++) { const m = (a + b) / 2; if (placeOn(last, m) < s) a = m; else b = m; }
+    const e = .01, pace = (placeOn(last, a + e) - placeOn(last, a - e)) / (2 * e); stage.handBack(c, clock); wheel = guest = null; under = 0; scrollTo({ top: tops[last + 1]!, behavior: 'instant' }); read(); f = { ...startFollow(last + a), vel: Math.min(1.2 / SECONDS[last]!, c.v / Math.max(1, pace)) }; shown = ''; o.onWheel?.(null);
+  };
+  /** The page has stayed where it was all along. */
+  const goBack = () => dip(() => { wheel = guest = null; read(); f = startFollow(target); under = 0; shown = ''; o.onWheel?.(null); });
   /** Place on the map for a distance along the lap. */
   const mapped = (s: number) => { const u = ((s - AT[0]!) % LENGTH + LENGTH) % LENGTH + AT[0]!; let i = 0; while (i < 4 && u >= AT[i + 1]!) i++; return i + (u - AT[i]!) / ((i < 4 ? AT[i + 1]! : LENGTH + AT[0]!) - AT[i]!); };
   const hands: WheelHandle = {
@@ -98,6 +108,15 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
       const w = wheel; if (!w) return; const c = w.view(), q = near0(c.s), named = o.stops.findIndex(e => e.dataset.stop === to), i = named >= 0 ? named : c.box ? 4 : [0, 1, 2, 3].reduce((a, b) => (Math.abs(near0(q - AT[b]!)) < Math.abs(near0(q - AT[a]!)) ? b : a));
       const top = to === 'landing'; dip(() => { wheel = null; scrollTo({ top: top ? 0 : tops[i]!, behavior: 'instant' }); read(); f = startFollow(top ? -1 : i); under = 0; shown = ''; o.onWheel?.(null); });
     },
+    box(id) {
+      const n = GARAGES.indexOf(id), w = wheel, there = !w && !cut && f.phase === 'drive' && Math.abs(f.pos - 4) < .02;
+      // on the way there, or already in it
+      if (w?.stay && w.stay.garage === n && !w.stay.away) return;
+      if (w && !w.stay && w.report().near === id) { w.box(n); return; }
+      if (there && n === 0) { const fresh = new Wheel(placeOn(3, 1), true); stage.takeOver(fresh.car.x, fresh.car.z); seat(fresh, 'along'); fresh.box(n); return; }
+      dip(() => { const v = w ?? new Wheel(AT[4]!, true); v.approach(n); stage.takeOver(); if (!w) seat(v, there ? 'along' : 'back'); });
+    },
+    out() { wheel?.leave(); }, hurry() { wheel?.hurry(); },
     tape: () => (wheel?.phase === 'done' ? wheel.lap!.tape : null),
   };
   const buildAll = async () => { for (let i = 0; i < o.stops.length && !signal.aborted; i++) { stage.build(i); await new Promise(r => setTimeout(r)); } if (!signal.aborted) stage.cost(() => stage.land(1, 0, 0, 0, 0)); };
@@ -106,7 +125,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
     raf = requestAnimationFrame(frame); const ms = last ? now - last : 16.7; last = now; const dt = Math.min(ms / 1000, .1); clock += dt; stage.music = !!o.playing?.();
     if (cut) { veil -= dt / .22; if (veil <= 0) { veil = 0; const then = cut; cut = null; then(); } } else veil = Math.min(1, veil + dt / .45);
     if (wheel) {
-      wheel.advance(dt); const d = wheel.view(); o.onProgress(mapped(d.s)); o.onWheel?.(wheel.report());
+      const visiting = !!wheel.stay; wheel.advance(dt); if (visiting && !wheel.stay && guest === 'along') { rejoin(wheel); return; } if (guest === 'back' && !cut && wheel.stay?.part === 'out' && wheel.stay.t > 1.55) goBack(); const d = wheel.view(); o.onProgress(mapped(d.s)); o.onWheel?.(wheel.report());
       try { stage.drive(d, clock, dt, veil); } catch (e) { console.error(e); fail('error'); return; }
       const verdict = gov.frame(ms, work); if (verdict === 'give-up') fail('slow'); else if (verdict === 'changed') stage.quality(gov.now, devicePixelRatio);
       return;
@@ -124,7 +143,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   try {
     stage.setStops(stops); fit(); stage.quality(gov.now, devicePixelRatio);
     const side = (async () => { const [s, photos] = await Promise.all([signs(o.names, o.more), Promise.all(o.photos.map(photo))]); board = { tall: false, thin: phone ? .7 : 1, signs: s, photos: photos.filter(p => !!p) }; return beside({ ...board, tall: layout === 'tall' }, signal); })();
-    const [car, made, lap] = await Promise.all([carDots(base + 'lap/car.bin', phone ? 110000 : 190000, signal), side, dust(phone ? .6 : 1, signal)]); if (signal.aborted) throw signal.reason; stage.setCar(car); stage.setTrackside(made); stage.setLanding(lap);
+    const [car, made, lap] = await Promise.all([carDots(base + 'lap/car.bin', phone ? 110000 : 190000, signal), side, dust(phone ? .6 : 1, signal)]); if (signal.aborted) throw signal.reason; stage.setCar(car, phone ? .6 : 1); stage.setTrackside(made); stage.setLanding(lap);
     // draw unseen until the moon has arrived too, then swap the still for the live picture
     const from = performance.now(); measure(); f = startFollow(o.from ?? target); await buildAll(); await new Promise<void>(done => { const wait = () => { picture(0); if (signal.aborted || stage.ready(Math.max(0, Math.round(f.pos))) || performance.now() - from > 4000) done(); else setTimeout(wait, 40); }; wait(); });
     if (failed) throw new Error('context lost while starting');
@@ -158,6 +177,6 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   for (const s of o.stops) s.style.setProperty('--still', '0');
   if (document.documentElement.matches('[data-map], [data-panel]')) paused = true;
   picture(1); tell(); run();
-  if (import.meta.env.PUBLIC_LAB) Object.assign(window, { lab: { stage, stop, hands, Wheel, wheel: () => wheel, seconds: SECONDS, jump: (i: number) => { scrollTo(0, i < 0 ? 0 : tops[i]!); read(); f = startFollow(i); grown = LANDING.arrive; } } }); // only for tools/capture.mjs
+  if (import.meta.env.PUBLIC_LAB) Object.assign(window, { lab: { stage, stop, hands, room, Wheel, wheel: () => wheel, seconds: SECONDS, jump: (i: number) => { scrollTo(0, i < 0 ? 0 : tops[i]!); read(); f = startFollow(i); grown = LANDING.arrive; } } }); // only for tools/capture.mjs
   return handle;
 }

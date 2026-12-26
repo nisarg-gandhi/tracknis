@@ -1,5 +1,6 @@
 import { STOPS, isStop, type Place, type StopId } from '../data/stops';
 import { all, isOpen, moving, one, plain, root } from './dom';
+import { createGarages } from './garage';
 import { createLanding } from './landing';
 import { createLap } from './lap';
 import { createMap } from './map';
@@ -20,11 +21,12 @@ const lap = createLap((reason) => {
   setMotion(false);
   say(reason === 'slow' ? 'The drive was too slow on this device, so this is the still version.' : 'The drive could not run here, so this is the still version.');
 }, (report) => race.show(report), () => { release(); race.ready(); }, landing);
-const race = createRace(lap);
+const garages = createGarages(home, lap);
+const race = createRace(lap, garages);
 const map = createMap();
 // The pit lane can be opened from the menu too: the menu goes away first.
 document.addEventListener('click', (e) => { if (plain(e) && (e.target as Element).closest('.map [data-read]')) map.close(false); }, true);
-const panel = createPanel(home, go);
+const panel = createPanel(home, go, garages.enter);
 
 let quiet = 0;
 function say(text: string) {

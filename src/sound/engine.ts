@@ -9,6 +9,8 @@ export interface Heard {
   phase: string; kmh: number; gear: number; gas: boolean; limiter: boolean;
   /** How hard a wall was hit, and from 0 to 1: kerb under the wheels, tyres sliding. */
   hit: number; kerb: number; slide: number;
+  /** Switched off: it dies away in a moment. */
+  silent?: boolean;
 }
 
 /** The engine as part of the sound graph, and a way to talk to it. */
@@ -52,6 +54,6 @@ export class Engine {
     if (h.hit > this.hit + 1.5 && at > this.knock) { this.knock = at + .14; const v = Math.min(1, h.hit / 14); this.thud(at, .16, 130, .7, 1.5 * v); this.thud(at, .09, 900, .8, .4 * v); }
     this.hit = h.hit; this.gear = h.gear;
     // up now, and down again soon unless the next picture says otherwise
-    G.all.gain.cancelScheduledValues(at); G.all.gain.setTargetAtTime(1, at, .06); G.all.gain.setTargetAtTime(0, at + .30, .07);
+    G.all.gain.cancelScheduledValues(at); if (h.silent) { this.rpm = IDLE * .5; G.all.gain.setTargetAtTime(0, at, .16); return; } G.all.gain.setTargetAtTime(1, at, .06); G.all.gain.setTargetAtTime(0, at + .30, .07);
   }
 }

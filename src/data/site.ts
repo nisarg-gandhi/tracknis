@@ -15,16 +15,15 @@ export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a
 export const HEADLINE = 'I’m looking for an AI and machine learning internship for summer 2027.';
 export const SUBLINE = 'I study computer science at Nirma University and like making models small, fast and easy to use.';
 
-/** The first garage in the pit lane. */
-export const ABOUT = {
-  lead: 'I’m Nisarg. I study computer science at Nirma University, and I’m looking for an AI and machine learning internship for summer 2027.',
-  more: [
-    { name: 'What I like', text: 'Finding out how machine learning works underneath. That’s why I built a diffusion model and a small gradient engine from scratch.' },
-    { name: 'Lately', text: 'What happens after training: how a model copes with real use, and how to make it small and fast on an ordinary laptop.' },
-    { name: 'For myself', text: 'Small tools I use on my own desktop, like widgets and a habit tracker.' },
-    { name: 'Off the keyboard', text: 'Formula 1, as you may have guessed. This lap follows the Singapore circuit.' },
-  ],
-};
+/** The first garage in the pit lane. Word for word from nisarg-gandhi.github.io, as Nisarg asked; only the words about the picture on that page are left out. */
+export const ABOUT = [
+  'I’m a <b>B.Tech CSE</b> student at <b>Nirma University</b>, and I’m looking for an <b>AI/ML internship</b> for summer 2027.',
+  'I like understanding how ML works under the hood, so I built an <a href="https://github.com/nisarg-gandhi/micrograd-cpp">autograd engine in C++</a> and a <a href="https://github.com/nisarg-gandhi/cifar-diffusion-scratch">diffusion model</a> without the diffusers library.',
+  'Lately I care more about what happens after training: how a model behaves under real load, and what quantization or batching actually buys you. I answer those questions with experiments and keep a log of every run, like in <a href="https://github.com/nisarg-gandhi/serving-labs">serving-labs</a>.',
+  'Outside ML, I build small tools I use myself, like <a href="https://github.com/nisarg-gandhi/desk-widgets">widgets and a habit tracker</a> for my Ubuntu desktop.',
+];
+/** What the garages are called, on the page and in the 3D. */
+export const GARAGE_NAMES = { about: 'About me', music: 'Music', photos: 'Photos', workshop: 'Workshop' } as const;
 
 export const MORE = [
   { name: 'micrograd-cpp', href: 'https://github.com/nisarg-gandhi/micrograd-cpp', about: 'Works out gradients in C++, usable from Python' },

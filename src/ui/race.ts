@@ -3,6 +3,8 @@ import { clock, goodCode, tidyCode, type Row } from '../race/board';
 import { times } from '../race/times';
 import type { Report } from '../race/wheel';
 import { all, isOpen, keepInside, moving, one, overlay, root } from './dom';
+import { isGarage } from '../world/garages';
+import type { Garages } from './garage';
 import type { Lap } from './lap';
 import { sound } from './sound';
 
@@ -11,7 +13,7 @@ const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', '
 const WHY: Record<string, string> = { code: 'Please pick three other letters.', busy: 'That was a lot of laps in a minute. Please try again shortly.', rules: 'The track has changed since you opened the page. Reload it to save new times.', lap: 'The board could not check this lap, so it was not saved.' };
 
 /** The visitor at the wheel: keys and touch, what is on screen, the timed lap and the board. */
-export function createRace(lap: Lap) {
+export function createRace(lap: Lap, garages: Garages) {
   const hud = one('.hud'), board = one('.board'), result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), store = times(hud.dataset.boardAt!);
   const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
   const down = new Set<string>(), ear = one('[data-race="sound"]', hud), heard = () => ear.setAttribute('aria-pressed', String(sound.on)); heard();
@@ -33,12 +35,12 @@ export function createRace(lap: Lap) {
 
   /** Called for every picture while driving, and with null when it ends. */
   function show(r: Report | null) {
-    const before = shown; shown = r; sound.hear(r);
+    const before = shown; shown = r; sound.hear(r); garages.show(r);
     if (!r) { hud.hidden = true; result.hidden = true; delete root.dataset.drive; one('main').inert = isOpen(); down.clear(); return; }
     if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); (document.activeElement as HTMLElement | null)?.blur(); press(); }
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r.ms); else result.hidden = true; }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
-    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; park.hidden = !r.near || ['about', 'music', 'pit-lane'].includes(r.near) || r.kmh < 9; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
+    set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; park.hidden = !r.near || r.kmh < 9; if (r.near !== before?.near && r.near) park.textContent = isGarage(r.near) ? 'or stop in front of it' : 'or stop beside it to see the picture'; lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
     for (const a of near) a.hidden = a.dataset.near !== r.near;
   }
 
@@ -116,6 +118,12 @@ export function createRace(lap: Lap) {
       }
       // Enter and Space still press a button that has been reached with Tab
       if ((e.key === 'Enter' || e.code === 'Space') && (e.target as Element).closest?.('button, a')) return true;
+      if (shown.phase === 'pit') {
+        // whoever still holds W when the car is theirs again has the throttle open. The arrows and Space move the text on the screen
+        if (k && !e.repeat && (e.code.startsWith('Key') || !shown.garage?.inside)) { down.add(e.code); press(); }
+        if (e.code === 'KeyM' && !e.repeat) { sound.toggle(); heard(); return true; }
+        return garages.key(e);
+      }
       if (k) { e.preventDefault(); if (shown.phase === 'done') return true; if (!e.repeat) { down.add(e.code); press(); } return true; }
       if (e.repeat) return true;
       if (e.key === 'Escape') { e.preventDefault(); leave(); }

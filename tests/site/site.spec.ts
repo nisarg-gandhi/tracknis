@@ -12,7 +12,8 @@ const OUT = 'node_modules/.site-test';
 const files = () => readdirSync(OUT, { recursive: true, encoding: 'utf8' });
 const lapMode = (page: Page) => page.addInitScript(() => localStorage.getItem('motion') ?? localStorage.setItem('motion', 'on'));
 const top = (page: Page, id: string) => page.locator(`[data-stop="${id}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top) + 0);
-const axe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`);
+/** Looks once nothing is fading any more: half-faded text has too little contrast for a moment. */
+const axe = async (page: Page) => (await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {})))), await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`);
 
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
@@ -138,7 +139,7 @@ test.describe('the lap', () => {
     await page.locator('nav').getByRole('link', { name: 'Work' }).click();
     const open = page.locator('nav').getByRole('link', { name: 'About me' }), pit = page.getByRole('dialog', { name: 'Pit lane' }), about = pit.getByRole('heading', { name: 'About me' });
     await open.click();
-    await expect(about).toBeFocused(); await expect(about).toBeInViewport(); await expect(pit.getByText('looking for an AI and machine learning internship')).toBeInViewport();
+    await expect(about).toBeFocused(); await expect(about).toBeInViewport(); await expect(pit.getByText('I’m a B.Tech CSE student at Nirma University')).toBeInViewport();
     await expect(page).toHaveURL('/pit-lane/#about');
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL('/#serving-labs'); expect(await top(page, 'serving-labs')).toBe(0); await expect(open).toBeFocused();
@@ -299,7 +300,7 @@ test.describe('at the wheel', () => {
       w.from = o.from;
       w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, gear: 1, ...report, ...r }));
       const say = (name: string, r?: object | null) => (a?: unknown) => { calls.push(a === undefined ? name : `${name} ${a}`); if (r !== undefined) (w.tell as (r: object | null) => void)(r); };
-      return { goTo: say('goTo'), pause() {}, resume() {}, destroy() {}, wheel: { take: (timed?: boolean) => say(timed ? 'take timed' : 'take', { phase: timed ? 'lights' : 'free' })(), press: (p: unknown) => { w.pressed = p; }, timed: say('timed', { phase: 'lights' }), free: say('free', { phase: 'free' }), reset: say('reset'), leave: say('leave', null), tape: () => [40, 5] } };
+      return { goTo: say('goTo'), pause() {}, resume() {}, destroy() {}, wheel: { take: (timed?: boolean) => say(timed ? 'take timed' : 'take', { phase: timed ? 'lights' : 'free' })(), press: (p: unknown) => { w.pressed = p; }, timed: say('timed', { phase: 'lights' }), free: say('free', { phase: 'free' }), reset: say('reset'), leave: say('leave', null), hurry: say('hurry'), out: say('out', { phase: 'free', garage: null }), box: (id: string) => { calls.push(`box ${id}`); (w.tell as (r: object) => void)({ phase: 'pit', near: null, garage: { id, part: 'in', inside: false } }); }, tape: () => [40, 5] } };
     } });
   });
   const calls = (page: Page) => page.evaluate(() => (window as never as Fake).calls), pressed = (page: Page) => page.evaluate(() => (window as never as Fake).pressed), tell = (page: Page, r: object | null) => page.evaluate((r) => (window as never as Fake).tell(r), r);
@@ -344,11 +345,32 @@ test.describe('at the wheel', () => {
     await tell(page, { near: 'stylelens', kmh: 90 }); await expect(page.getByText('or stop beside it to see the picture')).toBeVisible(); await tell(page, { kmh: 0 }); await expect(page.getByText('or stop beside it')).toBeHidden(); await expect(page.getByRole('link', { name: 'Read about stylelens E' })).toBeVisible();
     await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page.locator('.panel .banner img')).toBeInViewport(); await page.keyboard.press('w');
     await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
-    await tell(page, { near: 'about' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'About me' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
-    await tell(page, { near: 'music' }); await page.keyboard.press('e'); await expect(page.getByRole('heading', { name: 'Music' })).toBeFocused(); await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeVisible();
     // the songs can be changed at the wheel; space is still the brake after that, and driving on puts the list away
     const tunes = page.getByRole('region', { name: 'Music' }); await page.route(/youtube/, (r) => r.abort()); await page.getByRole('button', { name: 'Music', exact: true }).click(); await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(tunes.getByRole('heading')).toHaveText('7'); await page.keyboard.down('Space'); expect(await pressed(page)).toMatchObject({ brake: true }); await page.keyboard.up('Space'); await expect(tunes).toBeHidden();
-    await tell(page, { near: 'pit-lane' }); await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'Pit lane' })).toBeVisible();
+  });
+  const inside = (page: Page, id: string) => tell(page, { garage: { id, part: 'still', inside: true } }), screen = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+  test('a garage takes the car in, its screen comes down, and W leads out again', async ({ page }) => {
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); await tell(page, { near: 'about', kmh: 60 }); await expect(page.getByText('or stop in front of it')).toBeVisible(); await expect(page.locator('.nearby').getByRole('link', { name: 'Pull into the About me garage E' })).toBeVisible();
+    await page.keyboard.press('e'); await expect(page).toHaveURL('/pit-lane/#about'); await expect(page.locator('.speed')).toBeHidden(); await expect(page.getByRole('dialog')).toBeHidden(); await page.keyboard.press('x'); expect(await calls(page)).toEqual(['take', 'box about', 'hurry']);
+    await inside(page, 'about'); const about = screen(page, 'About me'); await expect(about.getByRole('heading', { name: 'About me' })).toBeFocused(); await expect(about.getByText('I’m a B.Tech CSE student at Nirma University')).toBeInViewport(); await expect(about.getByRole('link', { name: 'autograd engine in C++' })).toHaveAttribute('href', 'https://github.com/nisarg-gandhi/micrograd-cpp'); await page.waitForTimeout(1100); expect(await axe(page)).toEqual([]);
+    for (let n = 0; n < 12; n++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => !!document.activeElement?.closest('.screen:not([hidden])'))).toBe(true); }
+    // W held on the way out is the throttle as soon as the car is theirs
+    await page.keyboard.down('w'); await expect(about).toBeHidden(); await expect(page).toHaveURL('/'); await expect(page.locator('.speed')).toBeVisible(); expect(await pressed(page)).toMatchObject({ gas: true }); await page.keyboard.up('w'); expect(await pressed(page)).toMatchObject({ gas: false }); expect(await calls(page)).toEqual(['take', 'box about', 'hurry', 'out']);
+  });
+  test('songs are chosen on the screen of the music garage and play on, and the next garage or the way out is one press away', async ({ page }) => {
+    await quiet(page); await page.goto('/#stylelens'); await live(page); const html = page.locator('html');
+    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(14);
+    await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Photos' }).click(); expect(await calls(page)).toEqual(['box music', 'box photos']); await expect(music).toBeHidden(); await inside(page, 'photos'); await expect(screen(page, 'Photos').getByRole('figure', { name: 'First test photo' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#photos');
+    await page.goBack(); await expect(screen(page, 'Photos')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box photos', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
+    await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box photos', 'out', 'box photos']);
+  });
+  for (const [id, name] of [['about', 'About me'], ['music', 'Music'], ['workshop', 'Workshop']] as const) test(`the ${name} screen fits every window, with the way out always in sight`, async ({ page }) => {
+    await page.goto('/'); await live(page); await page.keyboard.press('w');
+    for (const [width, height] of [[1440, 810], [1280, 720], [1000, 700], [768, 1024], [844, 390], [390, 844], [320, 568]] as const) {
+      await page.setViewportSize({ width, height }); await tell(page, { phase: 'pit' }); await inside(page, id); const s = screen(page, name), out = s.getByRole('button', { name: 'Back to the track' }), box = async (l: Locator) => (await l.boundingBox())!, tag = `${id} at ${width} x ${height}`;
+      await expect.poll(async () => { const b = await box(s); return b.x >= 0 && b.y >= 0 && b.x + b.width <= width + .5 && b.y + b.height <= height + .5; }, { message: tag }).toBe(true); const b = await box(out); expect(b.x + b.width, tag).toBeLessThanOrEqual(width); expect(b.height, tag).toBeGreaterThanOrEqual(43.5); expect((await box(s.locator('.screen-in'))).height, tag).toBeGreaterThan(110);
+      expect(await s.locator('.screen-in').evaluate((e) => e.scrollWidth - e.clientWidth), tag).toBeLessThanOrEqual(0); await tell(page, { phase: 'free', garage: null }); await expect(s).toBeHidden();
+    }
   });
   test('a timed lap ends with the time, the letters and the board', async ({ page }) => {
     const sent: Record<string, unknown>[] = []; let answer: [number, object] = [200, { ms: 41203, best: 41203, place: 2, laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203 }] }];
@@ -493,7 +515,7 @@ test('nothing scrolls sideways and nothing to press is too small', async ({ page
         if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('scrolls sideways');
         for (const el of document.querySelectorAll('a[href], button')) {
           const r = el.getBoundingClientRect();
-          if (r.width && !el.closest('.credit') && (r.height < 43.5 || r.width < 40)) out.push(`${el.textContent} ${r.width}x${r.height}`);
+          if (r.width && !el.closest('.credit, .me p') && (r.height < 43.5 || r.width < 40)) out.push(`${el.textContent} ${r.width}x${r.height}`);
           if (r.width && (r.left < 0 || r.right > innerWidth + 1)) out.push(`${el.textContent} is cut off`);
         }
         return out;

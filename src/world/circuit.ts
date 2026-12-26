@@ -8,8 +8,8 @@ export const SCALE = .45;
 export const N = 2048;
 /** Half the width of the road, and where the walls stand when nothing pushes them out. */
 export const ROAD = 5.6, WALL = 8.2;
-/** The pit lane runs beside the main straight, on the inside. Distances are along the lap; the line is at 6. */
-export const LINE = 6, PIT = { from: -112, to: 38, facade: 21, box: -70, in: [-162, -100] as V2, out: [-57, -12] as V2, lane: -16.8 };
+/** The pit lane runs beside the main straight, on the inside. Distances are along the lap; the line is at 6. `first`: the middle of the first garage. `box`: where the car stops for it. */
+export const LINE = 6, PIT = { from: -112, to: 38, facade: 21, first: -88, box: -89.8, in: [-162, -100] as V2, out: [-57, -12] as V2, lane: -16.8 };
 
 const { hypot, max, min, abs, sin, cos, PI } = Math;
 export const ss = (a: number, b: number, x: number) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };

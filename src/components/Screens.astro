@@ -1,0 +1,13 @@
+---
+// The screen that comes down in each garage once the car is inside, like the ones that hang in front of a driver.
+import Garage from './Garage.astro';
+import { GARAGE_NAMES } from '../data/site';
+import { GARAGES } from '../world/garages';
+---
+{GARAGES.map((id) => (
+  <section class="screen" data-screen={id} role="dialog" aria-labelledby={`screen-${id}`} hidden>
+    <div class="screen-top"><h2 id={`screen-${id}`} tabindex="-1">{GARAGE_NAMES[id]}</h2><button class="btn full" type="button" data-garage="out">Back to the track <kbd>W</kbd></button></div>
+    <div class="screen-in" tabindex="-1"><Garage id={id} /></div>
+    <p class="others"><span>Other garages</span>{GARAGES.filter((o) => o !== id).map((o) => <button class="lnk" type="button" data-garage={o}>{GARAGE_NAMES[o]}</button>)}</p>
+  </section>
+))}

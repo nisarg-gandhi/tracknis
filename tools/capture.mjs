@@ -26,7 +26,7 @@ try {
     for (const [p, name] of places) {
       if (what === 'time') { console.log(p, (await page.evaluate(p => { const a = []; for (let i = 0; i < 12; i++) a.push(lab.stage.cost(() => lab.stage.draw(p, i / 60, 1))); return a.sort((x, y) => x - y)[5]; }, p)).toFixed(1), 'ms'); continue; }
       const b = await page.evaluate(p => { for (let i = 0; i < 3; i++) p < 0 ? lab.stage.land(1, 0, 0, 0) : lab.stage.draw(p, 1); return document.querySelector('#lap').toDataURL('image/png').split(',')[1]; }, p); writeFileSync(`captures/${name}.png`, Buffer.from(b, 'base64'));
-      if (what === 'save') for (const w of tall ? [585, 880] : [800, 1600, 2400]) { const to = `public/stills/${name.slice('still-wide-'.length)}-${layout}-${w}`, pic = () => sharp(`captures/${name}.png`).resize(w); await pic().avif({ quality: w > 1600 ? 42 : 50 }).toFile(`${to}.avif`); await pic().webp({ quality: w > 1600 ? 55 : 74 }).toFile(`${to}.webp`); }
+      if (what === 'save') for (const w of tall ? [585, 880] : [800, 1600, 2400]) { const to = `public/stills/${name.slice('still-wide-'.length)}-${layout}-${w}`, soft = w > 1600 && await sharp(`captures/${name}.png`).resize(w).png().toBuffer(), pic = kind => (soft && kind === "webp" ? sharp(soft).blur(.7) : sharp(`captures/${name}.png`).resize(w)); for (const [kind, q0, most] of [['avif', w > 1600 ? 42 : 50, 180e3], ['webp', w > 1600 ? 55 : 74, 240e3]]) { let q = q0, file = await pic(kind)[kind]({ quality: q }).toBuffer(); while (file.length > most && q > 8) file = await pic(kind)[kind]({ quality: q -= 6 }).toBuffer(); writeFileSync(`${to}.${kind}`, file); } } // a crowded picture gets a lower quality, so none is heavy
     }
   }
 } finally { await browser.close(); server.kill(); }

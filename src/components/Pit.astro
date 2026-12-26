@@ -1,37 +1,13 @@
 ---
-// What is in the garages. The pit lane page and the panel over the drive show the same thing.
+// All garages on one page: the pit lane page, and the panel while the 3D is not there yet.
+import Garage from './Garage.astro';
 import Icon from './Icon.astro';
-import { ABOUT, EMAIL, GITHUB, LINKEDIN, MORE, PIT_LINE, PLAYLIST, RESUME, url } from '../data/site';
-import { PHOTOS } from '../data/photos';
-import { SONGS } from '../data/songs';
+import { GARAGE_NAMES, PIT_LINE, url } from '../data/site';
+import { GARAGES } from '../world/garages';
 ---
 <article class="write-up pits" data-article="pit-lane">
   <div class="write-top"><span class="soft">Off the track</span><a class="btn back" href={url('#pit-lane')} data-back>Back to the track <Icon name="cross" /></a></div>
   <h1 id="write-title" tabindex="-1">Pit lane</h1>
   <p class="lead">{PIT_LINE}</p>
-  <section class="garage driver" id="about">
-    <h2 tabindex="-1">About me</h2>
-    <p class="lead">{ABOUT.lead}</p>
-    <dl class="things">{ABOUT.more.map((m) => <div><dt>{m.name}</dt><dd>{m.text}</dd></div>)}</dl>
-    <div class="row"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href={`mailto:${EMAIL}`}>Email me</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
-  </section>
-  <section class="garage" id="music">
-    <h2 tabindex="-1">Music</h2>
-    <p>Whole songs, played from YouTube, no signing in. They keep playing while you drive. Nothing loads until you press play.</p>
-    <ol class="songs">{SONGS.map((m) => (
-      <li><button type="button" data-song={m.id} hidden>Play {m.name}</button><b>{m.name}</b><span>{m.by}</span><time>{m.time}</time><noscript><a class="lnk" href={`https://www.youtube.com/watch?v=${m.id}`}>Listen<span class="sr"> to {m.name}</span></a></noscript></li>
-    ))}</ol>
-    <p class="said" role="status" data-music></p>
-    {PLAYLIST && <div class="row"><a class="btn" href={PLAYLIST}>Formula 1’s playlist on Spotify</a></div>}
-  </section>
-  <section class="garage">
-    <h2>Photos</h2>
-    {PHOTOS.length ? (
-      <ul class="photos">{PHOTOS.map((p) => <li><figure><img src={url(`photos/${p.id}.webp`)} alt="" loading="lazy" decoding="async" /><figcaption>{p.caption}</figcaption></figure></li>)}</ul>
-    ) : <p>This garage isn’t open yet.</p>}
-  </section>
-  <section class="garage">
-    <h2>Workshop</h2>
-    <ul class="things">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span>{m.about}</span></li>)}</ul>
-  </section>
+  {GARAGES.map((id) => <section class="garage" id={id}><h2 tabindex="-1">{GARAGE_NAMES[id]}</h2><Garage id={id} /></section>)}
 </article>
