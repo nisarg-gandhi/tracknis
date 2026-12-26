@@ -1,16 +1,23 @@
-/** The two playlists of the music garage. The songs play whole, from YouTube. `id` is the part after "watch?v=" in a video's address: use the artist's own upload, and one that is only the song. */
+/** The playlists of the music garage: the album of the film F1, Nisarg's favourites, and songs from Formula 1's own playlist. The songs play whole, from YouTube. `id` is the part after "watch?v=" in a video's address: use the artist's own upload, and one that is only the song. */
 export const LISTS = [
-  { name: 'Formula 1', songs: [
+  { name: 'F1 movie', songs: [
     { id: 'whbczRUgYQw', name: 'Lose My Mind', by: 'Don Toliver and Doja Cat', time: '3:30' },
-    { id: '5f3sMmdG2sg', name: 'Sunshine', by: 'Jungle', time: '4:01' },
-    { id: 'Y9oQFpblqzM', name: 'Mother Never Told You', by: 'Royal Blood', time: '3:00' },
-    { id: 'lWNxWy012Ro', name: 'Marianne', by: 'Fontaines D.C.', time: '3:43' },
-    { id: 'luotSpkyCVU', name: 'I Just Might', by: 'Bruno Mars', time: '3:33' },
-    { id: 'DPEodkHzH-s', name: 'Housewife', by: 'Tate McRae', time: '3:30' },
-    { id: 'KllnaNOxe0I', name: 'Mr. Know It All', by: 'Teddy Swims', time: '3:19' },
-    { id: 'DcGVFWm5zsk', name: 'American Girls', by: 'Harry Styles', time: '3:34' },
-    { id: 'SOJpE1KMUbo', name: 'Raindance', by: 'Dave and Tems', time: '3:41' },
-    { id: 'IXA6bQsVNjs', name: 'Nicole Kidman', by: 'ADÉLA', time: '3:02' },
+    { id: 'kdNlhtuCVAI', name: 'No Room For A Saint', by: 'Dom Dolla and Nathan Nicholson', time: '3:57' },
+    { id: 'qNTB02-sNJA', name: 'Drive', by: 'Ed Sheeran', time: '3:08' },
+    { id: '8ORKG0i07Dc', name: 'Just Keep Watching', by: 'Tate McRae', time: '2:23' },
+    { id: 'PU-vcwjd-5Y', name: 'Messy', by: 'ROSÉ', time: '3:00' },
+    { id: 'ktBOof7QMvg', name: 'Don’t Let Me Drown', by: 'Burna Boy', time: '3:06' },
+    { id: '6coPqR_tA5M', name: 'Underdog', by: 'Roddy Ricch', time: '2:23' },
+    { id: 'D2G2_NsWVKY', name: 'Grandma Calls The Boy Bad News', by: 'RAYE', time: '3:27' },
+    { id: 'xvUvjNODKak', name: 'Bad As I Used To Be', by: 'Chris Stapleton', time: '5:01' },
+    { id: 'a9RWmmxoOnE', name: 'Baja California', by: 'Myke Towers', time: '2:24' },
+    { id: '8VwEuAoyjoY', name: 'OMG!', by: 'Tiësto and Sexyy Red', time: '2:33' },
+    { id: '2_h6xLx6Rkg', name: 'All At Once', by: 'Madison Beer', time: '2:35' },
+    { id: 'y-tMuU1DQeU', name: 'D.A.N.C.E', by: 'Peggy Gou', time: '3:16' },
+    { id: '5IIm50qbUd0', name: 'Double C', by: 'PAWSA', time: '3:48' },
+    { id: '1_FmuZbrF50', name: 'Attention', by: 'Mr Eazi', time: '2:54' },
+    { id: '7IXPBksM3ek', name: 'Give Me Love', by: 'Darkoo', time: '2:21' },
+    { id: 'oB7LrOr3ZTA', name: 'Gasoline', by: 'Obongjayar', time: '3:40' },
   ] },
   { name: 'My favourites', songs: [
     { id: 'hmoKkjG7gmw', name: '7', by: 'Arctic Monkeys', time: '2:09' },
@@ -33,6 +40,17 @@ export const LISTS = [
     { id: 'VsxlqmSDmBU', name: 'Why’d You Only Call Me When You’re High?', by: 'Arctic Monkeys', time: '2:42' },
     { id: 'bpOSxM0rNPM', name: 'Do I Wanna Know?', by: 'Arctic Monkeys', time: '4:26' },
     { id: 'Ao81ziiXHhs', name: 'Sweater Weather', by: 'The Neighbourhood', time: '4:01' },
+  ] },
+  { name: 'Race day', songs: [
+    { id: '5f3sMmdG2sg', name: 'Sunshine', by: 'Jungle', time: '4:01' },
+    { id: 'Y9oQFpblqzM', name: 'Mother Never Told You', by: 'Royal Blood', time: '3:00' },
+    { id: 'lWNxWy012Ro', name: 'Marianne', by: 'Fontaines D.C.', time: '3:43' },
+    { id: 'luotSpkyCVU', name: 'I Just Might', by: 'Bruno Mars', time: '3:33' },
+    { id: 'DPEodkHzH-s', name: 'Housewife', by: 'Tate McRae', time: '3:30' },
+    { id: 'KllnaNOxe0I', name: 'Mr. Know It All', by: 'Teddy Swims', time: '3:19' },
+    { id: 'DcGVFWm5zsk', name: 'American Girls', by: 'Harry Styles', time: '3:34' },
+    { id: 'SOJpE1KMUbo', name: 'Raindance', by: 'Dave and Tems', time: '3:41' },
+    { id: 'IXA6bQsVNjs', name: 'Nicole Kidman', by: 'ADÉLA', time: '3:02' },
   ] },
 ];
 export const SONGS = LISTS.flatMap((l) => l.songs);

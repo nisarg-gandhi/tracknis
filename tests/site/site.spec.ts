@@ -32,7 +32,7 @@ test.describe('without JavaScript', () => {
       await page.getByRole('link', { name: 'Back to the track' }).click();
       await expect(page).toHaveURL(`/#${s}`);
     }
-    await page.goto('/pit-lane/'); for (const list of ['Formula 1', 'My favourites']) await expect(page.getByRole('heading', { name: list })).toBeVisible();
+    await page.goto('/pit-lane/'); for (const list of ['F1 movie', 'My favourites', 'Race day']) await expect(page.getByRole('heading', { name: list })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 640 });
     await expect(page.locator('nav')).toBeVisible();
   });
@@ -258,7 +258,7 @@ test.describe('pit lane', () => {
   });
   test('the record in the header opens the songs, and a song fades before it changes or rests', async ({ page }) => {
     await quiet(page); await lapMode(page); await page.goto('/'); const { html, film, disc, tunes } = parts(page), song = (name: string) => tunes.getByRole('button', { name });
-    await expect(tunes).toBeHidden(); await disc.click(); await expect(tunes).toContainText('10 songs'); await expect(song('Play music')).toBeFocused(); await expect(tunes.getByRole('listitem')).toHaveCount(10); await expect(tunes.getByRole('listitem').first()).toHaveText('Lose My Mind Don Toliver and Doja Cat'); expect(await axe(page)).toEqual([]);
+    await expect(tunes).toBeHidden(); await disc.click(); await expect(tunes).toContainText('17 songs'); await expect(song('Play music')).toBeFocused(); await expect(tunes.getByRole('listitem')).toHaveCount(17); await expect(tunes.getByRole('listitem').first()).toHaveText('Lose My Mind Don Toliver and Doja Cat'); expect(await axe(page)).toEqual([]);
     await song('My favourites').click(); await expect(song('My favourites')).toHaveAttribute('aria-pressed', 'true'); await expect(tunes).toContainText('20 songs'); await expect(tunes.getByRole('listitem')).toHaveCount(20); await expect(tunes.getByRole('listitem').nth(1)).toHaveText('Back In Black AC/DC'); await expect(tunes.getByRole('listitem').last()).toHaveText('Sweater Weather The Neighbourhood'); expect(await axe(page)).toEqual([]);
     await song('Play music').click(); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(html).toHaveAttribute('data-playing', ''); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect.poll(() => volume(page)).toBe(100);
     await song('Next song').click(); await expect(tunes.getByRole('heading')).toHaveText('Back In Black'); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(film).toHaveAttribute('title', 'pAgnJDJN4VA'); await expect.poll(() => volume(page)).toBe(100);
@@ -269,14 +269,14 @@ test.describe('pit lane', () => {
     await page.evaluate(() => (window as any).film.pauseVideo()); await expect(song('Play music')).toBeVisible(); await song('Play music').click(); await expect(html).toHaveAttribute('data-playing', ''); await song('Pause music').click(); await song('Play music').click(); await page.waitForTimeout(700); await expect(html).toHaveAttribute('data-playing', ''); expect(await volume(page)).toBe(100);
     await page.evaluate(() => (window as any).film.end()); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await expect(html).toHaveAttribute('data-playing', '');
     // looking at the other playlist changes nothing about the song, and next time the list opens where the song is
-    await song('Formula 1').click(); await expect(tunes.getByRole('listitem')).toHaveCount(10); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect(html).toHaveAttribute('data-playing', ''); await song('Next song').click(); await expect(tunes.getByRole('heading')).toHaveText('Back In Black');
+    await song('F1 movie').click(); await expect(tunes.getByRole('listitem')).toHaveCount(17); await expect(tunes.getByRole('heading')).toHaveText('7'); await expect(html).toHaveAttribute('data-playing', ''); await song('Next song').click(); await expect(tunes.getByRole('heading')).toHaveText('Back In Black');
     await page.keyboard.press('Escape'); await expect(tunes).toBeHidden(); await expect(disc).toBeFocused(); await disc.click(); await expect(song('Pause Back In Black')).toBeVisible(); await page.mouse.click(900, 500); await expect(tunes).toBeHidden();
-    for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [844, 390]] as const) { await page.setViewportSize({ width, height }); await disc.click(); const b = (await tunes.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height); await disc.click(); await expect(tunes).toBeHidden(); }
+    for (const [width, height] of [[1280, 720], [390, 844], [320, 568], [844, 390]] as const) { await page.setViewportSize({ width, height }); await disc.click(); const b = (await tunes.boundingBox())!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(width); expect(b.y + b.height).toBeLessThanOrEqual(height); const last = (await song('Race day').boundingBox())!; expect(last.x + last.width).toBeLessThanOrEqual(b.x + b.width - 8); expect(last.height).toBeLessThan(60); await disc.click(); await expect(tunes).toBeHidden(); }
   });
   test('a song stopped or changed before it had come does as it was last told', async ({ page }) => {
     await quiet(page); await page.goto('/pit-lane/'); const { html, film, play, pause } = parts(page);
-    await play('Sunshine').click(); await pause('Sunshine').click(); await page.waitForTimeout(300); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Sunshine')).toBeVisible();
-    await play('Sunshine').click(); await play('Raindance').click(); await expect(film).toHaveAttribute('title', 'SOJpE1KMUbo'); await expect(html).toHaveAttribute('data-playing', ''); await expect(pause('Raindance')).toBeVisible(); await expect(play('Sunshine')).toBeVisible();
+    await play('Drive').click(); await pause('Drive').click(); await page.waitForTimeout(300); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Drive')).toBeVisible();
+    await play('Drive').click(); await play('Gasoline').click(); await expect(film).toHaveAttribute('title', 'oB7LrOr3ZTA'); await expect(html).toHaveAttribute('data-playing', ''); await expect(pause('Gasoline')).toBeVisible(); await expect(play('Drive')).toBeVisible();
   });
   test('on an iPhone the player waits before the first tap, and the song is asked for inside that tap', async ({ page }) => {
     const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1')) asked.push(r.url()); });
@@ -284,15 +284,15 @@ test.describe('pit lane', () => {
     await quiet(page); await lapMode(page); await page.goto('/'); const { html, film, disc, tunes } = parts(page); await page.waitForTimeout(400); expect(asked).toEqual([]);
     await disc.click(); await expect(film).toHaveAttribute('title', 'whbczRUgYQw'); await page.waitForFunction(() => (window as any).film); await page.waitForTimeout(150); await expect(html).not.toHaveAttribute('data-playing', '');
     await page.evaluate(() => { const w = window as any; w.did = []; for (const k of ['playVideo', 'loadVideoById']) { const real = w.film[k]; w.film[k] = (...a: unknown[]) => { w.did.push([k, ...a, w.tap]); real(...a); }; } });
-    await tunes.getByRole('button', { name: 'Play Sunshine' }).click(); expect(await page.evaluate(() => (window as any).did)).toEqual([['playVideo', true], ['loadVideoById', '5f3sMmdG2sg', true]]); await expect(html).toHaveAttribute('data-playing', ''); await expect(film).toHaveAttribute('title', '5f3sMmdG2sg');
+    await tunes.getByRole('button', { name: 'Play Drive' }).click(); expect(await page.evaluate(() => (window as any).did)).toEqual([['playVideo', true], ['loadVideoById', 'qNTB02-sNJA', true]]); await expect(html).toHaveAttribute('data-playing', ''); await expect(film).toHaveAttribute('title', 'qNTB02-sNJA');
     // held back by the browser the moment it began: the button says play again, without a word
-    await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(film).toHaveAttribute('title', 'Y9oQFpblqzM'); await page.evaluate(() => (window as any).film.pauseVideo()); await expect(tunes.getByRole('button', { name: 'Play music' })).toBeVisible(); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(tunes.locator('.said')).toBeEmpty();
+    await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(film).toHaveAttribute('title', '8ORKG0i07Dc'); await page.evaluate(() => (window as any).film.pauseVideo()); await expect(tunes.getByRole('button', { name: 'Play music' })).toBeVisible(); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(tunes.locator('.said')).toBeEmpty();
   });
   test('a song YouTube won’t play is passed over, and without YouTube the garage says so', async ({ page }) => {
-    await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const { film, play, pause, said } = parts(page);
-    await play('Mother Never Told You').click(); await expect(pause('Marianne')).toBeVisible(); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.'); await expect(film).toHaveAttribute('title', 'lWNxWy012Ro');
+    await quiet(page, 'PU-vcwjd-5Y'); await page.goto('/pit-lane/'); const { film, play, pause, said } = parts(page);
+    await play('Messy').click(); await expect(pause('Don’t Let Me Drown')).toBeVisible(); await expect(said).toHaveText('Messy can’t be played here, so this is the next one.'); await expect(film).toHaveAttribute('title', 'ktBOof7QMvg');
     await page.unroute(/youtube(-nocookie)?\.com/); await page.route(/youtube(-nocookie)?\.com/, (r) => r.abort()); await page.reload();
-    await play('Sunshine').click(); await expect(said).toHaveText('The music can’t be reached right now.'); await expect(play('Sunshine')).toBeVisible(); await expect(page.locator('.offstage')).toHaveCount(0);
+    await play('Drive').click(); await expect(said).toHaveText('The music can’t be reached right now.'); await expect(play('Drive')).toBeVisible(); await expect(page.locator('.offstage')).toHaveCount(0);
   });
 });
 
@@ -366,7 +366,7 @@ test.describe('at the wheel', () => {
   });
   test('songs are chosen on the screen of the music garage and play on, and the next garage or the way out is one press away', async ({ page }) => {
     await quiet(page); await page.goto('/#stylelens'); await live(page); const html = page.locator('html');
-    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(10); await music.getByRole('button', { name: 'My favourites' }).click(); await expect(music.getByRole('listitem')).toHaveCount(20);
+    await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(17); await music.getByRole('button', { name: 'My favourites' }).click(); await expect(music.getByRole('listitem')).toHaveCount(20);
     await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Side projects' }).click(); expect(await calls(page)).toEqual(['box music', 'box projects']); await expect(music).toBeHidden(); await inside(page, 'projects'); await expect(screen(page, 'Side projects').getByRole('link', { name: 'micrograd-cpp' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#projects');
     await page.goBack(); await expect(screen(page, 'Side projects')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box projects', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
     await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box projects', 'out', 'box projects']);
