@@ -21,8 +21,8 @@ export function keepInside(e: KeyboardEvent, box: HTMLElement) {
 
 /** A new address over the lap. It remembers the stop, for a refresh there and then Back. A refresh shows that page on its own, so the place the lap was scrolled to must not be put back on it. */
 export function over(state: object, to: string) { history.pushState({ ...state, from: (history.state as { from?: string } | null)?.from ?? root.dataset.now }, '', to); history.scrollRestoration = 'manual'; }
-/** A moment after a page has loaded, a refresh keeps the visitor's place again. Not sooner: the browser would still put the old place back. */
-export const ownPlace = () => addEventListener('load', () => setTimeout(() => { history.scrollRestoration = 'auto'; }, 600));
+/** A moment after a page has loaded, a refresh keeps the visitor's place again. Not sooner: the browser would still put the old place back. And not for a page opened over it meanwhile. */
+export const ownPlace = () => { const here = location.pathname; addEventListener('load', () => setTimeout(() => { if (location.pathname === here) history.scrollRestoration = 'auto'; }, 600)); };
 
 const open = new Set<string>();
 /** Marks the map or the panel as open: the page behind goes quiet and the 3D is told. */
