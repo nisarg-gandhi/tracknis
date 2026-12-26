@@ -30,8 +30,8 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, 
       <div class="run"><div class="pin"><div class="text w" data-clear>
         <h2 class="sr">Start</h2>
         <div class="row if-lap begin">
-          <button class="btn full" type="button" data-race="take">Take the wheel</button><button class="btn" type="button" data-race="board">Fastest laps</button>
-          <p class="hint"><span class="when-live">or scroll to drive <span aria-hidden="true">↓</span></span><span class="until-live">Getting the car ready…</span></p>
+          <button class="btn full" type="button" data-race="take">Drive yourself</button><button class="btn" type="button" data-race="board">Fastest laps</button>
+          <p class="hint"><span class="when-live">or scroll <span aria-hidden="true">↓</span></span><span class="until-live">Getting the car ready…</span></p>
         </div>
       </div></div></div>
       <div class="still" data-still><Still name="start" alt={START_ALT} sizes="max(100vw, 445px)" lap /></div>
@@ -43,7 +43,6 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, 
         <div class="run"><div class="pin"><div class="text" data-clear>
           <h2>{p.data.title}</h2>
           <p class="lead">{p.data.line}</p>
-          <p class="fact if-still">{p.data.fact}</p>
           <a class="btn" href={url(`work/${p.id}/`)} data-read={p.id}>Read about it<span class="sr">: {p.data.title}</span></a>
         </div></div></div>
       </section>
@@ -71,8 +70,8 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, 
             <div class="links"><a class="btn cv" href={RESUME}>Resume</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
           </div>
           <div class="more">
-            <h2 id="more-title">More projects</h2>
-            <button class="lnk more-open" type="button" aria-expanded="false" aria-controls="more-list">More projects</button>
+            <h2 id="more-title">Side projects</h2>
+            <button class="lnk more-open" type="button" aria-expanded="false" aria-controls="more-list">Side projects</button>
             <ul id="more-list" aria-labelledby="more-title">{MORE.map((m) => <li><a class="lnk" href={m.href}>{m.name}</a><span class="about">{m.about}</span></li>)}</ul>
           </div>
           <p class="credit">Track outline: <a href={TRACK_SOURCE}>bacinger/f1-circuits</a> (MIT)</p>

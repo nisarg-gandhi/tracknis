@@ -2,7 +2,7 @@
 // The picture, the driving and the page all read the same numbers.
 import { PIT, beside, heading, near0 } from './circuit';
 
-export const GARAGES = ['about', 'music', 'workshop'] as const;
+export const GARAGES = ['about', 'music', 'projects'] as const;
 export type Garage = (typeof GARAGES)[number];
 export const isGarage = (id: string | null | undefined): id is Garage => (GARAGES as readonly string[]).includes(id ?? '');
 /** In metres: from one garage to the next, half the width inside, how deep, how high. */

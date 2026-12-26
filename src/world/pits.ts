@@ -10,7 +10,7 @@ const { abs, sin, cos, exp, max, min, floor, hypot, atan2 } = Math;
 const F = PIT.facade, W = (s: number, x: number, y: number) => at(s, x - F, y), lean = (y: number) => max(y - 5, 0) * .27;
 const ring = (d: number, w: number) => 1 - ss(0, w, abs(d));
 /** Where on its wall a garage has its picture: close to the doors, so it is seen from the pit lane and by the driver inside, who looks out. */
-const MID: Record<Garage, number> = { about: -1.8, music: -1.55, workshop: -2.05 };
+const MID: Record<Garage, number> = { about: -1.8, music: -1.55, projects: -2.05 };
 /** The ring of light on the ceiling: its middle, and half its length and width. The same as in garageFloor, dots/glsl.ts. */
 const RING = { at: -5.1, long: 4.3, wide: 3 };
 

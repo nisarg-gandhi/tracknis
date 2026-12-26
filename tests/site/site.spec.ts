@@ -126,7 +126,6 @@ test.describe('the lap', () => {
       const panel = page.getByRole('dialog', { name: title }), pic = panel.locator('.banner img');
       await expect(pic).toBeInViewport({ ratio: .9 });
       await expect.poll(() => pic.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0 && i.currentSrc)).toContain(`stills/${id}-`);
-      await expect(panel.locator('figcaption')).not.toBeEmpty();
       await expect(panel.getByRole('link', { name: 'Back to the track' })).toBeInViewport();
       await pic.click(); await expect(page.getByRole('dialog')).toHaveCount(1); await expect(page).toHaveURL(`/work/${id}/`); await expect(panel.locator('.banner :is(a, button)')).toHaveCount(0);
       if (id === 'serving-labs') expect(await axe(page)).toEqual([]);
@@ -135,11 +134,10 @@ test.describe('the lap', () => {
   });
 
   test('About me opens from the top bar, and closing it leaves the visitor where they were', async ({ page }) => {
-    await expect(page.locator('#start')).not.toContainText('internship');
     await page.locator('nav').getByRole('link', { name: 'Work' }).click();
     const open = page.locator('nav').getByRole('link', { name: 'About me' }), pit = page.getByRole('dialog', { name: 'Pit lane' }), about = pit.getByRole('heading', { name: 'About me' });
     await open.click();
-    await expect(about).toBeFocused(); await expect(about).toBeInViewport(); await expect(pit.getByText('I’m a B.Tech CSE student at Nirma University')).toBeInViewport();
+    await expect(about).toBeFocused(); await expect(about).toBeInViewport(); await expect(pit.getByText('a B.Tech CSE student at Nirma University')).toBeInViewport();
     await expect(page).toHaveURL('/pit-lane/#about');
     await page.keyboard.press('Escape');
     await expect(page).toHaveURL('/#serving-labs'); expect(await top(page, 'serving-labs')).toBe(0); await expect(open).toBeFocused();
@@ -220,17 +218,17 @@ test.describe('the lap', () => {
     await expect.poll(() => top(page, 'stylelens')).toBe(0);
   });
 
-  test('on a phone, More projects opens a small list', async ({ page }) => {
+  test('on a phone, Side projects opens a small list', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.getByRole('dialog').getByRole('link', { name: 'Contact' }).click();
     const link = page.getByRole('link', { name: 'micrograd-cpp' });
     await expect(link).toBeHidden();
-    await page.getByRole('button', { name: 'More projects' }).click();
+    await page.getByRole('button', { name: 'Side projects' }).click();
     await expect(link).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(link).toBeHidden();
-    await expect(page.getByRole('button', { name: 'More projects' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Side projects' })).toBeFocused();
   });
 });
 
@@ -288,7 +286,7 @@ test.describe('pit lane', () => {
     await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const { film, play, pause, said } = parts(page);
     await play('Mother Never Told You').click(); await expect(pause('Marianne')).toBeVisible(); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.'); await expect(film).toHaveAttribute('title', 'lWNxWy012Ro');
     await page.unroute(/youtube(-nocookie)?\.com/); await page.route(/youtube(-nocookie)?\.com/, (r) => r.abort()); await page.reload();
-    await play('Sunshine').click(); await expect(said).toHaveText('YouTube can’t be reached right now.'); await expect(play('Sunshine')).toBeVisible(); await expect(page.locator('.offstage')).toHaveCount(0);
+    await play('Sunshine').click(); await expect(said).toHaveText('The music can’t be reached right now.'); await expect(play('Sunshine')).toBeVisible(); await expect(page.locator('.offstage')).toHaveCount(0);
   });
 });
 
@@ -329,7 +327,7 @@ test.describe('at the wheel', () => {
     await press('Next song').click(); await expect(disc).toContainText('It’s Not Living (If It’s Not With You)'); await expect(film).toHaveAttribute('title', '_G0WKkjgNU4'); await expect(tunes).toBeHidden();
     // a click anywhere else is not a click on a song
     await page.mouse.click(700, 400); await expect(disc).toContainText('It’s Not Living'); await expect(html).toHaveAttribute('data-playing', '');
-    await page.locator('#start').getByRole('button', { name: 'Take the wheel' }).click(); await expect(html).toHaveAttribute('data-drive', /./);
+    await page.locator('#start').getByRole('button', { name: 'Drive yourself' }).click(); await expect(html).toHaveAttribute('data-drive', /./);
     for (const [width, height] of [[1440, 810], [1280, 720], [1000, 700], [844, 390], [390, 844], [320, 568]] as const) {
       await page.setViewportSize({ width, height }); const box = async (l: Locator) => (await l.boundingBox())!, d = await box(bar); expect(d.x).toBeGreaterThanOrEqual(0); expect(d.x + d.width).toBeLessThanOrEqual(width); expect(d.y + d.height).toBeLessThan(130); expect((await box(disc.locator('b'))).width).toBeGreaterThan(90);
       for (const b of await page.locator('.acts button').all()) { const o = await box(b); expect(o.x >= d.x + d.width || o.y + o.height <= d.y, `${await b.innerText()} at ${width}`).toBe(true); }
@@ -343,7 +341,7 @@ test.describe('at the wheel', () => {
     await page.reload(); await live(page); await page.keyboard.press('w'); await expect(ear).toHaveAttribute('aria-pressed', 'true'); await ear.click(); await expect(ear).toHaveAttribute('aria-pressed', 'false'); expect(await page.evaluate(() => localStorage.getItem('sound'))).toBe('off'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
   });
   test('a project beside the car can be opened, and closing it goes back to the car', async ({ page }) => {
-    await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Take the wheel' }).click();
+    await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Drive yourself' }).click();
     await tell(page, { near: 'stylelens', kmh: 90 }); await expect(page.getByText('or stop beside it to see the picture')).toBeVisible(); await tell(page, { kmh: 0 }); await expect(page.getByText('or stop beside it')).toBeHidden(); await expect(page.getByRole('link', { name: 'Read about stylelens E' })).toBeVisible();
     await page.keyboard.press('e'); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page.locator('.panel .banner img')).toBeInViewport(); await page.keyboard.press('w');
     await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toBeHidden(); await expect(page.locator('.hud')).toBeVisible(); await expect(page).toHaveURL('/'); expect(await calls(page)).toEqual(['take']);
@@ -355,7 +353,7 @@ test.describe('at the wheel', () => {
     await page.goto('/'); await live(page); await page.keyboard.press('w'); await tell(page, { near: null, ahead: true, kmh: 80 }); await expect(page.getByText('Stop at a garage to go in')).toBeVisible(); await page.keyboard.press('e'); expect(await calls(page)).toEqual(['take']);
     await tell(page, { near: 'about', kmh: 60 }); await expect(page.getByText('Stop at a garage to go in')).toBeHidden(); await expect(page.locator('.nearby').getByRole('link', { name: 'Go into the About me garage E' })).toBeVisible();
     await page.keyboard.press('e'); await expect(page.getByRole('dialog')).toBeHidden(); expect(await calls(page)).toEqual(['take', 'box about']);
-    await inside(page, 'about'); await expect(page).toHaveURL('/pit-lane/#about'); await expect(page.locator('.speed')).toBeHidden(); const about = screen(page, 'About me'); await expect(about.getByRole('heading', { name: 'About me' })).toBeFocused(); await expect(about.getByText('I’m a B.Tech CSE student at Nirma University')).toBeInViewport(); await expect(about.getByRole('link', { name: 'autograd engine in C++' })).toHaveAttribute('href', 'https://github.com/nisarg-gandhi/micrograd-cpp'); await page.waitForTimeout(1100); expect(await axe(page)).toEqual([]);
+    await inside(page, 'about'); await expect(page).toHaveURL('/pit-lane/#about'); await expect(page.locator('.speed')).toBeHidden(); const about = screen(page, 'About me'); await expect(about.getByRole('heading', { name: 'About me' })).toBeFocused(); await expect(about.getByText('a B.Tech CSE student at Nirma University')).toBeInViewport(); await expect(about.getByRole('link', { name: 'autograd engine' })).toHaveAttribute('href', 'https://github.com/nisarg-gandhi/micrograd-cpp'); await page.waitForTimeout(1100); expect(await axe(page)).toEqual([]);
     for (let n = 0; n < 12; n++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => !!document.activeElement?.closest('.screen:not([hidden])'))).toBe(true); }
     // W held on the way out is the throttle as soon as the car is theirs
     await page.keyboard.down('w'); await expect(about).toBeHidden(); await expect(page).toHaveURL('/'); await expect(page.locator('.speed')).toBeVisible(); expect(await pressed(page)).toMatchObject({ gas: true }); await page.keyboard.up('w'); expect(await pressed(page)).toMatchObject({ gas: false }); expect(await calls(page)).toEqual(['take', 'box about', 'out']);
@@ -363,9 +361,9 @@ test.describe('at the wheel', () => {
   test('songs are chosen on the screen of the music garage and play on, and the next garage or the way out is one press away', async ({ page }) => {
     await quiet(page); await page.goto('/#stylelens'); await live(page); const html = page.locator('html');
     await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(14);
-    await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Workshop' }).click(); expect(await calls(page)).toEqual(['box music', 'box workshop']); await expect(music).toBeHidden(); await inside(page, 'workshop'); await expect(screen(page, 'Workshop').getByRole('link', { name: 'micrograd-cpp' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#workshop');
-    await page.goBack(); await expect(screen(page, 'Workshop')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box workshop', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
-    await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box workshop', 'out', 'box workshop']);
+    await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Side projects' }).click(); expect(await calls(page)).toEqual(['box music', 'box projects']); await expect(music).toBeHidden(); await inside(page, 'projects'); await expect(screen(page, 'Side projects').getByRole('link', { name: 'micrograd-cpp' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#projects');
+    await page.goBack(); await expect(screen(page, 'Side projects')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box projects', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
+    await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box projects', 'out', 'box projects']);
   });
   test('a garage entered with a click has the keyboard, and a refresh there or in a write-up begins at the top of its own page', async ({ page }) => {
     const y = () => page.evaluate(() => Math.round(scrollY)), down = async () => { await expect(page.locator('.banner')).toBeVisible(); await page.waitForTimeout(400); return y(); };
@@ -373,24 +371,33 @@ test.describe('at the wheel', () => {
     await expect.poll(() => page.evaluate(() => history.scrollRestoration)).toBe('auto'); await page.evaluate(() => scrollTo(0, 300)); await page.reload(); await expect.poll(y).toBe(300);
     await page.goBack(); await live(page); await expect.poll(() => top(page, 'stylelens')).toBe(0);
     await page.locator('nav').getByRole('link', { name: 'About me' }).click(); await inside(page, 'about'); await expect(screen(page, 'About me').getByRole('heading', { name: 'About me' })).toBeFocused();
-    await inside(page, 'workshop'); await expect(page).toHaveURL('/pit-lane/#workshop'); await page.reload(); const title = page.locator('#workshop h2'); await expect(title).toBeInViewport(); await page.waitForTimeout(400); await expect(title).toBeInViewport();
+    await inside(page, 'projects'); await expect(page).toHaveURL('/pit-lane/#projects'); await page.reload(); const title = page.locator('#projects h2'); await expect(title).toBeInViewport(); await page.waitForTimeout(400); await expect(title).toBeInViewport();
     await page.goBack(); await live(page); await expect(page).toHaveURL('/#stylelens'); await expect.poll(() => top(page, 'stylelens')).toBe(0);
   });
+  test('a write-up opened just after the lap has loaded still begins at the top after a refresh', async ({ page }) => {
+    // the lap's own wait after loading, made longer so that it always ends with the write-up open
+    await page.addInitScript(() => { const real = setTimeout; window.setTimeout = ((f: () => void, ms?: number, ...rest: unknown[]) => real(() => { f(); if (ms === 600) document.documentElement.dataset.waited = ''; }, ms === 600 ? 2500 : ms, ...rest)) as never; });
+    await page.goto('/#stylelens'); await live(page); await page.locator('#stylelens').getByRole('link').click(); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page.locator('html')).not.toHaveAttribute('data-waited');
+    await expect(page.locator('html')).toHaveAttribute('data-waited'); expect(await page.evaluate(() => history.scrollRestoration)).toBe('manual');
+    await page.reload(); await expect(page.locator('.banner')).toBeVisible(); await page.waitForTimeout(400); expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
   test('no two things to press lie on or against each other', async ({ page }) => {
-    const close = () => page.evaluate(() => {
+    // `own`: a page of its own, where the text goes under the black bar at the top
+    const close = (own = false) => page.evaluate((own) => {
+      const bar = own ? document.querySelector('.bar')!.getBoundingClientRect().bottom : 0;
       // of the small map only the drawing counts, and that is allowed to come closer
       const box = (e: HTMLElement) => { if (!e.matches('.mini')) return e.getBoundingClientRect(); const r = e.firstElementChild!.getBoundingClientRect(); return new DOMRect(r.x + 3, r.y + 3, r.width - 6, r.height - 6); };
-      const all = [...document.querySelectorAll<HTMLElement>('a[href], button')].filter((e) => !e.closest('.me p, .credit') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((e) => [e.textContent!.trim() || e.getAttribute('aria-label'), box(e)] as const).filter(([, r]) => r.width > 1 && r.bottom > 0 && r.top < innerHeight), out: string[] = [];
+      const all = [...document.querySelectorAll<HTMLElement>('a[href], button')].filter((e) => !e.closest('.me p, .credit') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.closest('.bar') || e.getBoundingClientRect().top >= bar)).map((e) => [e.textContent!.trim() || e.getAttribute('aria-label'), box(e)] as const).filter(([, r]) => r.width > 1 && r.bottom > 0 && r.top < innerHeight), out: string[] = [];
       all.forEach(([a, r], i) => all.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right + 3 && q.left < r.right + 3 && r.top < q.bottom + 3 && q.top < r.bottom + 3) out.push(`${a} / ${b}`); })); return out;
-    });
+    }, own);
     for (const [width, height] of [[1440, 810], [1280, 720], [820, 1180], [844, 390], [390, 844], [320, 568]] as const) {
       await page.setViewportSize({ width, height }); await page.goto('/'); await live(page);
       for (const id of ['start', 'serving-labs', 'pit-lane', 'finish']) { await page.evaluate((id) => { document.getElementById(id)!.scrollIntoView(); (window as never as { stop(id: string): void }).stop(id); }, id); await page.waitForTimeout(650); expect(await close(), `${id} at ${width} x ${height}`).toEqual([]); }
-      await page.goto('/work/stylelens/'); await page.locator('.next').scrollIntoViewIfNeeded(); expect(await close(), `the end of a project at ${width} x ${height}`).toEqual([]);
+      await page.goto('/work/stylelens/'); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); expect(await close(true), `the end of a project at ${width} x ${height}`).toEqual([]);
       const [word, link] = await Promise.all([page.locator('.next .soft').boundingBox(), page.locator('.next a').boundingBox()]); expect(link!.x > word!.x + word!.width + 7 || link!.y > word!.y + word!.height, `next project at ${width}`).toBe(true);
     }
   });
-  for (const [id, name] of [['about', 'About me'], ['music', 'Music'], ['workshop', 'Workshop']] as const) test(`the ${name} screen fits every window, with the way out always in sight`, async ({ page }) => {
+  for (const [id, name] of [['about', 'About me'], ['music', 'Music'], ['projects', 'Side projects']] as const) test(`the ${name} screen fits every window, with the way out always in sight`, async ({ page }) => {
     await page.goto('/'); await live(page); await page.keyboard.press('w');
     for (const [width, height] of [[1440, 810], [1280, 720], [1000, 700], [768, 1024], [844, 390], [390, 844], [320, 568]] as const) {
       await page.setViewportSize({ width, height }); await tell(page, { phase: 'pit' }); await inside(page, id); const s = screen(page, name), out = s.getByRole('button', { name: 'Back to the track' }), box = async (l: Locator) => (await l.boundingBox())!, tag = `${id} at ${width} x ${height}`;
@@ -422,7 +429,7 @@ test.describe('at the wheel', () => {
     await page.unroute('**/api/laps/'); await page.route('**/api/laps/', (r) => r.abort()); await open.click(); await expect(board).toContainText('can’t be reached'); await board.getByRole('button', { name: 'Drive a timed lap' }).click(); await expect(board).toBeHidden(); expect(await calls(page)).toEqual(['take timed']);
   });
   test('touch pedals work together, and everything fits', async ({ browser }) => {
-    const c = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Take the wheel' }).tap();
+    const c = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Drive yourself' }).tap();
     const spot = async (k: string) => { const b = (await page.locator(`[data-pad="${k}"]`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, cdp = await c.newCDPSession(page), go = await spot('gas'), left = await spot('left');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...go, id: 1 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...go, id: 1 }, { ...left, id: 2 }] }); expect(await pressed(page)).toEqual({ steer: -8, gas: true, brake: false });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
@@ -433,7 +440,7 @@ test.describe('at the wheel', () => {
   test('on a phone the wheel can be taken anywhere on the lap', async ({ page, browser }) => {
     await page.goto('/#stylelens'); await live(page); await expect(page.locator('.drive')).toBeHidden(); // with a keyboard there is W
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), phone = await c.newPage(); await lapMode(phone); await fake(phone); await phone.goto('/#start'); await live(phone); const drive = phone.getByRole('button', { name: 'Drive', exact: true });
-    await expect(phone.locator('#start').getByRole('button', { name: 'Take the wheel' })).toBeVisible(); await expect(drive).toBeHidden();
+    await expect(phone.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible(); await expect(drive).toBeHidden();
     await phone.evaluate(() => scrollTo({ top: document.querySelector('#start')!.getBoundingClientRect().top + scrollY + innerHeight * .8, behavior: 'instant' })); await expect(drive).toBeVisible(); // just past the start, still far from the first project
     for (const id of ['serving-labs', 'stylelens', 'cifar-diffusion', 'pit-lane', 'finish']) {
       await phone.evaluate((id) => { document.getElementById(id)!.scrollIntoView(); (window as never as { stop(id: string): void }).stop(id); }, id);
@@ -443,9 +450,9 @@ test.describe('at the wheel', () => {
     await c.close();
   });
   test('what can be opened stands beside the speed on a phone, clear of the car and of everything else', async ({ browser }) => {
-    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Take the wheel' }).tap();
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Drive yourself' }).tap();
     await page.addStyleTag({ content: '.nearby > * { transition: none !important; }' });
-    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [844, 390]] as const) for (const [near, kmh, limiter] of [['serving-labs', 207, false], ['cifar-diffusion', 207, false], ['cifar-diffusion', 0, false], [null, 80, true], ['about', 80, true], ['workshop', 80, true], ['about', 0, false]] as const) {
+    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [844, 390]] as const) for (const [near, kmh, limiter] of [['serving-labs', 207, false], ['cifar-diffusion', 207, false], ['cifar-diffusion', 0, false], [null, 80, true], ['about', 80, true], ['projects', 80, true], ['about', 0, false]] as const) {
       await page.setViewportSize({ width, height }); await tell(page, { near, kmh, limiter, ahead: limiter, gear: 4 });
       const found = await page.evaluate(() => {
         const text = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, seen = (q: string) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility());
@@ -477,10 +484,10 @@ test.describe('the landing page', () => {
   const mark = (page: Page) => page.locator('.mark a'), begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Start the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));
   const arrive = async (page: Page) => { await lapMode(page); await quick(page); await page.goto('/'); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); };
   test('it shows where you are and nothing of what is on the lap, and starts the lap', async ({ page }) => {
-    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*The start line\s*Drive it yourself, or scroll and be driven\.\s*Start the lap\s*$/);
-    await expect(mark(page)).toHaveText('You are here'); await expect(page.getByText('Scroll to start the lap')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden();
+    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*Drive yourself or scroll\s*Start the lap\s*$/);
+    await expect(mark(page)).toHaveText('You are here'); await expect(page.locator('.down .when-live')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden();
     expect(await page.locator('#landing').innerHTML()).not.toMatch(/serving-labs|stylelens|cifar|pit lane/i); await expect(page.locator('#landing .pin :is(a, button):visible')).toHaveCount(2);
-    await begin(page).click(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await expect(page.locator('#start').getByRole('button', { name: 'Take the wheel' })).toBeVisible(); await expect(page.getByText('or scroll to drive')).toBeVisible();
+    await begin(page).click(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible(); await expect(page.locator('#start .when-live')).toBeVisible();
     await page.locator('.name').click(); expect(await y(page)).toBe(0); await expect(page).toHaveURL('/'); await mark(page).click(); await expect(page).toHaveURL('/#start'); await page.goBack(); await expect.poll(() => y(page)).toBe(0);
   });
   test('the keyboard starts the lap, and comes back', async ({ page }) => {
@@ -489,7 +496,7 @@ test.describe('the landing page', () => {
   });
   test('it cannot be used before it has arrived or after it has gone', async ({ page }) => {
     await arrive(page); const high = (v: object | null) => page.evaluate((v) => (window as never as { high(v: object | null): void }).high(v), v), at = [900, 300];
-    await high({ clear: 0, at }); await expect(mark(page)).toBeHidden(); await expect(begin(page)).toBeHidden(); await expect(page.getByText('Scroll to start the lap')).toBeHidden(); await high({ clear: 1, at }); await expect(mark(page)).toBeVisible(); await expect(begin(page)).toBeVisible();
+    await high({ clear: 0, at }); await expect(mark(page)).toBeHidden(); await expect(begin(page)).toBeHidden(); await expect(page.locator('.down .when-live')).toBeHidden(); await high({ clear: 1, at }); await expect(mark(page)).toBeVisible(); await expect(begin(page)).toBeVisible();
     const dot = await page.locator('.mark').boundingBox(); expect([dot!.x, dot!.y]).toEqual(at); await high(null); await expect(mark(page)).toBeHidden(); await expect(begin(page)).toBeHidden();
   });
   test('one touch starts the lap on a phone', async ({ browser }) => {

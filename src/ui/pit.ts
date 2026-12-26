@@ -61,7 +61,7 @@ async function play(song: Song) {
 async function fetchFilm(id: string) {
   if (film || opening) return;
   opening = true; const box = document.createElement('div'); box.className = 'offstage'; box.inert = true; box.setAttribute('aria-hidden', 'true'); box.innerHTML = '<i></i>'; document.body.append(box);
-  try { film = await openFilm(one('i', box), given = id, hear); settle(); } catch { box.remove(); if (on) said = 'YouTube can’t be reached right now.'; on = false; label(); }
+  try { film = await openFilm(one('i', box), given = id, hear); settle(); } catch { box.remove(); if (on) said = 'The music can’t be reached right now.'; on = false; label(); }
   opening = false;
 }
 function pause() { on = false; resting = true; settle(); label(); }

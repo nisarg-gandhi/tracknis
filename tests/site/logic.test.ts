@@ -2,7 +2,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { bold } from '../../src/data/format';
 import { SHARES } from '../../src/data/outline';
 import { STOPS, isStop } from '../../src/data/stops';
 import { workSchema } from '../../src/data/work-schema';
@@ -24,11 +23,11 @@ describe('project text', () => {
   it.each([
     ['a missing line', { line: undefined }],
     ['an unknown field', { speed: 'fast' }],
-    ['four main numbers', { numbers: Array(4).fill({ value: '1', label: 'x' }) }],
+    ['more than three paragraphs', { text: Array(4).fill('x') }],
+    ['no text', { text: [] }],
     ['a short table row', { results: { columns: ['a', 'b'], rows: [['1']] } }],
     ['a code link that is not https', { code: 'javascript:alert(1)' }],
   ])('refuses %s', (_, change) => { expect(workSchema.safeParse({ ...good, ...change }).success).toBe(false); });
-  it('escapes everything but bold', () => { expect(bold('<i> **9%** & "x"')).toBe('&lt;i&gt; <b>9%</b> &amp; &quot;x&quot;'); });
 });
 
 describe('scroll arithmetic', () => {

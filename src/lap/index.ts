@@ -21,7 +21,7 @@ export interface LapHandle { goTo(id: string): void; pause(): void; resume(): vo
 export interface WheelHandle { take(timed?: boolean): void; press(p: Pedals): void; timed(): void; free(): void; reset(): void; leave(to?: string): void;
   /** Into the driver's seat in a garage, from wherever the visitor is, and out of it again. Someone who came by scrolling goes on scrolling after it: from the pit lane on to the finish, from anywhere else back to where they were. */
   box(id: Garage): void; out(): void; /** What was pressed in the lap just finished. */ tape(): number[] | null }
-/** `names` go on the gantries over the road, `more` on the wall of the workshop. */
+/** `names` go on the gantries over the road, `more` on the wall of the last garage. */
 export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; names: Record<string, string>; more: string[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void;
   /** Every picture of the landing page, and null once the visitor is on the lap. */
   onHigh?(v: High | null): void;

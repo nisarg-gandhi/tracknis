@@ -9,29 +9,28 @@ export const TRACK_SOURCE = 'https://github.com/bacinger/f1-circuits';
 export const PLAYLIST: string = import.meta.env.PUBLIC_PLAYLIST ?? 'https://open.spotify.com/playlist/1gH4FFUMWSI98MKPeBaa8x';
 /** Where lap times are shared, with a slash at the end. Empty: every visitor only sees their own. While the site runs on this computer it keeps them itself. */
 export const BOARD: string = import.meta.env.PUBLIC_BOARD ?? (import.meta.env.DEV ? '/api/laps/' : '');
-export const PIT_LINE = 'Who I am, some music, and a few smaller things I’ve built.';
+export const PIT_LINE = 'Who I am, some music and side projects.';
 /** Width and height of the picture shown beside a shared link. */
 export const SHARE = [1200, 630] as const;
 export const START_ALT = 'A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead.';
 export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 
-export const HEADLINE = 'I’m looking for an AI and machine learning internship for summer 2027.';
-export const SUBLINE = 'I study computer science at Nirma University and like making models small, fast and easy to use.';
+export const HEADLINE = 'I’m Nisarg Gandhi. I like to build things.';
+export const SUBLINE = 'I study computer science at Nirma University. I’m interested in AI/ML.';
 
-/** The first garage in the pit lane. Word for word from nisarg-gandhi.github.io, as Nisarg asked; only the words about the picture on that page are left out. */
+/** The first garage in the pit lane: who Nisarg is, and what they are interested in. Nothing else, as they asked. */
 export const ABOUT = [
-  'I’m a <b>B.Tech CSE</b> student at <b>Nirma University</b>, and I’m looking for an <b>AI/ML internship</b> for summer 2027.',
-  'I like understanding how ML works under the hood, so I built an <a href="https://github.com/nisarg-gandhi/micrograd-cpp">autograd engine in C++</a> and a <a href="https://github.com/nisarg-gandhi/cifar-diffusion-scratch">diffusion model</a> without the diffusers library.',
-  'Lately I care more about what happens after training: how a model behaves under real load, and what quantization or batching actually buys you. I answer those questions with experiments and keep a log of every run, like in <a href="https://github.com/nisarg-gandhi/serving-labs">serving-labs</a>.',
-  'Outside ML, I build small tools I use myself, like <a href="https://github.com/nisarg-gandhi/desk-widgets">widgets and a habit tracker</a> for my Ubuntu desktop.',
+  'I’m <b>Nisarg Gandhi</b>, a B.Tech CSE student at Nirma University. I like to build things.',
+  'In tech, I’m interested in <b>AI and machine learning</b>. I like understanding how ML works under the hood, so I built an <a href="https://github.com/nisarg-gandhi/micrograd-cpp">autograd engine</a> and a <a href="https://github.com/nisarg-gandhi/cifar-diffusion-scratch">diffusion model</a> from scratch. Lately I’m more into what happens after training: model serving, quantization and making models run fast on ordinary hardware.',
+  '<b>Interests:</b> Formula 1',
 ];
 /** What the garages are called, on the page and in the 3D. */
-export const GARAGE_NAMES = { about: 'About me', music: 'Music', workshop: 'Workshop' } as const;
+export const GARAGE_NAMES = { about: 'About me', music: 'Music', projects: 'Side projects' } as const;
 
 export const MORE = [
-  { name: 'micrograd-cpp', href: 'https://github.com/nisarg-gandhi/micrograd-cpp', about: 'Works out gradients in C++, usable from Python' },
-  { name: 'triage', href: 'https://triage-lilac.vercel.app', about: 'Sends support tickets to the right team' },
-  { name: 'desk-widgets', href: 'https://github.com/nisarg-gandhi/desk-widgets', about: 'Desktop widgets and a habit tracker for Linux' },
+  { name: 'micrograd-cpp', href: 'https://github.com/nisarg-gandhi/micrograd-cpp', about: 'Autograd engine in C++14 with Python bindings' },
+  { name: 'triage', href: 'https://triage-lilac.vercel.app', about: 'Support ticket app where an LLM sorts tickets and drafts replies' },
+  { name: 'desk-widgets', href: 'https://github.com/nisarg-gandhi/desk-widgets', about: 'Desktop widgets and a habit tracker for GNOME Shell' },
 ];
 
 /** An address inside the site, whatever folder the site is served from. */

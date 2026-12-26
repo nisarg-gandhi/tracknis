@@ -6,7 +6,7 @@ import { GARAGES } from '../world/garages';
 ---
 {GARAGES.map((id) => (
   <section class="screen" data-screen={id} role="dialog" aria-labelledby={`screen-${id}`} hidden>
-    <div class="screen-top"><h2 id={`screen-${id}`} tabindex="-1">{GARAGE_NAMES[id]}</h2><button class="btn full" type="button" data-garage="out">Back to the track <kbd>W</kbd></button></div>
+    <div class="screen-top"><h2 id={`screen-${id}`} tabindex="-1">{GARAGE_NAMES[id]}</h2><button class="btn full" type="button" data-garage="out"><span>Back<span class="far"> to the track</span></span> <kbd>W</kbd></button></div>
     <div class="screen-in" tabindex="-1"><Garage id={id} /></div>
     <p class="others"><span>Other garages</span>{GARAGES.filter((o) => o !== id).map((o) => <button class="lnk" type="button" data-garage={o}>{GARAGE_NAMES[o]}</button>)}</p>
   </section>
