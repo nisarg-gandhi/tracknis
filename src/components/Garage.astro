@@ -11,7 +11,7 @@ const { id } = Astro.props as { id: Garage };
   <div class="row"><a class="btn full" href={RESUME}>Resume</a><a class="btn" href={`mailto:${EMAIL}`}>Email me</a><a class="btn" href={GITHUB}>GitHub</a><a class="btn" href={LINKEDIN}>LinkedIn</a></div>
 </>}
 {id === 'music' && <>
-  <p>Whole songs, played from YouTube, no signing in. They keep playing while you drive. Nothing loads until you press play.</p>
+  <p>Whole songs, played from YouTube, no signing in. They keep playing while you drive. Nothing loads until you open the music.</p>
   <ol class="songs">{SONGS.map((m) => (
     <li><button type="button" data-song={m.id} hidden>Play {m.name}</button><b>{m.name}</b><span>{m.by}</span><time>{m.time}</time><noscript><a class="lnk" href={`https://www.youtube.com/watch?v=${m.id}`}>Listen<span class="sr"> to {m.name}</span></a></noscript></li>
   ))}</ol>

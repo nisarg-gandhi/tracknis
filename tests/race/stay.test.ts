@@ -10,7 +10,7 @@ const round = (a: number) => a - 2 * PI * Math.round(a / (2 * PI));
 /** The corners of the car as seen from the middle of the doors: x along the lane, z out of the garage. */
 function corners(p: { x: number; z: number; a: number }, n: number) { const f = room(n); return [[2.75, .9], [2.75, -.9], [-2.4, 1], [-2.4, -1]].map(([l, w]) => { const x = p.x + cos(p.a) * l! - sin(p.a) * w! - f.x, z = p.z + sin(p.a) * l! + cos(p.a) * w! - f.z; return [x * f.c + z * f.s, -x * f.s + z * f.c] as const; }); }
 /** Out of a garage, looking at every sixtieth of a second. Gives the seconds it took. */
-function out(w: Wheel, look: (w: Wheel) => void = () => {}) { w.leave(); let t = 0; while (w.stay && t < 10) { w.advance(1 / 60); t += 1 / 60; look(w); } return t; }
+function out(w: Wheel, look: (w: Wheel) => void = () => {}, gas = true) { w.leave(); w.press = { ...GO, gas }; let t = 0; while (w.stay && t < 10) { w.advance(1 / 60); t += 1 / 60; look(w); } return t; }
 const inside = (n: number) => { const w = new Wheel(mark(n), true); w.enter(n); return w; };
 
 describe('the pits', () => {
@@ -50,6 +50,12 @@ describe('a visit to a garage', () => {
   it('hands the car back in the lane, along it and rolling, and the limiter holds it at 80 to the end of the pits', () => {
     for (let n = 0; n < GARAGES.length; n++) { const w = inside(n); out(w); const c = w.car, h = heading(c.s); expect(c.off).toBeCloseTo(PIT.lane, 0); expect(abs(round(c.a - atan2(h[1], h[0])))).toBeLessThan(.05); expect(c.v).toBeGreaterThan(9); expect(near0(c.s)).toBeLessThan(-44);
       let top = 0; for (let i = 0; i < 90; i++) { step(c, GO); top = max(top, c.v); expect(c.hit).toBe(0); } expect(top).toBeLessThan(LIMIT * 1.01); }
+  });
+  it('rolls to a stop in front of the next garage when nobody touches the throttle, so that one can be visited too', () => {
+    for (let n = 0; n < GARAGES.length; n++) { const w = inside(n); let was = 0, hard = 0; const t = out(w, () => { hard = max(hard, was - w.car.v); was = w.car.v; }, false); expect(t).toBeLessThan(6); expect(hard).toBeLessThan(.2);
+      for (let i = 0; i < 300; i++) w.advance(1 / 60); expect(w.car.v).toBe(0); expect(w.report().near).toBe(GARAGES[n + 1] ?? null); expect(w.report().ahead).toBe(n < 2); }
+    // letting go of the throttle half way does not make it jump either
+    const w = inside(0); let was = 0, hard = 0; w.leave(); for (let i = 0; i < 400; i++) { w.press = { ...GO, gas: i < 150 }; w.advance(1 / 60); hard = max(hard, was - w.car.v); was = w.car.v; } expect(hard).toBeLessThan(.2);
   });
   it('has the engine off inside, and starts it to leave', () => {
     const w = inside(2), heard: Record<string, boolean[]> = {}, look = () => { const r = w.report(); if (r.garage) (heard[r.garage.part] ??= []).push(r.silent); }; look(); out(w, look);

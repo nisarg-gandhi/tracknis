@@ -142,10 +142,6 @@ export class Stage {
       const k = ss(.40, 1, t), z = at(B, i + 1), y = p.o.y, q = p.q; p = this.blend(p, z, k); p.o.y = y * (z.o.y / y) ** ss(.24, .72, t);
       const turn = ss(.58, 1, t);
       p.q = q.clone().slerp(this.watch(p.o, car, .8), ss(.24, .42, t)).slerp(z.q, turn); p.sx = mix(behind.sx, z.sx, turn); p.sy = mix(behind.sy, z.sy, turn); }
-    if (this.back) { // coming out of a garage
-      const b = this.back, late = time - b.time, k = ss(0, 1.7, late), e = 1 - ss(0, 1.2, late); car.x += b.off[0] * e; car.z += b.off[1] * e; S.uCar!.value.set(car.x, car.z, car.c, car.s);
-      p = this.blend({ ...b.p, o: b.p.o.clone().add(new T.Vector3(car.x - b.x, 0, car.z - b.z)) }, p, k); if (k >= 1) this.back = null;
-    }
     const w = end ? 0 : ss(.3, .7, t), studio = (k: 'moon' | 'fill' | 'strip') => A.studio[k].map((q, j) => mix(q, B.studio[k][j]!, w));
     this.paint({ i, j: i + 1, s, car, p, time, fade, moon: end ? ss(.3, 1, t) : t, city: e, moonUp: p.o.y > 20 ? -p.o.y / 1500 : -.002, studio, rolled: s, steer: Math.atan(3.6 * read(BEND, s + 2)) * 1.3,
       wake: .5 * ss(.02, .25, t) * (1 - ss(.75, .98, t)) + (i === 0 && t < .2 ? .25 : 0), box: pit && near0(s) > -150 && near0(s) < PIT.to });
@@ -199,9 +195,6 @@ export class Stage {
   private chaser: { on: boolean; a: number; fast: number; box: number; shake: number; from: Pose | null; at: [number, number]; glide: number; v: number; was: number; push: number; side: number; gear: number; shift: number; rest: number; look: number; at0: number; along: number; fresh: boolean; /** Where the camera rose out of the car that is leaving its garage, and how far it has gone after it. */ stand: Pose | null; left: number; door: { c: number; s: number } } = { on: false, along: 0, fresh: true, a: 0, fast: 0, box: 0, shake: 0, from: null, at: [0, 0], glide: 1, v: 0, was: 0, push: 0, side: 0, gear: 1, shift: 0, rest: 0, look: 0, at0: 1, stand: null, left: 0, door: { c: 1, s: 0 } };
   /** The camera of the last picture. */
   private last: { p: Pose; x: number; z: number } | null = null;
-  /** The scrolled lap takes the car over where it is: from there both the car and the camera glide to their places on it. */
-  handBack(car: { x: number; z: number; s: number }, time: number) { const on = carAt(car.s, true); if (this.last) this.back = { p: this.last.p, x: car.x, z: car.z, off: [car.x - on.x, car.z - on.z], time }; }
-  private back: { p: Pose; x: number; z: number; off: [number, number]; time: number } | null = null;
   /** The next `drive` starts afresh. Says whether the camera is close enough to glide there; if not, fade across. */
   takeOver(x = 1e9, z = 1e9) { const C = this.chaser, l = this.last; C.on = false; C.stand = null; C.from = null; C.glide = 1; this.bits.clear(); if (!l || Math.hypot(l.p.o.x - x, l.p.o.y - 2, l.p.o.z - z) > 90 || l.p.o.y > 20) return false; C.from = l.p; C.at = [l.x, l.z]; C.glide = 0; return true; }
 

@@ -274,6 +274,16 @@ test.describe('pit lane', () => {
     await play('Sunshine').click(); await pause('Sunshine').click(); await page.waitForTimeout(300); await expect(html).not.toHaveAttribute('data-playing', ''); await expect(play('Sunshine')).toBeVisible();
     await play('Sunshine').click(); await play('Raindance').click(); await expect(film).toHaveAttribute('title', 'SOJpE1KMUbo'); await expect(html).toHaveAttribute('data-playing', ''); await expect(pause('Raindance')).toBeVisible(); await expect(play('Sunshine')).toBeVisible();
   });
+  test('on an iPhone the player waits before the first tap, and the song is asked for inside that tap', async ({ page }) => {
+    const asked: string[] = []; page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1')) asked.push(r.url()); });
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'iPhone' }); const w = window as any; addEventListener('click', () => { w.tap = true; }, true); addEventListener('click', () => { w.tap = false; }); });
+    await quiet(page); await lapMode(page); await page.goto('/'); const { html, film, disc, tunes } = parts(page); await page.waitForTimeout(400); expect(asked).toEqual([]);
+    await disc.click(); await expect(film).toHaveAttribute('title', 'hmoKkjG7gmw'); await page.waitForFunction(() => (window as any).film); await page.waitForTimeout(150); await expect(html).not.toHaveAttribute('data-playing', '');
+    await page.evaluate(() => { const w = window as any; w.did = []; for (const k of ['playVideo', 'loadVideoById']) { const real = w.film[k]; w.film[k] = (...a: unknown[]) => { w.did.push([k, ...a, w.tap]); real(...a); }; } });
+    await tunes.getByRole('button', { name: 'Play Sunshine' }).click(); expect(await page.evaluate(() => (window as any).did)).toEqual([['playVideo', true], ['loadVideoById', '5f3sMmdG2sg', true]]); await expect(html).toHaveAttribute('data-playing', ''); await expect(film).toHaveAttribute('title', '5f3sMmdG2sg');
+    // held back by the browser the moment it began: the visitor is told, and not left with silence
+    await tunes.getByRole('button', { name: 'Next song' }).click(); await expect(film).toHaveAttribute('title', 'Y9oQFpblqzM'); await page.evaluate(() => (window as any).film.pauseVideo()); await expect(tunes.locator('.said')).toHaveText('This browser held the song back. Please press play again.'); await expect(html).not.toHaveAttribute('data-playing', '');
+  });
   test('a song YouTube won’t play is passed over, and without YouTube the garage says so', async ({ page }) => {
     await quiet(page, 'Y9oQFpblqzM'); await page.goto('/pit-lane/'); const { film, play, pause, said } = parts(page);
     await play('Mother Never Told You').click(); await expect(pause('Marianne')).toBeVisible(); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.'); await expect(film).toHaveAttribute('title', 'lWNxWy012Ro');
@@ -427,6 +437,18 @@ test.describe('at the wheel', () => {
     await tell(page, { near: 'cifar-diffusion', limiter: true });
     const inside = () => page.evaluate(() => [...document.querySelectorAll('.hud :is(button, a, p, h2, input)')].filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)).map(([t]) => t));
     await expect.poll(inside).toEqual([]); await tell(page, { phase: 'done', near: null, ms: 65432 }); await expect(page.locator('.result')).toBeVisible(); await expect.poll(inside).toEqual([]); await c.close();
+  });
+  test('on a phone the wheel can be taken anywhere on the lap', async ({ page, browser }) => {
+    await page.goto('/#stylelens'); await live(page); await expect(page.locator('.drive')).toBeHidden(); // with a keyboard there is W
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), phone = await c.newPage(); await lapMode(phone); await fake(phone); await phone.goto('/#start'); await live(phone); const drive = phone.getByRole('button', { name: 'Drive', exact: true });
+    await expect(phone.locator('#start').getByRole('button', { name: 'Take the wheel' })).toBeVisible(); await expect(drive).toBeHidden();
+    await phone.evaluate(() => scrollTo({ top: document.querySelector('#start')!.getBoundingClientRect().top + scrollY + innerHeight * .8, behavior: 'instant' })); await expect(drive).toBeVisible(); // just past the start, still far from the first project
+    for (const id of ['serving-labs', 'stylelens', 'cifar-diffusion', 'pit-lane', 'finish']) {
+      await phone.evaluate((id) => { document.getElementById(id)!.scrollIntoView(); (window as never as { stop(id: string): void }).stop(id); }, id);
+      for (const [width, height] of [[390, 844], [320, 568], [360, 740], [667, 375], [740, 360], [844, 390]] as const) { await phone.setViewportSize({ width, height }); await expect(drive).toBeVisible(); expect(await phone.evaluate(() => { const e = [...document.querySelectorAll('.bar > .name, .disc, .drive, .menu-open, .bar nav a')].filter((x) => x.checkVisibility()).map((x) => x.getBoundingClientRect()); return e.every((a, i) => a.left >= 0 && a.right <= innerWidth && e.slice(i + 1).every((b) => Math.min(a.right - b.left, b.right - a.left) <= 0)); }), `${id} at ${width} x ${height}`).toBe(true); }
+      await drive.tap(); await expect(phone.locator('.hud')).toBeVisible(); await expect(drive).toBeHidden(); expect((await calls(phone)).at(-1)).toBe('take'); await phone.locator('.acts').getByRole('button', { name: /^Leave/ }).tap(); await expect(drive).toBeVisible();
+    }
+    await c.close();
   });
   test('what can be opened stands beside the speed on a phone, clear of the car and of everything else', async ({ browser }) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Take the wheel' }).tap();

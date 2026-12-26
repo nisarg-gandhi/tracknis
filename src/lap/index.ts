@@ -76,19 +76,14 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   /** Time of one picture, the better of two. */
   const work = (fade = f.fade) => { const one = () => (wheel ? stage.drive(wheel.view(), clock, 0, veil) : picture(fade)); return Math.min(stage.cost(one), stage.cost(one)); };
 
-  // the visitor at the wheel. `guest`: they came to a garage by scrolling, and after it the lap goes on from there, or it goes back to where they were. `veil` is the short dip to black when the car is put somewhere else
-  let wheel: Wheel | null = null, guest: 'along' | 'back' | null = null, veil = 1, cut: (() => void) | null = null;
+  // the visitor at the wheel. `guest`: they came to a garage while scrolling, and after it they are back where they were. `veil` is the short dip to black when the car is put somewhere else
+  let wheel: Wheel | null = null, guest = false, veil = 1, cut: (() => void) | null = null;
   const dip = (then: () => void) => { bound = null; if (cut) { cut(); veil = Math.min(veil, .01); } cut = then; };
   /** The garage the visitor is about to be in, while the picture goes dark. `blind`: seconds the picture has waited for the driver's seat to arrive. */
   let bound: Garage | null = null, blind = 0;
-  const seat = (w: Wheel, after: typeof guest = null) => { wheel = w; guest = after; o.onWheel?.(w.report()); };
-  /** The car has left the garage and goes on along the scrolled lap, to the finish. */
-  const rejoin = (w: Wheel) => {
-    const c = w.car, s = near0(c.s) + LENGTH, last = AT.length - 2; let a = 0, b = 1; for (let n = 0; n < 30; n++) { const m = (a + b) / 2; if (placeOn(last, m) < s) a = m; else b = m; }
-    const e = .01, pace = (placeOn(last, a + e) - placeOn(last, a - e)) / (2 * e); stage.handBack(c, clock); wheel = guest = null; under = 0; scrollTo({ top: tops[last + 1]!, behavior: 'instant' }); read(); f = { ...startFollow(last + a), vel: Math.min(1.2 / SECONDS[last]!, c.v / Math.max(1, pace)) }; shown = ''; o.onWheel?.(null);
-  };
+  const seat = (w: Wheel, visit = false) => { wheel = w; guest = visit; o.onWheel?.(w.report()); };
   /** The page has stayed where it was all along. */
-  const goBack = () => dip(() => { wheel = guest = null; read(); f = startFollow(target); under = 0; shown = ''; o.onWheel?.(null); });
+  const goBack = () => dip(() => { wheel = null; guest = false; read(); f = startFollow(target); under = 0; shown = ''; o.onWheel?.(null); });
   /** Place on the map for a distance along the lap. */
   const mapped = (s: number) => { const u = ((s - AT[0]!) % LENGTH + LENGTH) % LENGTH + AT[0]!; let i = 0; while (i < 4 && u >= AT[i + 1]!) i++; return i + (u - AT[i]!) / ((i < 4 ? AT[i + 1]! : LENGTH + AT[0]!) - AT[i]!); };
   const hands: WheelHandle = {
@@ -108,10 +103,10 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
       const top = to === 'landing'; dip(() => { wheel = null; scrollTo({ top: top ? 0 : tops[i]!, behavior: 'instant' }); read(); f = startFollow(top ? -1 : i); under = 0; shown = ''; o.onWheel?.(null); });
     },
     box(id) {
-      const n = GARAGES.indexOf(id), w = wheel, there = !w && !cut && f.phase === 'drive' && Math.abs(f.pos - 4) < .02;
+      const n = GARAGES.indexOf(id), w = wheel;
       // on the way there, or already in it
       if (bound === id || w?.stay?.garage === n && w.stay.part === 'still') return;
-      dip(() => { bound = null; blind = 0; const v = w ?? new Wheel(AT[4]!, true); v.enter(n); stage.takeOver(); if (!w) seat(v, there ? 'along' : 'back'); }); bound = id;
+      dip(() => { bound = null; blind = 0; const v = w ?? new Wheel(AT[4]!, true); v.enter(n); stage.takeOver(); if (!w) seat(v, true); }); bound = id;
     },
     out() { wheel?.leave(); },
     tape: () => (wheel?.phase === 'done' ? wheel.lap!.tape : null),
@@ -122,7 +117,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
     raf = requestAnimationFrame(frame); const ms = last ? now - last : 16.7; last = now; const dt = Math.min(ms / 1000, .1); clock += dt; stage.music = !!o.playing?.();
     if (cut) { veil -= dt / .22; if (veil <= 0) { veil = 0; const then = cut; cut = null; then(); } } else if (wheel?.stay && !stage.seated && (blind += dt) < 2.5) veil = 0; else veil = Math.min(1, veil + dt / .45);
     if (wheel) {
-      const visiting = !!wheel.stay; wheel.advance(dt); if (visiting && !wheel.stay && guest === 'along') { rejoin(wheel); return; } if (guest === 'back' && !cut && wheel.stay?.part === 'out' && wheel.stay.t > 1.55) goBack(); const d = wheel.view(); o.onProgress(mapped(d.s)); o.onWheel?.(wheel.report());
+      wheel.advance(dt); if (guest && !cut && wheel.stay?.part === 'out' && wheel.stay.t > 1.55) goBack(); const d = wheel.view(); o.onProgress(mapped(d.s)); o.onWheel?.(wheel.report());
       try { stage.drive(d, clock, dt, veil); } catch (e) { console.error(e); fail('error'); return; }
       const verdict = gov.frame(ms, work); if (verdict === 'give-up') fail('slow'); else if (verdict === 'changed') stage.quality(gov.now, devicePixelRatio);
       return;

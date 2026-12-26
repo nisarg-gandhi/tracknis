@@ -67,6 +67,7 @@ export function createLap(failed: (reason: string) => void, wheel: (report: Repo
     if (moving()) {
       place = progressAt(scrollY, tops);
       stops.forEach((s, i) => s.style.setProperty('--text', textOpacity((scrollY - tops[i]!) / innerHeight).toFixed(3)));
+      root.toggleAttribute('data-grid', textOpacity((scrollY - tops[0]!) / innerHeight) > 0); // the start's own buttons can be seen
       if (handle) return;
       draw(settle(place));
       setCurrent(placed(place));

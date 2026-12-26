@@ -60,7 +60,7 @@ export class Wheel {
     }
   }
   private visit(stay: Stay, dt: number) {
-    stay.advance(dt); const { x, z, a, v, turn } = stay.pose; this.trip += v * dt; this.spun += stay.slip * dt; this.gear = 1; this.held = 0;
+    stay.advance(dt, this.press.gas); const { x, z, a, v, turn } = stay.pose; this.trip += v * dt; this.spun += stay.slip * dt; this.gear = 1; this.held = 0;
     this.car = { ...this.car, x, z, a, v, turn, hit: 0, limiter: false, ...locate(x, z, this.car.s) }; this.was = { ...this.car };
     if (stay.over) { this.place(stay.handOver(this.car)); }
   }

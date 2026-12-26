@@ -15,6 +15,7 @@ const { home = false, music = false } = Astro.props as { home?: boolean; music?:
     <a href={RESUME}>Resume</a>
     <a href={home ? '#finish' : url('#finish')} data-go="finish">Contact</a>
   </nav>
+  {home && <button class="drive" type="button" data-race="take">Drive</button>}
   {home && <button class="menu-open" type="button" data-map-open aria-haspopup="dialog">Menu</button>}
 </header>
 {music && <Tunes />}

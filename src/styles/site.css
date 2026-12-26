@@ -45,7 +45,7 @@ html[data-motion='off'] .if-lap, html[data-motion='on'] .if-still { display: non
 .name { font-weight: 500; margin-right: auto; }
 nav { display: flex; gap: 38px; }
 /* The record: opens the songs, and turns at 33 rounds a minute while one plays. Beside it the song, pause and next */
-.bar:has(.deck) > :is(.name, nav, .menu-open) { flex: none; }
+.bar:has(.deck) > :is(.name, nav, .drive, .menu-open) { flex: none; }
 .deck { display: flex; align-items: center; min-width: 0; margin: 0 auto 0 -26px; border-radius: 28px; }
 .name:has(+ .deck) { margin-right: 0; }
 .disc { min-width: 48px; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 11px; text-align: left; color: var(--soft); border-radius: 24px; } .disc > svg { flex: none; }
@@ -72,7 +72,7 @@ nav { display: flex; gap: 38px; }
 .tunes li button:hover { background: #ffffff12; } .tunes li:is(.on, :hover) :is(b, i) { color: var(--ink); } .tunes li.on button { background: #ffffff0d; }
 .tunes li button:focus-visible { outline-offset: -3px; border-radius: 10px; }
 nav a { min-width: 44px; justify-content: center; }
-.menu-open { display: none; }
+.menu-open, .drive { display: none; }
 
 /* The lap outline */
 .track { width: 100%; height: auto; overflow: visible; --line-w: 4; --dot: 8px; }
@@ -515,6 +515,11 @@ th:first-child { text-align: left; padding-left: 0; }
   .pads button.on { background: var(--ink); color: #000; }
   .pads svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   html[data-drive] { overscroll-behavior: none; }
+  /* there is no W key here: this takes the wheel wherever the scrolled car is. The start has its own button */
+  html[data-motion='on'][data-lap='live']:not([data-drive], [data-panel], [data-map], [data-now='landing'], [data-grid]) .drive { display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border: 1px solid var(--ink); border-radius: 22px; background: #000a; }
+  .menu-open { padding-left: 4px; }
+  @media (max-width: 359px) { .home .bar { gap: 4px; } .home .deck { margin-left: -2px; } html[data-motion='on'][data-lap] .home .drive { padding: 0 11px; } }
+  @media (min-width: 700px) and (max-width: 839px) { .home nav { gap: 16px; } }
   .speed { bottom: 116px; } .speed em { order: -1; }
   /* what can be opened here glides in from the edge, beside the speed and above the pedals, and leaves the road free */
   .nearby { left: auto; right: 14px; bottom: 116px; display: grid; grid-template-rows: auto minmax(31px, auto); justify-items: end; }

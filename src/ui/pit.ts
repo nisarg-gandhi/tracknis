@@ -13,6 +13,9 @@ const disc = document.querySelector<HTMLElement>('.disc'), tunes = document.quer
 let now: Song | undefined, on = false, heard = false, said = '';
 /** YouTube's player once it is there, and the song it was last given. */
 let film: Film | undefined, opening = false, given = '';
+/** An iPhone or iPad only lets a song start if the player was already there when the visitor tapped, and only from inside that tap. `locked`: no song has played there yet. */
+const apple = /^iP/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); let locked = apple, began = 0;
+const HELD = 'This browser held the song back. Please press play again.';
 /** `resting`: a pause was asked for and has not happened yet. `lost`: songs in a row that would not play. */
 let resting = false, lost = 0, late = 0;
 
@@ -45,17 +48,20 @@ function settle() {
   if (!film || !now) return;
   const go = () => {
     if (!on) film!.pauseVideo();
-    else { film!.setVolume(loud = 0); if (given === now!.id) film!.playVideo(); else film!.loadVideoById(given = now!.id); }
+    else { film!.setVolume(loud = 0); if (given === now!.id || locked) film!.playVideo(); if (given !== now!.id) film!.loadVideoById(given = now!.id); }
   };
   if (!heard) go(); else if (on && given === now.id) fade(100); else fade(0, go);
-  clearTimeout(late); if (on) late = window.setTimeout(() => { if (!on || heard) return; on = false; said = 'This browser held the song back. Please press play again.'; label(); }, 10_000);
+  clearTimeout(late); if (on) late = window.setTimeout(() => { if (!on || heard) return; on = false; said = HELD; label(); }, apple ? 5000 : 10_000);
 }
 async function play(song: Song) {
   now = song; on = true; resting = false; said = ''; label();
-  if (film) return settle();
-  if (opening) return; // it will start with whatever song is wanted by then
+  if (film) settle(); else await fetchFilm(song.id); // while it is still on its way, it will start with whatever song is wanted by then
+}
+/** Puts YouTube's player on the page, out of sight, with a song ready. */
+async function fetchFilm(id: string) {
+  if (film || opening) return;
   opening = true; const box = document.createElement('div'); box.className = 'offstage'; box.inert = true; box.setAttribute('aria-hidden', 'true'); box.innerHTML = '<i></i>'; document.body.append(box);
-  try { film = await openFilm(one('i', box), given = song.id, hear); settle(); } catch { box.remove(); on = false; said = 'YouTube can’t be reached right now.'; label(); }
+  try { film = await openFilm(one('i', box), given = id, hear); settle(); } catch { box.remove(); if (on) said = 'YouTube can’t be reached right now.'; on = false; label(); }
   opening = false;
 }
 function pause() { on = false; resting = true; settle(); label(); }
@@ -64,9 +70,9 @@ const skip = (by = 1) => play(SONGS[((now ? SONGS.indexOf(now) + by : 0) + SONGS
 
 function hear(what: Said) {
   heard = what === 'plays';
-  if (what === 'plays') { if (resting) { if (!turning) film?.pauseVideo(); } else { on = true; lost = 0; if (given === now?.id) fade(100); } }
-  // paused by the keyboard's own music keys, or as was asked
-  else if (what === 'rests') { on = on && given !== now?.id; resting = false; }
+  if (what === 'plays') { began = performance.now(); if (given === now?.id) locked = false; if (resting) { if (!turning) film?.pauseVideo(); } else { on = true; lost = 0; if (given === now?.id) fade(100); } }
+  // paused by the keyboard's own music keys, or as was asked. Right after it began it was the browser
+  else if (what === 'rests') { if (on && !resting && given === now?.id && performance.now() - began < 1200) said = HELD; on = on && given !== now?.id; resting = false; }
   else if (what === 'ended') { if (on) void skip(); }
   else if (on) {
     const { name } = now!;
@@ -98,6 +104,8 @@ document.addEventListener('keydown', (e) => {
   if (!tunes || tunes.hidden) return;
   if (e.key === 'Escape') { e.preventDefault(); list(false, !root.dataset.drive); } else if (root.dataset.drive && !['Tab', 'Enter', 'Shift'].includes(e.key) && !tunes.contains(document.activeElement)) list(false);
 });
-label();
+/** On an iPhone the player is fetched as soon as a list of songs comes into view, see `apple`. */
+const eye = apple ? new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) void fetchFilm(SONGS[0]!.id); }) : null;
 /** Call after new pit lane content has been put on the page. */
-export const pitShown = label;
+export const pitShown = () => { label(); if (eye) for (const e of all('.songs, .tunes')) eye.observe(e); };
+pitShown();
