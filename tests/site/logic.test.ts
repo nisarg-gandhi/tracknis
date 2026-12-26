@@ -57,7 +57,7 @@ describe('scroll arithmetic', () => {
     expect(drivenAt(1.5, SHARES)).toBeCloseTo((SHARES[1]! + SHARES[2]!) / 2);
   });
   it('names each song once, with a YouTube id and a length, in one of two playlists', () => {
-    expect(LISTS.map((l) => [l.name, l.songs.length])).toEqual([['Formula 1', 10], ['My favourites', 16]]);
+    expect(LISTS.map((l) => [l.name, l.songs.length])).toEqual([['Formula 1', 10], ['My favourites', 20]]);
     expect(new Set(SONGS.map((s) => s.id)).size).toBe(SONGS.length); expect(new Set(SONGS.map((s) => s.name)).size).toBe(SONGS.length); for (const s of SONGS) { expect(s.id).toMatch(/^[\w-]{11}$/); expect(s.time).toMatch(/^\d+:[0-5]\d$/); expect(s.by).not.toBe(''); }
   });
   it('draws the same track out of dust at every visit, and a thinner one for phones', () => {

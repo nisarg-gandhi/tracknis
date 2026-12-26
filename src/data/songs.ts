@@ -29,6 +29,10 @@ export const LISTS = [
     { id: 'jFy03i_LRO8', name: 'Hush', by: 'The Marías', time: '3:00' },
     { id: 'gEHK00H_PxQ', name: 'La Perla', by: 'ROSALÍA and Yahritza Y Su Esencia', time: '3:19' },
     { id: '3mwiO5st-us', name: 'Stronger', by: 'Kanye West', time: '5:12' },
+    { id: 'voH0S0e01vs', name: 'R U Mine?', by: 'Arctic Monkeys', time: '3:21' },
+    { id: 'VsxlqmSDmBU', name: 'Why’d You Only Call Me When You’re High?', by: 'Arctic Monkeys', time: '2:42' },
+    { id: 'bpOSxM0rNPM', name: 'Do I Wanna Know?', by: 'Arctic Monkeys', time: '4:26' },
+    { id: 'Ao81ziiXHhs', name: 'Sweater Weather', by: 'The Neighbourhood', time: '4:01' },
   ] },
 ];
 export const SONGS = LISTS.flatMap((l) => l.songs);
