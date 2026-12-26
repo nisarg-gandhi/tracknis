@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
+import { dayOf } from '../../src/race/board';
 import { RULES } from '../../src/race/car';
 import { LANDING, SCREENS } from '../../src/world/drive';
 import { quiet } from './youtube';
@@ -421,37 +422,57 @@ test.describe('at the wheel', () => {
     const box = page.getByLabel('Three letters for the board'); await expect(box).toBeFocused(); expect(await axe(page)).toEqual([]);
     await page.keyboard.type('n'); await page.keyboard.press('Enter'); await expect(page.locator('.result .said')).toHaveText('Please type three letters.'); expect(sent).toHaveLength(0);
     await page.keyboard.type('s1g'); await expect(box).toHaveValue('NSG'); answer = [429, { why: 'busy' }]; await page.keyboard.press('Enter'); await expect(page.locator('.result .said')).toContainText('try again');
-    answer = [200, { ms: 41203, best: 41203, place: 2, country: 'IN', laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203, country: 'IN' }] }]; await page.getByRole('button', { name: 'Save my time' }).click();
-    await expect(page.locator('.result .said')).toHaveText('You are 2nd on the board.'); await expect(page.locator('.result .you')).toContainText('NSG'); await expect(box).toBeHidden();
+    answer = [200, { ms: 41203, best: 41203, ever: 41203, day: dayOf(Date.now()), place: 2, country: 'IN', laps: [{ code: 'ABC', ms: 40000 }, { code: 'NSG', ms: 41203, country: 'IN' }], record: { code: 'TOP', ms: 38000 } }]; await page.getByRole('button', { name: 'Save my time' }).click();
+    await expect(page.locator('.result .said')).toHaveText('You are 2nd today.'); await expect(page.locator('.result .you')).toContainText('NSG'); await expect(box).toBeHidden();
     expect(Object.keys(sent[1]!).sort()).toEqual(['code', 'driver', 'rules', 'tape']); expect(sent[1]).toMatchObject({ code: 'NSG', tape: [40, 5] }); expect(sent[1]!.driver).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     await expect(page.locator('.result .rows img')).toHaveCount(1); expect(await page.locator('.result .you img').evaluate((i: HTMLImageElement) => [i.alt, i.complete && i.naturalWidth > 0])).toEqual(['India', true]); expect(await axe(page)).toEqual([]);
     await page.keyboard.press('r'); expect((await calls(page)).at(-1)).toBe('timed'); await expect(page.locator('.result')).toBeHidden();
     await tell(page, { phase: 'timed' }); await tell(page, { phase: 'done', ms: 42000 }); await expect(page.locator('.versus')).toHaveText('0.797 seconds off your best.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(2);
   });
   test('the letters are asked for once, and can be changed', async ({ page }) => {
-    const sent: { code: string }[] = []; let answer: [number, object] = [429, { why: 'busy' }]; const good = (ms: number, code: string): [number, object] => [200, { ms, best: ms, place: 1, country: 'IN', laps: [{ code, ms, country: 'IN' }] }];
+    const sent: { code: string }[] = []; let answer: [number, object] = [429, { why: 'busy' }]; const good = (ms: number, code: string): [number, object] => [200, { ms, best: ms, ever: Math.min(ms, 36000), day: dayOf(Date.now()), place: 1, country: 'IN', laps: [{ code, ms, country: 'IN' }], record: { code, ms: 36000 } }];
     await page.route('**/api/laps/', (r) => { if (r.request().method() === 'GET') return r.fulfill({ json: { laps: [{ code: 'NSG', ms: 41203 }] } }); sent.push(r.request().postDataJSON()); return r.fulfill({ status: answer[0], json: answer[1] }); });
     // someone who saved a time before flags were there
     await page.addInitScript((key) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ driver: '00000000-0000-4000-8000-000000000001', code: 'NSG', laps: [41203], sent: 41203 })); }, `laps-${RULES}`);
     await page.goto('/'); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); const said = page.locator('.result .said'), box = page.getByLabel('Three letters for the board'), swap = page.getByRole('button', { name: 'Change letters' });
     const lap = async (ms: number) => { await tell(page, { phase: 'timed', ms: 1000 }); await tell(page, { phase: 'done', ms }); await expect(page.locator('#result-time')).toBeVisible(); };
     // it could not be saved: the letters are still there, and one press tries again
-    await lap(42000); await expect(said).toContainText('try again'); await expect(box).toHaveValue('NSG'); await expect(swap).toBeHidden(); answer = good(41203, 'NSG'); await page.getByRole('button', { name: 'Save my time' }).click(); await expect(said).toHaveText('You are 1st on the board.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(2);
+    await lap(42000); await expect(said).toContainText('try again'); await expect(box).toHaveValue('NSG'); await expect(swap).toBeHidden(); answer = good(41203, 'NSG'); await page.getByRole('button', { name: 'Save my time' }).click(); await expect(said).toHaveText('You are 1st today.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(2);
     // the board knows this driver and their country: a slower lap stays here, a quicker one goes by itself
     await lap(42500); await page.waitForTimeout(300); expect(sent).toHaveLength(2); await expect(box).toBeHidden(); await expect(said).toBeHidden(); await expect(page.locator('.result .rows li')).toHaveCount(1);
-    answer = good(40100, 'NSG'); await lap(40100); await expect(said).toHaveText('You are 1st on the board.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(3); expect(sent[2]!.code).toBe('NSG'); await expect(page.locator('.result .you')).toContainText('0:40.100');
+    answer = good(40100, 'NSG'); await lap(40100); await expect(said).toHaveText('You are 1st today.'); await expect(box).toBeHidden(); expect(sent).toHaveLength(3); expect(sent[2]!.code).toBe('NSG'); await expect(page.locator('.result .you')).toContainText('0:40.100');
     answer = good(40100, 'GAN'); await swap.click(); await expect(box).toBeFocused(); await page.keyboard.type('gan'); await expect(box).toHaveValue('GAN'); await page.keyboard.press('Enter'); await expect(page.locator('.result .you')).toContainText('GAN'); await expect(box).toBeHidden(); await expect(swap).toBeVisible();
     // every place on one line, inside the box, and nothing to scroll for on a laptop
-    answer = [200, { ms: 38000, best: 38000, place: 2, country: 'IN', laps: [30000, 38000, 41000, 52345, 99000].map((ms) => ({ code: ms === 38000 ? 'GAN' : 'WWW', ms, country: 'NP' })) }]; await lap(38000); await expect(page.locator('.result .you')).toBeVisible();
+    answer = [200, { ms: 38000, best: 38000, ever: 38000, day: dayOf(Date.now()), place: 2, country: 'IN', record: { code: 'WWW', ms: 30000 }, laps: [30000, 38000, 41000, 52345, 99000].map((ms) => ({ code: ms === 38000 ? 'GAN' : 'WWW', ms, country: 'NP' })) }]; await lap(38000); await expect(page.locator('.result .you')).toBeVisible();
     for (const [width, height] of [[1280, 720], [412, 915], [390, 844], [360, 640], [320, 568]] as const) {
       await page.setViewportSize({ width, height }); const r = await page.locator('.result').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, more: e.scrollHeight - e.clientHeight, rows: [...e.querySelectorAll('.rows li')].map((l) => l.getBoundingClientRect().height), out: [...e.querySelectorAll('.rows li')].map((l) => l.scrollWidth - l.clientWidth) }));
       expect(r.over, `${width}`).toBeLessThanOrEqual(0); expect(Math.max(...r.rows), `${width}`).toBeLessThan(43); expect(Math.max(...r.out), `${width}`).toBeLessThanOrEqual(0); if (width === 1280) expect(r.more).toBeLessThanOrEqual(0);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.reload(); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); answer = good(37000, 'GAN'); await lap(37000); await expect(said).toHaveText('You are 1st on the board.'); await expect(box).toBeHidden(); expect(sent.at(-1)!.code).toBe('GAN');
+    await page.reload(); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); answer = good(37000, 'GAN'); await lap(37000); await expect(said).toHaveText('You are 1st today.'); await expect(box).toBeHidden(); expect(sent.at(-1)!.code).toBe('GAN');
+  });
+  test('the first lap of a new day goes on the board by itself, and a slower one after it stays here', async ({ page }) => {
+    const sent: { code: string }[] = [], today = dayOf(Date.now()), record = { code: 'NSG', ms: 41203, country: 'IN' }; let ms = 45000;
+    await page.route('**/api/laps/', (r) => { const laps = sent.length ? [{ code: 'NSG', ms: 45000, country: 'IN' }] : []; if (r.request().method() === 'GET') return r.fulfill({ json: { laps, record } }); sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ms, best: ms, ever: Math.min(ms, 41203), day: today, place: 1, country: 'IN', laps: [{ code: 'NSG', ms, country: 'IN' }], record: ms < 41203 ? { ...record, ms } : record } }); });
+    await page.addInitScript(([key, day]) => localStorage.setItem(key as string, JSON.stringify({ driver: '00000000-0000-4000-8000-000000000001', code: 'NSG', laps: [41203], sent: 41203, ever: 41203, day, country: 'IN' })), [`laps-${RULES}`, today - 1]);
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); const said = page.locator('.result .said'), box = page.getByLabel('Three letters for the board'), lap = async (t: number) => { ms = t; await tell(page, { phase: 'timed', ms: 1000 }); await tell(page, { phase: 'done', ms }); await expect(page.locator('#result-time')).toBeVisible(); };
+    await lap(45000); await expect(said).toHaveText('You are 1st today.'); await expect(box).toBeHidden(); await expect(page.locator('.versus')).toHaveText('3.797 seconds off your best.'); await expect(page.locator('.result .you')).toContainText('0:45.000'); expect(sent).toHaveLength(1);
+    await lap(46000); await expect(page.locator('.result .you')).toContainText('0:45.000'); expect(sent).toHaveLength(1);
+    await lap(40000); await expect(said).toHaveText('You are 1st today. It’s the all-time best.'); expect(sent).toHaveLength(2);
+  });
+  test('the board shows the best lap of all time above the laps of today', async ({ page }) => {
+    let body: object = { laps: [{ code: 'ABC', ms: 40000, country: 'SG' }, { code: 'NSG', ms: 41203, country: 'IN' }], record: { code: 'NSG', ms: 38500, country: 'IN' } }; await page.route('**/api/laps/', (r) => r.fulfill({ json: body }));
+    await page.addInitScript(([key, day]) => localStorage.setItem(key as string, JSON.stringify({ driver: '00000000-0000-4000-8000-000000000001', code: 'NSG', laps: [38500, 41203], sent: 41203, ever: 38500, day, country: 'IN' })), [`laps-${RULES}`, dayOf(Date.now())]);
+    await page.goto('/'); await live(page); const open = page.locator('#start').getByRole('button', { name: 'Fastest laps' }), board = page.getByRole('dialog', { name: 'Fastest laps' }), best = board.getByRole('list', { name: 'All-time best' }), today = board.getByRole('list', { name: 'Today' }); await open.click();
+    await expect(best.getByRole('listitem')).toHaveCount(1); await expect(best).toContainText('0:38.500'); await expect(best.locator('.you')).toHaveCount(1); await expect(today.getByRole('listitem')).toHaveCount(2); await expect(today.locator('.you')).toContainText('0:41.203'); await expect(today).toContainText('+1.203');
+    expect((await best.boundingBox())!.y).toBeLessThan((await today.boundingBox())!.y); await page.waitForTimeout(300); expect(await axe(page)).toEqual([]);
+    for (const [width, height] of [[1280, 720], [844, 390], [390, 844], [320, 568]] as const) { await page.setViewportSize({ width, height }); expect(await board.evaluate((e) => [e, ...e.querySelectorAll('.board-in, .rows li')].map((x) => x.scrollWidth - x.clientWidth).filter((n) => n > 0)), `${width}`).toEqual([]); }
+    // in the morning there is only the best of all time
+    await page.setViewportSize({ width: 1280, height: 720 }); await page.keyboard.press('Escape'); body = { laps: [], record: { code: 'NSG', ms: 38500, country: 'IN' } }; await open.click(); await expect(board).toContainText('No laps yet today. Yours could be the first.'); await expect(best).toContainText('0:38.500'); await expect(board.getByRole('listitem')).toHaveCount(1);
+    await page.keyboard.press('Escape'); body = { laps: [], record: null }; await open.click(); await expect(board).toContainText('No times yet. Yours could be the first.'); await expect(board.getByRole('heading', { name: /All-time|Today/ })).toHaveCount(0);
   });
   test('the board opens from the start, also when it can’t be reached', async ({ page }) => {
-    await page.route('**/api/laps/', (r) => r.fulfill({ json: { laps: [{ code: 'ABC', ms: 40000, country: 'SG' }, { code: 'XYZ', ms: 61500 }, { code: 'QQQ', ms: 61600, country: 'ZZ' }] } }));
+    await page.route('**/api/laps/', (r) => r.fulfill({ json: { laps: [{ code: 'ABC', ms: 40000, country: 'SG' }, { code: 'XYZ', ms: 61500 }, { code: 'QQQ', ms: 61600, country: 'ZZ' }], record: null } }));
     await page.goto('/'); await live(page); const open = page.locator('#start').getByRole('button', { name: 'Fastest laps' }); await open.click();
     const board = page.getByRole('dialog', { name: 'Fastest laps' }); await expect(board.getByRole('listitem')).toHaveCount(3); await expect(board.getByRole('img')).toHaveCount(1); await expect(board.getByRole('img', { name: 'Singapore' })).toBeVisible(); await expect(board).toContainText('1:01.500'); await expect(board).toContainText('+21.500'); await page.waitForTimeout(300); expect(await axe(page)).toEqual([]);
     await page.keyboard.press('w'); expect(await calls(page)).toEqual([]); await page.keyboard.press('Escape'); await expect(board).toBeHidden(); await expect(open).toBeFocused();

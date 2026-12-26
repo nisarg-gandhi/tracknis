@@ -42,8 +42,10 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
   <div class="board-in">
     <div class="write-top"><h2 id="board-title" tabindex="-1">Fastest laps</h2><button class="btn back" type="button" data-race="shut">Close <Icon name="cross" /></button></div>
     <p class="lead">One lap from a standing start.</p>
+    <div class="best" hidden><h3 id="board-best">All-time best</h3><ol class="rows" aria-labelledby="board-best"></ol></div>
+    <h3 id="board-today" hidden>Today</h3>
     <p class="said" role="status"></p>
-    <ol class="rows"></ol>
+    <ol class="rows today" aria-labelledby="board-today"></ol>
     <p class="own"></p>
     <button class="btn full" type="button" data-race="timed">Drive a timed lap</button>
   </div>

@@ -232,6 +232,7 @@ html[data-drive='lights'] .lamps { display: flex; gap: 12px; padding: 12px 16px;
 html[data-motion='on'] .board { backdrop-filter: blur(3px); }
 .board-in { width: min(560px, 100%); padding: 32px clamp(20px, 4vw, 44px) 36px; background: #070707; border: 1px solid var(--line); border-radius: 18px; }
 .board h2 { font-size: clamp(34px, 3.4vw, 50px); }
+.board h3 { margin: 22px 0 -4px; font-size: 16px; font-weight: 500; } .board h3:not([hidden]) + .said { margin-top: 14px; }
 .board .lead { margin: 6px 0 16px; } .board .own { margin: 16px 0 22px; }
 html[data-drive] {
   .bar nav, .menu-open, .pin, .still { visibility: hidden; opacity: 0 !important; }

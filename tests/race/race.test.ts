@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GOAL, REST, RULES, STEP_S, TOP, grid, inPit, park, step, type Car, type Pedals } from '../../src/race/car';
-import { clock, goodCode, tidyCode } from '../../src/race/board';
+import { clock, dayOf, goodCode, tidyCode } from '../../src/race/board';
 import { keep } from '../../src/race/keep';
 import { TimedLap, replay } from '../../src/race/lap';
-import { handle } from '../../src/race/server';
+import { handle, type Store } from '../../src/race/server';
 import { shelf } from '../../src/race/shelf';
 import { DatabaseSync } from 'node:sqlite';
 import { PIT, POLE, lane, near0, read, walls } from '../../src/world/circuit';
@@ -47,27 +47,52 @@ describe('the tape', () => {
 
 describe('the board', () => {
   const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b';
-  const post = (store = keep(), body: unknown = {}, who = 'x', where = '') => handle(new Request('http://x/api/laps', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify({ rules: RULES, driver: A, code: 'NSG', tape: quick.lap.tape, ...(body as object) }) }), store, who, where);
+  const NOON = Date.UTC(2026, 11, 26, 6, 30), TODAY = dayOf(NOON), DAY = 86_400_000;
+  const post = (store = keep(), body: unknown = {}, who = 'x', where = '', now = NOON) => handle(new Request('http://x/api/laps', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify({ rules: RULES, driver: A, code: 'NSG', tape: quick.lap.tape, ...(body as object) }) }), store, who, where, now);
+  const look = async (store: Store, now = NOON) => (await handle(new Request('http://x/api/laps'), store, 'x', '', now)).json();
+  const base = (db = new DatabaseSync(':memory:')) => shelf({ exec: (q, ...v) => { const rows = db.prepare(q).all(...v) as Record<string, unknown>[]; return { toArray: () => rows }; } });
   it('works out the time itself, and ranks', async () => {
     const store = keep(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape, ms: 1 })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
-    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
-    const got = await (await handle(new Request('http://x/api/laps'), store, 'x')).text(); expect(JSON.parse(got).laps).toHaveLength(2); expect(got).not.toContain('0000');
+    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, ever: quick.lap.ms, day: TODAY, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }], record: { code: 'NSG', ms: quick.lap.ms } });
+    const got = await (await handle(new Request('http://x/api/laps'), store, 'x', '', NOON)).text(); expect(JSON.parse(got).laps).toHaveLength(2); expect(got).not.toContain('0000');
   });
-  it('keeps the better of two laps by one driver', async () => { const store = keep(); await post(store); expect(await (await post(store, { tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await store.top(9)).toHaveLength(1); });
+  it('keeps the better of two laps by one driver', async () => { const store = keep(); await post(store); expect(await (await post(store, { tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await store.top(9, TODAY)).toHaveLength(1); });
   it('ranks the same from the database of the public site, and finds the times again later', async () => {
-    const db = new DatabaseSync(':memory:'), open = () => shelf({ exec: (q, ...v) => { const rows = db.prepare(q).all(...v) as Record<string, unknown>[]; return { toArray: () => rows }; } }), store = open();
-    expect(await store.best(A)).toBeNull(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
-    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }] });
-    expect(await (await post(store, { tape: calm.lap.tape, code: 'NEW' })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await open().top(9)).toEqual([{ code: 'NEW', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }]);
+    const db = new DatabaseSync(':memory:'), open = () => base(db), store = open();
+    expect(await store.best(A, TODAY)).toEqual({ ever: null, today: null }); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
+    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, ever: quick.lap.ms, day: TODAY, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }], record: { code: 'NSG', ms: quick.lap.ms } });
+    expect(await (await post(store, { tape: calm.lap.tape, code: 'NEW' })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await open().top(9, TODAY)).toEqual([{ code: 'NEW', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }]);
   });
   it('notes the country the host names, keeps it when the next one is not known, and never takes one from the visitor', async () => {
-    const db = new DatabaseSync(':memory:'), old = `laps_${RULES}`; db.exec(`CREATE TABLE ${old} (driver TEXT PRIMARY KEY, code TEXT NOT NULL, ms INTEGER NOT NULL)`); db.exec(`INSERT INTO ${old} VALUES ('${B}', 'OLD', 1000)`);
-    const open = () => shelf({ exec: (q, ...v) => { const rows = db.prepare(q).all(...v) as Record<string, unknown>[]; return { toArray: () => rows }; } });
-    for (const [store, first] of [[keep(), []], [open(), [{ code: 'OLD', ms: 1000 }]], [open(), [{ code: 'OLD', ms: 1000 }]]] as const) {
-      expect(await (await post(store, { country: 'FR' }, 'x', 'IN')).json()).toMatchObject({ country: 'IN' }); expect(await store.top(9)).toEqual([...first, { code: 'NSG', ms: quick.lap.ms, country: 'IN' }]);
-      for (const where of ['', 'XX', 'T1', '<b>']) { expect(await (await post(store, {}, where, where)).json()).toMatchObject({ country: '' }); expect((await store.top(9)).at(-1)).toMatchObject({ country: 'IN' }); }
-      await post(store, { tape: calm.lap.tape }, 'y', 'IT'); expect((await store.top(9)).at(-1)).toEqual({ code: 'NSG', ms: quick.lap.ms, country: 'IT' });
+    for (const store of [keep(), base()]) {
+      expect(await (await post(store, { country: 'FR' }, 'x', 'IN')).json()).toMatchObject({ country: 'IN' }); expect(await store.top(9, TODAY)).toEqual([{ code: 'NSG', ms: quick.lap.ms, country: 'IN' }]);
+      for (const where of ['', 'XX', 'T1', '<b>']) { expect(await (await post(store, {}, where, where)).json()).toMatchObject({ country: '' }); expect((await store.top(9, TODAY)).at(-1)).toMatchObject({ country: 'IN' }); }
+      await post(store, { tape: calm.lap.tape }, 'y', 'IT'); expect(await store.top(9, TODAY)).toEqual([{ code: 'NSG', ms: quick.lap.ms, country: 'IT' }]);
     }
+  });
+  it('starts a new day at midnight in India', () => { const night = Date.UTC(2026, 11, 26, 18, 30); expect(dayOf(night - 1)).toBe(TODAY); expect(dayOf(night)).toBe(TODAY + 1); expect(dayOf(night + DAY - 1)).toBe(TODAY + 1); });
+  it('is empty again every day, but the fastest lap of all stays', async () => {
+    for (const store of [keep(), base()]) {
+      const fast = { code: 'NSG', ms: quick.lap.ms, country: 'IN' }, slow = { code: 'ABC', ms: calm.lap.ms, country: 'SG' }, next = NOON + DAY;
+      expect(await look(store)).toEqual({ laps: [], record: null });
+      await post(store, {}, 'x', 'IN'); await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape }, 'x', 'SG'); expect(await look(store)).toEqual({ laps: [fast, slow], record: fast });
+      expect(await look(store, next)).toEqual({ laps: [], record: fast });
+      // the slower one of yesterday is first today
+      expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape }, 'x', 'SG', next)).json()).toEqual({ ms: calm.lap.ms, best: calm.lap.ms, ever: calm.lap.ms, day: TODAY + 1, place: 1, country: 'SG', laps: [slow], record: fast });
+      // a driver's day counts by itself, and does not touch their best of all
+      expect(await (await post(store, { tape: calm.lap.tape }, 'x', 'IN', next)).json()).toMatchObject({ ms: calm.lap.ms, best: calm.lap.ms, ever: quick.lap.ms, place: 1, record: fast });
+      expect(await (await post(store, {}, 'x', 'IN', next)).json()).toMatchObject({ best: quick.lap.ms, ever: quick.lap.ms, place: 1, laps: [fast, slow] });
+      expect(await look(store, next + DAY)).toEqual({ laps: [], record: fast });
+    }
+  });
+  it('keeps the times that were there before the board had days', async () => {
+    const old = `laps_${RULES}`, rows = `INSERT INTO ${old} (driver, code, ms) VALUES ('${B}', 'OLD', 1000), ('${A}', 'NSG', 90000)`;
+    for (const columns of ['', ', country TEXT']) {
+      const db = new DatabaseSync(':memory:'); db.exec(`CREATE TABLE ${old} (driver TEXT PRIMARY KEY, code TEXT NOT NULL, ms INTEGER NOT NULL${columns})`); db.exec(rows); base(db); const store = base(db);
+      expect(await look(store)).toEqual({ laps: [], record: { code: 'OLD', ms: 1000 } }); expect(await store.best(A, TODAY)).toEqual({ ever: 90000, today: null });
+      expect(await (await post(store, {}, 'x', 'IN')).json()).toMatchObject({ best: quick.lap.ms, ever: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms, country: 'IN' }], record: { code: 'OLD', ms: 1000 } });
+    }
+    const kept = keep({ [B]: { code: 'OLD', ms: 1000 } }); expect(await look(kept)).toEqual({ laps: [], record: { code: 'OLD', ms: 1000 } });
   });
   it('turns away anything that is not a real lap', async () => { for (const [body, status] of [['{', 400], ['null', 400], [{ rules: 99 }, 409], [{ driver: 'me' }, 400], [{ code: 'KKK' }, 400], [{ code: 'nsg' }, 400], [{ code: '<b>' }, 400], [{ tape: [40, 500] }, 422], [' '.repeat(200_001), 413]] as const) expect((await post(keep(), body)).status).toBe(status); });
   it('slows down someone who sends too many', async () => { const store = keep({}, () => {}, () => 1000, 2); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(429); expect((await post(store, {}, 'other')).status).toBe(200); });
