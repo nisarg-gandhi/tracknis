@@ -1,4 +1,4 @@
-// Bakes the approved moon shading to a small picture: public/lap/moon.webp
+// Bakes the moon shading to a small picture: public/lap/moon.webp
 import fs from 'node:fs'; import sharp from 'sharp'; import { gpuPage } from './gpu.mjs';
 const rd = n => fs.readFileSync(new URL('glsl/' + n, import.meta.url), 'utf8');
 const { browser, page } = await gpuPage(); const S = 768;

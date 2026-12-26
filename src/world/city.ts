@@ -2,7 +2,7 @@
 import { gauss, seeded } from '../dots/random';
 import { SCALE } from './circuit';
 export type Layout = 'wide' | 'tall';
-/** One unit of the approved finish picture in metres. */
+/** One unit of the finish picture in metres. */
 export const UNIT = 50 * SCALE;
 /** The finish picture: camera, direction, lens, picture shift, shore. Moon and city in picture coordinates. */
 export interface Finale { o: [number, number, number]; d: [number, number]; f: number; sh: number; moon: [number, number, number]; shore: number; city: [base: number, k: number, x0: number, x1: number, hotel: number, wheel: number] }

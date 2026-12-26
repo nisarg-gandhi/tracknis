@@ -107,7 +107,7 @@ float groundLight(vec3 p,Spot r,vec3 rd,float t){float l=-1.;if(r.off>-30.6&&r.o
   l*=underCar(p);if(uHead>.01)l+=beam(p,t)*.060*uHead;return l;}
 `;
 
-/** Light on the car, from the approved mockup. Works in the car's own space. */
+/** Light on the car. Works in the car's own space. */
 export const CARLIGHT = /* glsl */ `
 uniform vec3 uMoon, uFill; uniform vec4 uStudio, uSweep; // moon direction, soft light direction, (strip angle, strip, rims, fill); the mast lamp passing over: place, strength
 float carLight(vec3 p,vec3 n,vec3 rd,float m,float o){vec3 r=reflect(rd,n);float fr=pow(1.-max(dot(-rd,n),0.),3.);

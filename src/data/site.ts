@@ -18,7 +18,7 @@ export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a
 export const HEADLINE = 'I’m Nisarg Gandhi. I like to build things.';
 export const SUBLINE = 'I study computer science at Nirma University. I’m interested in AI/ML.';
 
-/** The first garage in the pit lane: who Nisarg is, and what they are interested in. Nothing else, as they asked. */
+/** The first garage in the pit lane: who I am and what I am interested in. */
 export const ABOUT = [
   'I’m <b>Nisarg Gandhi</b>, a B.Tech CSE student at Nirma University. I like to build things.',
   'In tech, I’m interested in <b>AI and machine learning</b>. I like understanding how ML works under the hood, so I built an <a href="https://github.com/nisarg-gandhi/micrograd-cpp">autograd engine</a> and a <a href="https://github.com/nisarg-gandhi/cifar-diffusion-scratch">diffusion model</a> from scratch. Lately I’m more into what happens after training: model serving, quantization and making models run fast on ordinary hardware.',

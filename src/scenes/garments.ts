@@ -1,4 +1,4 @@
-// Outlines and cloth shading of the clothes in stop 3, from the approved mockup. x is the half width, y goes from hem (0) to top (1).
+// Outlines and cloth shading of the clothes in stop 3. x is the half width, y goes from hem (0) to top (1).
 type P = [number, number][];
 const { sin, cos, exp, max, min, sqrt, abs } = Math;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, ss = (a: number, b: number, x: number) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };

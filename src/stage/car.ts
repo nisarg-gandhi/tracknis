@@ -1,4 +1,4 @@
-// The approved car as dots, its black shape, and the one red light.
+// The car as dots, its black shape, and the one red light.
 import * as T from 'three';
 import { CARLIGHT } from '../dots/glsl';
 import type { CarDots } from '../dots/sample.worker';

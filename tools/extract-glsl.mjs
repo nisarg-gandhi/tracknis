@@ -1,4 +1,4 @@
-// Copies the approved car and moon formulas out of the mockups into tools/glsl/, so the site does not depend on that folder.
+// Copies the car and moon formulas out of the mockups into tools/glsl/, so the site does not depend on that folder.
 import fs from 'node:fs';
 const M = new URL('../../mockups/', import.meta.url);
 const html = fs.readFileSync(new URL('render2.html', M), 'utf8'), f2 = fs.readFileSync(new URL('frames2.js', M), 'utf8');

@@ -1,4 +1,4 @@
-// Turns the approved car formula into a small mesh: public/lap/car.bin
+// Turns the car formula into a small mesh: public/lap/car.bin
 // `node tools/bake-car.mjs seat` makes public/lap/seat.bin: the same car around the driver's seat, finer, without the helmet and with a steering wheel, and only what the driver can see.
 // Only the half with z >= 0 is stored; the site mirrors it.
 import fs from 'node:fs';
