@@ -1,5 +1,5 @@
-// The landing page: the whole lap hanging in the dark, with every place to go standing on it.
-// No drawing in here. The live picture, the labels in the page and the still picture all read the same numbers.
+// The landing page: the whole lap hanging in the dark, with a mark where the visitor is.
+// No drawing in here. The live picture, the mark in the page and the still picture all read the same numbers.
 import { gauss, seeded } from '../dots/random';
 import { LENGTH, LINE, MASTS, N, POINTS, ROAD, STEP, beside, mix, read, ss, walls, type V2 } from './circuit';
 
@@ -16,16 +16,15 @@ export function eye(tall: boolean, turn = 0): Eye {
     : { o: [CX + Math.cos(a) * R * .8, R * .36, CZ + Math.sin(a) * R * .8], t: [CX, -10, CZ], f: 1.78, sh: [.08, .24] };
 }
 
-/** The places, in the order the car meets them. */
-export const PLACES = [
-  { id: 'start', at: beside(LINE, 0) }, { id: 'serving-labs', at: beside(446, 0) }, { id: 'stylelens', at: beside(800, 0) }, { id: 'cifar-diffusion', at: beside(1112, 0) }, { id: 'pit-lane', at: beside(-96, -17) },
-] as const satisfies readonly { id: string; at: V2 }[];
+/** Where the visitor is: on the start line. */
+export const HERE: V2 = beside(LINE, 0);
 
-/** Shape of the still picture of the landing, and where the places are in it, as shares of its width and height. */
+/** Shape of the still picture of the landing, and where the mark is in it, as shares of its width and height. */
 export const SHAPE = { wide: 16 / 9, tall: 390 / 844 };
-export function spots(tall: boolean) {
+export function spot(tall: boolean): V2 {
   const { o, t, f, sh } = eye(tall), l = Math.hypot(t[0] - o[0], t[1] - o[1], t[2] - o[2]), z = [(t[0] - o[0]) / l, (t[1] - o[1]) / l, (t[2] - o[2]) / l] as const, h = Math.hypot(z[0], z[2]), x = [-z[2] / h, 0, z[0] / h] as const, y = [x[1] * z[2] - x[2] * z[1], x[2] * z[0] - x[0] * z[2], x[0] * z[1] - x[1] * z[0]] as const;
-  return PLACES.map(({ at }) => { const d = [at[0] - o[0], -o[1], at[1] - o[2]] as const, dot = (v: readonly number[]) => d[0] * v[0]! + d[1] * v[1]! + d[2] * v[2]!, far = dot(z); return [.5 + (f * dot(x) / far + sh[0]) / SHAPE[tall ? 'tall' : 'wide'] / 2, .5 - (f * dot(y) / far + sh[1]) / 2] as V2; });
+  const d = [HERE[0] - o[0], -o[1], HERE[1] - o[2]] as const, dot = (v: readonly number[]) => d[0] * v[0]! + d[1] * v[1]! + d[2] * v[2]!, far = dot(z);
+  return [.5 + (f * dot(x) / far + sh[0]) / SHAPE[tall ? 'tall' : 'wide'] / 2, .5 - (f * dot(y) / far + sh[1]) / 2];
 }
 
 /** Numbers for one dot: place, light, size, and what it belongs to: metres along the road, -1 for nothing, or -2 and below for a line round the lap. */

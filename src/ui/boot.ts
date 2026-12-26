@@ -120,9 +120,9 @@ document.addEventListener('keydown', (e) => {
   if (!more.classList.contains('open') && race.key(e)) return;
   if (e.key === 'Escape' && more.classList.contains('open')) { showMore(false); moreOpen.focus(); return; }
   if (!moving() || isOpen() || e.shiftKey) return;
-  if (lap.near === 'landing') return void landing.key(e);
   const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-  const at = STOPS.indexOf(lap.near as StopId) + step, to: Place | undefined = at < 0 ? 'landing' : STOPS[at];
+  // the landing page comes before the first stop
+  const at = STOPS.indexOf(lap.near as StopId) + step, to: Place | undefined = at === -1 ? 'landing' : STOPS[at];
   if (step && to) { e.preventDefault(); choose(to, true); }
 });
 

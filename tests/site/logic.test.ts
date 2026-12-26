@@ -8,7 +8,7 @@ import { STOPS, isStop } from '../../src/data/stops';
 import { workSchema } from '../../src/data/work-schema';
 import { HOLD } from '../../src/world/drive';
 import { SONGS } from '../../src/data/songs';
-import { spots, PLACES, dust, EACH } from '../../src/world/landing';
+import { spot, dust, EACH } from '../../src/world/landing';
 import { drivenAt, progressAt, scrollAt, settle, textOpacity } from '../../src/ui/progress';
 
 const dir = 'src/content/work/';
@@ -60,9 +60,8 @@ describe('scroll arithmetic', () => {
   it('names each song once, with a YouTube id and a length', () => {
     expect(new Set(SONGS.map((s) => s.id)).size).toBe(SONGS.length); expect(new Set(SONGS.map((s) => s.name)).size).toBe(SONGS.length); for (const s of SONGS) { expect(s.id).toMatch(/^[\w-]{11}$/); expect(s.time).toMatch(/^\d+:[0-5]\d$/); expect(s.by).not.toBe(''); }
   });
-  it('puts every place inside the landing picture, apart from the others', () => {
-    expect(PLACES.map((p) => p.id)).toEqual(STOPS.slice(0, 5));
-    for (const tall of [false, true]) { const at = spots(tall); for (const [i, [x, y]] of at.entries()) { expect(x).toBeGreaterThan(0.08); expect(x).toBeLessThan(0.92); expect(y).toBeGreaterThan(0.15); expect(y).toBeLessThan(0.6); for (const [u, v] of at.slice(i + 1)) expect(Math.hypot((x - u) * (tall ? 390 : 1440), (y - v) * (tall ? 844 : 810))).toBeGreaterThan(44); } }
+  it('puts the start inside the landing picture, clear of the header and the card', () => {
+    for (const tall of [false, true]) { const [x, y] = spot(tall); expect(x).toBeGreaterThan(0.15); expect(x).toBeLessThan(0.85); expect(y).toBeGreaterThan(0.2); expect(y).toBeLessThan(0.6); }
   });
   it('draws the same lap at every visit, and a thinner one for phones', () => {
     const a = dust(), b = dust(0.6); expect(a.length % EACH).toBe(0); expect(a.length / EACH).toBeGreaterThan(150000); expect(a.length / EACH).toBeLessThan(210000); expect(b.length / a.length).toBeCloseTo(0.6, 1); expect(a.every(Number.isFinite)).toBe(true); expect(dust().slice(0, 600)).toEqual(a.slice(0, 600));

@@ -86,22 +86,13 @@ nav a { min-width: 44px; justify-content: center; }
 .mini::before { content: ''; position: absolute; z-index: -1; inset: 4px; background: #000c; filter: blur(14px); }
 .mini .track { --line-w: 9.4; --dot: 16.8px; }
 
-/* The landing page: places standing on the lap, each a dot on the road with its name on a thin stem. Lengths are shares of the picture's height */
-.view { container-type: size; } .places { position: absolute; inset: 0; isolation: isolate; }
-.place { position: absolute; left: var(--wx); top: var(--wy); width: 0; height: 0; --stem: 8cqh; }
-.place::before { content: ''; position: absolute; inset: -5px auto auto -5px; width: 10px; height: 10px; border: 1.5px solid var(--ink); border-radius: 50%; background: #000; }
-.place::after { content: ''; position: absolute; z-index: -1; left: -.5px; bottom: 5px; width: 1px; height: calc(var(--stem) - 5px); background: linear-gradient(#f1ede4aa, #f1ede422); }
-.place a { position: absolute; left: 0; bottom: var(--stem); translate: -50%; display: flex; align-items: flex-end; min-height: 44px; padding: 0 10px 7px; color: var(--lead); font-size: 15px; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 10px #000, 0 0 14px #000; transition: color .2s; }
-.place a::after { content: ''; position: absolute; top: 100%; left: 50%; translate: -50%; width: 30px; height: calc(var(--stem) + 14px); }
-.place.serving-labs { --stem: 10.5cqh; }
-.place.cifar-diffusion { --stem: 9cqh; }
-.place.cifar-diffusion::after { bottom: auto; top: 5px; background: linear-gradient(#f1ede422, #f1ede4aa); }
-.place.cifar-diffusion a { bottom: auto; top: var(--stem); align-items: flex-start; padding: 7px 10px 0; } .place.cifar-diffusion a::after { top: auto; bottom: 100%; }
-.place.pit-lane::after { content: none; }
-.place.pit-lane a { bottom: -22px; translate: calc(-100% + 14px); align-items: center; padding: 0 28px 0 10px; } .place.pit-lane a::after { content: none; }
-.place[data-picked]::before { background: var(--red); border-color: var(--red); box-shadow: 0 0 0 5px #ff4a3633; }
-.place[data-picked] a, .place a:hover { color: #fff; }
-.place[data-picked] a { font-size: 17px; font-weight: 500; }
+/* The landing page: one mark on the lap, where the visitor is, with its words on a thin stem. Lengths are shares of the picture's height */
+.view { container-type: size; }
+.mark { position: absolute; left: var(--wx); top: var(--wy); width: 0; height: 0; isolation: isolate; --stem: 8cqh; }
+.mark::before { content: ''; position: absolute; inset: -5px auto auto -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 5px #ff4a3633; }
+.mark::after { content: ''; position: absolute; z-index: -1; left: -.5px; bottom: 5px; width: 1px; height: calc(var(--stem) - 5px); background: linear-gradient(#f1ede4aa, #f1ede422); }
+.mark a { position: absolute; left: 0; bottom: var(--stem); translate: -50%; display: flex; align-items: flex-end; min-height: 44px; padding: 0 10px 7px; color: #fff; font-size: 17px; font-weight: 500; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 10px #000, 0 0 14px #000; }
+.mark a::after { content: ''; position: absolute; top: 100%; left: 50%; translate: -50%; width: 44px; height: calc(var(--stem) + 22px); }
 
 /* Still version */
 #lap, html[data-motion='off'] [data-stop='finish'] .still { display: none; }
@@ -111,8 +102,8 @@ html[data-motion='off'] {
   .landing { position: relative; display: block; }
   .view { position: relative; width: min(100%, 177.78svh); aspect-ratio: 16 / 9; margin: 0 auto; }
   .view img { width: 100%; height: 100%; } .view picture, .view .still { height: 100%; }
-  .cards { position: absolute; left: max(var(--edge), (100% - 1240px) / 2); bottom: 40px; }
-  .cards h1 { font-size: clamp(40px, 4.75vw, 76px); margin-bottom: 22px; }
+  .card { position: absolute; left: max(var(--edge), (100% - 1240px) / 2); bottom: 40px; }
+  .card h1 { font-size: clamp(40px, 4.75vw, 76px); margin-bottom: 22px; }
   #start img { width: 100%; height: max(250px, 53vw); object-fit: cover; object-position: 50% 100%; }
   .pj { width: min(1240px, 100% - 2 * var(--edge)); margin: 88px auto 0; display: grid; grid-template-columns: 760fr 416fr; gap: 64px; align-items: center; }
   .pj img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
@@ -150,10 +141,10 @@ html[data-motion='on'] {
   .landing .pin > * { pointer-events: none; } .landing .pin :is(a, button) { pointer-events: auto; }
   .landing:not([data-current]) .pin, &[data-below] .landing .pin { visibility: hidden; }
   .view { position: absolute; inset: 0; }
-  .place { opacity: clamp(0, calc(var(--clear, 1) * 1.8 - var(--i) * .2), 1); }
-  .cards, .down { position: absolute; bottom: 46px; opacity: var(--clear, 1); }
-  .cards { left: var(--edge); width: min(460px, 60vw); }
-  .cards::before { content: ''; position: absolute; z-index: -1; inset: -20px -30px; background: #000a; filter: blur(22px); }
+  .mark { opacity: var(--clear, 1); }
+  .card, .down { position: absolute; bottom: 46px; opacity: var(--clear, 1); }
+  .card { left: var(--edge); width: min(460px, 60vw); }
+  .card::before { content: ''; position: absolute; z-index: -1; inset: -20px -30px; background: #000a; filter: blur(22px); }
   .card h2 { font-size: clamp(40px, 4.1vw, 64px); line-height: 1; letter-spacing: -.015em; }
   .card .lead { font-size: 18px; line-height: 1.45; margin: 12px 0 20px; text-wrap: balance; }
   .down { right: var(--edge); height: 48px; display: flex; align-items: center; }
@@ -171,7 +162,7 @@ html[data-motion='on'] {
   .text { position: absolute; left: var(--edge); top: clamp(84px, 12svh, 108px); width: min(560px, 60vw); margin: 0; }
   .text::before { content: ''; position: absolute; z-index: -1; inset: -20px -30px; background: #000a; filter: blur(22px); }
   .text h1, .pj h2 { font-size: clamp(44px, 4.75vw, 76px); line-height: 1; letter-spacing: -.015em; }
-  .cards h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .card h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-stop] .lead { font-size: 18px; line-height: 1.5; margin: 16px 0 22px; max-width: 420px; text-wrap: balance; }
   #start .text { width: auto; top: auto; bottom: 46px; }
   .hint { color: var(--ink); }
@@ -198,7 +189,7 @@ html[data-motion='on'] {
 html:is([data-hold], [data-drive]) { overflow: hidden; scrollbar-gutter: stable; }
 .begin { align-items: center; }
 html[data-lap='live'] .until-live, html:not([data-lap='live']) .when-live { display: none; }
-html[data-motion='on']:not([data-lap='live']) :is(.places, .cards) { visibility: hidden; }
+html[data-motion='on']:not([data-lap='live']) :is(.mark, .card) { visibility: hidden; }
 .hud { position: fixed; z-index: 22; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; animation: appear .5s .2s backwards; }
 .hud :is(button, a, input, .result) { pointer-events: auto; }
 .hud .btn { background: #000b; }
@@ -442,23 +433,18 @@ th:first-child { text-align: left; padding-left: 0; }
   .acts .roomy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .numbers { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 16px 24px; }
 }
-/* The lap stands upright on a phone, so the names sit where there is room */
+/* The lap stands upright on a phone, and there is room under the line */
 @media (orientation: portrait) {
-  .place { left: var(--tx); top: var(--ty); } .place a { font-size: 14px; } .place[data-picked] a { font-size: 15px; }
-  .place.stylelens { --stem: 3.2cqh; }
-  .place:not(.stylelens)::after, .place:not(.stylelens) a::after { content: none; }
-  .place.start a { bottom: auto; top: -8px; translate: -50%; align-items: flex-start; padding: 20px 10px 0; min-height: 48px; }
-  .place.pit-lane a { bottom: -8px; translate: -50%; align-items: flex-end; padding: 0 10px 18px; min-height: 48px; }
-  .place.serving-labs a { bottom: -22px; translate: -14px; align-items: center; padding: 0 10px 0 30px; }
-  .place.cifar-diffusion a { bottom: auto; top: -10px; translate: calc(-100% + 12px); align-items: flex-start; padding: 15px 16px 0 8px; min-height: 46px; }
+  .mark { left: var(--tx); top: var(--ty); } .mark::after, .mark a::after { content: none; }
+  .mark a { bottom: auto; top: -10px; align-items: flex-start; padding: 22px 10px 0; min-height: 50px; font-size: 16px; }
   html[data-motion='off'] {
     .view { width: min(100%, max(300px, 46.2svh)); aspect-ratio: 390 / 844; }
-    .cards { left: var(--edge); right: var(--edge); bottom: 24px; }
+    .card { left: var(--edge); right: var(--edge); bottom: 24px; }
   }
 }
 @media (orientation: portrait) {
   html[data-motion='on'] {
-    .cards { right: var(--edge); bottom: 26px; width: auto; }
+    .card { right: var(--edge); bottom: 26px; width: auto; }
     .card h2 { font-size: 42px; } .card .lead { font-size: 16px; margin: 8px 0 14px; }
     .down { left: var(--edge); right: auto; bottom: 26px; } .down .when-live { display: none; }
     .mini::before { content: none; }
@@ -530,7 +516,7 @@ th:first-child { text-align: left; padding-left: 0; }
 /* A phone on its side */
 @media (max-height: 500px) and (orientation: landscape) {
   html[data-motion='off'] .view { width: 100%; }
-  html[data-motion='on'] { .place { --stem: 5cqh; } .place.serving-labs { --stem: 7cqh; } .cards, .down { bottom: 20px; } }
+  html[data-motion='on'] { .mark { --stem: 6cqh; } .card, .down { bottom: 20px; } }
   html[data-motion='on'] {
     .text { top: 72px; }
     #start .text { top: auto; bottom: 20px; }

@@ -23,7 +23,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', 'about': 'About m
   <button class="mini" type="button" data-map-open aria-haspopup="dialog" aria-label="Open the track menu"><TrackLines /></button>
   <canvas id="lap" aria-hidden="true" data-signs={JSON.stringify(signs)}></canvas>
   <main>
-    <Landing projects={work.map((p) => ({ id: p.id, title: p.data.title, line: p.data.line }))} />
+    <Landing />
 
     <section data-stop="start" id="start" style={long(0)}>
       <div class="run"><div class="pin"><div class="text w" data-clear>

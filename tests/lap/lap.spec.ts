@@ -19,13 +19,14 @@ test('drives to serving-labs and shows a picture at every stop', async ({ page }
 });
 /** Where the camera is in every picture for a while, with the time: x, y, z, ms. */
 const flight = (p: Page, ms: number) => p.evaluate(ms => new Promise<number[][]>(ok => { const out: number[][] = [], from = performance.now(), go = (t: number) => { const o = (window as any).lab.stage.last.p.o; out.push([o.x, o.y, o.z, t]); if (t - from < ms) requestAnimationFrame(go); else ok(out); }; requestAnimationFrame(go); }), ms);
-const place = (p: Page, name: string) => p.locator('.places').getByRole('link', { name, exact: true });
-test('the lap arrives as dust, its names stand on the road, and a click comes down to a project', async ({ page }) => {
-  await page.goto('/'); await live(page); await at(page, 'landing'); await expect(place(page, 'stylelens')).toBeHidden(); await expect(place(page, 'stylelens')).toBeVisible({ timeout: 8000 }); await page.waitForTimeout(900); expect(await lit(page)).toBeGreaterThan(.03);
-  // every name's dot is where that place on the road is drawn
-  const off = await page.evaluate(() => (window as any).lab.stage.places.map(([x, y]: number[], i: number) => { const r = document.querySelectorAll('.place')[i]!.getBoundingClientRect(); return Math.hypot(r.left - x!, r.top - y!); }) as number[]); for (const d of off) expect(d).toBeLessThan(2);
-  await place(page, 'stylelens').click(); const way = await flight(page, 1500); expect(way.at(-1)![1]!).toBeLessThan(way[0]![1]! - 20); expect(await page.evaluate(() => (window as any).lab.stage.renderer.domElement.style.opacity)).toBe(''); await at(page, 'stylelens', 5000); await expect.poll(() => page.evaluate(() => (window as any).lab.stage.last.p.o.y as number), { timeout: 5000 }).toBeLessThan(8); expect(await lit(page)).toBeGreaterThan(.05);
-  await page.locator('.name').click(); await at(page, 'landing', 5000); await expect(place(page, 'stylelens')).toBeVisible({ timeout: 5000 }); expect(errors).toEqual([]); });
+test('the lap arrives as dust, the mark stands on the start line, and Start the lap comes down to it', async ({ page }) => {
+  const mark = page.locator('.mark a'), high = () => page.evaluate(() => (window as any).lab.stage.last.p.o.y as number);
+  await page.goto('/'); await live(page); await at(page, 'landing'); await expect(mark).toBeHidden(); await expect(mark).toBeVisible({ timeout: 8000 }); await page.waitForTimeout(900); expect(await lit(page)).toBeGreaterThan(.03);
+  // the mark is where the start line is drawn
+  expect(await page.evaluate(() => { const [x, y] = (window as any).lab.stage.here, r = document.querySelector('.mark')!.getBoundingClientRect(); return Math.hypot(r.left - x, r.top - y); })).toBeLessThan(2);
+  await page.locator('#landing').getByRole('link', { name: 'Start the lap' }).click(); const way = await flight(page, 1500); expect(way.at(-1)![1]!).toBeLessThan(way[0]![1]! - 20); expect(await page.evaluate(() => (window as any).lab.stage.renderer.domElement.style.opacity)).toBe(''); await at(page, 'start', 5000); await expect.poll(high, { timeout: 5000 }).toBeLessThan(8); expect(await lit(page)).toBeGreaterThan(.05); await expect(page.locator('#start').getByRole('button', { name: 'Take the wheel' })).toBeVisible();
+  // the header still goes straight to a project, and the name comes back up from there
+  await page.locator('.name').click(); await at(page, 'landing', 5000); await page.waitForTimeout(3600); await page.locator('nav').getByRole('link', { name: 'Work' }).click(); await at(page, 'serving-labs', 6000); await expect.poll(high, { timeout: 5000 }).toBeLessThan(30); await page.locator('.name').click(); await at(page, 'landing', 5000); await expect(mark).toBeVisible({ timeout: 5000 }); expect(errors).toEqual([]); });
 test('scrolling comes down to the line and drives on without a jump', async ({ page }) => {
   await page.goto('/'); await live(page); await page.evaluate(() => (window as any).lab.jump(-1)); await page.waitForTimeout(300); const y = await top(page, 'start') + 700; await page.evaluate(y => scrollTo(0, y), y); const way = await flight(page, 6500); expect(way.at(-1)![1]!).toBeLessThan(5);
   // metres a second, and how much that changes from one picture to the next

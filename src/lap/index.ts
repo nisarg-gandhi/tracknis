@@ -13,8 +13,8 @@ import type { Plan } from '../world/trackside';
 import { follow, placeOnPage, startFollow } from './progress';
 import { Governor, PHONE_STEPS, STEPS } from './quality';
 
-/** The landing page, while it is in the picture: how clear its labels are, where each place on the lap stands on the page, and whether the visitor takes the wheel as soon as they are down. */
-export interface High { clear: number; at: (readonly [number, number])[]; taking: boolean }
+/** The landing page, while it is in the picture: how clear its words are, where the start line is on the page, and whether the visitor takes the wheel as soon as they are down. */
+export interface High { clear: number; at: readonly [number, number]; taking: boolean }
 export interface LapHandle { goTo(id: string): void; pause(): void; resume(): void; destroy(): void; wheel: WheelHandle }
 /** The visitor drives. `take` starts from wherever the car is now, `leave` goes back to scrolling at the nearest stop. */
 export interface WheelHandle { take(timed?: boolean): void; press(p: Pedals): void; timed(): void; free(): void; reset(): void; leave(to?: string): void; /** What was pressed in the lap just finished. */ tape(): number[] | null }
@@ -68,7 +68,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
     if (f.pos >= 0) { if (high) { high = false; o.onHigh?.(null); } stage.draw(f.pos, clock, fade); return; }
     const down = 1 - (1 - (1 + f.pos) ** 1.5) ** 1.5; // sets off gently and arrives gently
     stage.land(Math.min(1, grown / LANDING.arrive), down, under, clock, fade);
-    high = true; o.onHigh?.({ clear: ss(LANDING.arrive - 1.5, LANDING.arrive, grown) * (1 - ss(0, .1, down)) * fade, at: stage.places, taking: !!after });
+    high = true; o.onHigh?.({ clear: ss(LANDING.arrive - 1.5, LANDING.arrive, grown) * (1 - ss(0, .1, down)) * fade, at: stage.here, taking: !!after });
   };
   /** What the follower heads for. From the landing page one long scroll can reach far into the first drive, and back: it still comes down first, and only then drives. */
   const aim = () => (under && target >= 0 ? 0 : f.pos < 0 && target < 1.5 ? Math.min(target, f.pos + 1.3) : target < 0 && f.pos < 1.2 ? Math.max(target, f.pos - 1.3) : target);

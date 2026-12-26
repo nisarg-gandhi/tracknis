@@ -9,7 +9,7 @@ import { locate } from '../race/car';
 import { UNIT } from '../world/city';
 import { run } from '../world/drive';
 import type { Baked } from '../world/kit';
-import { PLACES, eye } from '../world/landing';
+import { HERE, eye } from '../world/landing';
 import { Barriers } from './barriers';
 import { Bits } from './bits';
 import { Car } from './car';
@@ -117,8 +117,8 @@ export class Stage {
     }
     this.paint({ i: to, j: to + 1, s, car, p, time, fade, moon: 0, city: 0, moonUp: p.o.y > 20 ? -p.o.y / 1500 : -.002, studio: k => n.studio[k], rolled: s, steer: 0, wake: to ? 0 : .25 * world, box: pit && near0(s) > -150 && near0(s) < -20, world, landing: { grown, all: 1 - ss(.62, .92, down) } });
   }
-  /** Where the places stand in the last picture, in pixels of the page. */
-  get places() { const S = this.shared as Record<string, { value: any }>; return PLACES.map(({ at }) => { const v = new T.Vector4(at[0], 0, at[1], 1).applyMatrix4(S.uView!.value).applyMatrix4(S.uProj!.value); return [(v.x / v.w + 1) / 2 * this.w, (1 - v.y / v.w) / 2 * this.h] as const; }); }
+  /** Where the start line is in the last picture, in pixels of the page. */
+  get here() { const S = this.shared as Record<string, { value: any }>, v = new T.Vector4(HERE[0], 0, HERE[1], 1).applyMatrix4(S.uView!.value).applyMatrix4(S.uProj!.value); return [(v.x / v.w + 1) / 2 * this.w, (1 - v.y / v.w) / 2 * this.h] as const; }
 
   /** Draws the lap at `pos` (0 = first stop, 1.5 = halfway from the second to the third). */
   draw(pos: number, time: number, fade = 1) {
