@@ -19,14 +19,21 @@ test('drives to serving-labs and shows a picture at every stop', async ({ page }
 });
 /** Where the camera is in every picture for a while, with the time: x, y, z, ms. */
 const flight = (p: Page, ms: number) => p.evaluate(ms => new Promise<number[][]>(ok => { const out: number[][] = [], from = performance.now(), go = (t: number) => { const o = (window as any).lab.stage.last.p.o; out.push([o.x, o.y, o.z, t]); if (t - from < ms) requestAnimationFrame(go); else ok(out); }; requestAnimationFrame(go); }), ms);
-test('the lap arrives as dust, the mark stands on the start line, and Start the lap comes down to it', async ({ page }) => {
-  const mark = page.locator('.mark a'), high = () => page.evaluate(() => (window as any).lab.stage.last.p.o.y as number);
-  await page.goto('/'); await live(page); await at(page, 'landing'); await expect(mark).toBeHidden(); await expect(mark).toBeVisible({ timeout: 8000 }); await page.waitForTimeout(900); expect(await lit(page)).toBeGreaterThan(.03);
-  // the mark is where the start line is drawn
-  expect(await page.evaluate(() => { const [x, y] = (window as any).lab.stage.here, r = document.querySelector('.mark')!.getBoundingClientRect(); return Math.hypot(r.left - x, r.top - y); })).toBeLessThan(2);
-  await page.locator('#landing').getByRole('link', { name: 'Start the lap' }).click(); const way = await flight(page, 1500); expect(way.at(-1)![1]!).toBeLessThan(way[0]![1]! - 20); expect(await page.evaluate(() => (window as any).lab.stage.renderer.domElement.style.opacity)).toBe(''); await at(page, 'start', 5000); await expect.poll(high, { timeout: 5000 }).toBeLessThan(8); expect(await lit(page)).toBeGreaterThan(.05); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible();
-  // the header still goes straight to a project, and the name comes back up from there
-  await page.locator('.name').click(); await at(page, 'landing', 5000); await page.waitForTimeout(3600); await page.locator('nav').getByRole('link', { name: 'Work' }).click(); await at(page, 'serving-labs', 6000); await expect.poll(high, { timeout: 5000 }).toBeLessThan(30); await page.locator('.name').click(); await at(page, 'landing', 5000); await expect(mark).toBeVisible({ timeout: 5000 }); expect(errors).toEqual([]); });
+/** How far the camera has gone round the car: 1 is right in front of it, -1 right behind. */
+const side = (p: Page) => p.evaluate(() => { const st = (window as any).lab.stage, c = st.shared.uCar.value, o = st.last.p.o, x = o.x - c.x, z = o.z - c.y; return (x * c.z + z * c.w) / Math.hypot(x, z); });
+test('the landing page shows the car from the front, and Start the lap goes round behind it', async ({ page }) => {
+  const begin = page.locator('#landing').getByRole('link', { name: 'Start the lap' });
+  await page.goto('/'); await live(page); await at(page, 'landing'); await expect(begin).toBeVisible(); expect(await side(page)).toBeGreaterThan(.8); expect(await lit(page)).toBeGreaterThan(.05);
+  await begin.click(); await at(page, 'start', 5000); await expect.poll(() => side(page), { timeout: 5000 }).toBeLessThan(-.8); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible();
+  // it goes back the same way. A project is too far from here, so the picture fades across, both ways
+  await page.locator('.name').click(); await at(page, 'landing', 5000); await expect.poll(() => side(page), { timeout: 6000 }).toBeGreaterThan(.8);
+  await page.locator('nav').getByRole('link', { name: 'Work' }).click(); await at(page, 'serving-labs', 3000); await page.locator('.name').click(); await at(page, 'landing', 3000); await expect(begin).toBeVisible(); expect(await side(page)).toBeGreaterThan(.8); expect(errors).toEqual([]); });
+/** Two pictures one after the other, 1/60 s apart, at a place on the lap while the car goes at `speed` times its own: how much of the light on the road is somewhere else in the second. */
+const change = (p: Page, place: number, speed: number) => p.evaluate(([place, speed]) => { const { stage, stop, seconds } = (window as any).lab; stop(); const c = stage.renderer.domElement as HTMLCanvasElement, k = new OffscreenCanvas(c.width, c.height).getContext('2d', { willReadFrequently: true })!, pics: Uint8ClampedArray[] = [];
+  for (let n = -12; n <= 1; n++) { stage.draw(place! + speed! * n / 60 / seconds[Math.floor(place!)], 5 + n / 60); if (n >= 0) { k.drawImage(c, 0, 0); pics.push(k.getImageData(0, c.height >> 1, c.width, c.height >> 1).data); } }
+  let moved = 0, all = 0; for (let i = 0; i < pics[0]!.length; i += 4) { moved += Math.abs(pics[0]![i]! - pics[1]![i]!); all += pics[0]![i]!; } return moved / all; }, [place, speed]);
+test('at speed the road flows and does not look like static, and when the car stands nothing moves', async ({ page }) => {
+  await page.goto('/#start'); await live(page); expect(await change(page, .16, 1)).toBeLessThan(.55); expect(await change(page, .30, 1)).toBeLessThan(.62); expect(await change(page, 0, 0)).toBeLessThan(.01); expect(errors).toEqual([]); });
 test('scrolling comes down to the line and drives on without a jump', async ({ page }) => {
   await page.goto('/'); await live(page); await page.evaluate(() => (window as any).lab.jump(-1)); await page.waitForTimeout(300); const y = await top(page, 'start') + 700; await page.evaluate(y => scrollTo(0, y), y); const way = await flight(page, 6500); expect(way.at(-1)![1]!).toBeLessThan(5);
   // metres a second, and how much that changes from one picture to the next
@@ -34,7 +41,12 @@ test('scrolling comes down to the line and drives on without a jump', async ({ p
 test('coming to a stop never moves the picture at the last moment', async ({ page }) => {
   await page.goto('/#start'); await live(page); for (const phone of [false, true]) { if (phone) { await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(1500); }
   const far = await page.evaluate(() => { const { stage, stop } = (window as any).lab; stop(); const pose = (draw: () => void) => { draw(); const p = stage.last.p; return [p.f, p.sx, p.sy, p.o.x / 20, p.o.y / 20, p.o.z / 20, p.q.x, p.q.y, p.q.z, p.q.w] as number[]; }, gap = (a: number[], b: number[]) => { const same = Math.sign(a.slice(6).reduce((s, q, i) => s + q * b[i + 6]!, 0)); return Math.max(...a.map((q, i) => Math.abs((i < 6 ? q : q * same) - b[i]!))); };
-    return [1, 2, 3, 4, 5].map(i => gap(pose(() => stage.draw(i - 1e-5, 0)), pose(() => stage.draw(i, 0)))).concat([0, 1, 2, 3, 4].map(i => gap(pose(() => stage.land(1, 1, i, 0)), pose(() => stage.draw(i, 0))))); }); for (const d of far) expect(d).toBeLessThan(.004); } });
+    return [1, 2, 3, 4, 5].map(i => gap(pose(() => stage.draw(i - 1e-5, 0)), pose(() => stage.draw(i, 0)))).concat(gap(pose(() => stage.land(1, 0)), pose(() => stage.draw(0, 0)))); }); for (const d of far) expect(d).toBeLessThan(.004); } });
+test('nothing is smeared once the car stands, however it came there', async ({ page }) => {
+  /** How far the camera is from where it was a moment ago, in the picture that is on the screen. */
+  const smear = () => page.evaluate(() => { const { uProj, uView, uPast } = (window as any).lab.stage.shared, now = uProj.value.clone().multiply(uView.value).elements as number[]; return Math.max(...uPast.value.elements.map((v: number, i: number) => Math.abs(v - now[i]!))); });
+  await page.goto('/#start'); await live(page); await page.evaluate(y => scrollTo({ top: y, behavior: 'smooth' }), await top(page, 'serving-labs')); await expect.poll(smear, { timeout: 9000, intervals: [30] }).toBeGreaterThan(.01); await at(page, 'serving-labs', 15_000); await expect.poll(smear, { timeout: 9000 }).toBeLessThan(1e-3);
+  await page.evaluate(() => (window as any).lab.jump(2)); await page.waitForTimeout(900); expect(await smear()).toBeLessThan(1e-3); expect(errors).toEqual([]); });
 test('the car is in the picture all the way round', async ({ page }) => {
   await page.goto('/'); await live(page); await page.addStyleTag({ content: '.bar, .mini, .pin { visibility: hidden !important; }' });
   /** Red dots of the tail light: the only colour in the scene. */

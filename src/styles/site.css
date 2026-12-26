@@ -86,14 +86,6 @@ nav a { min-width: 44px; justify-content: center; }
 .mini::before { content: ''; position: absolute; z-index: -1; inset: 4px; background: #000c; filter: blur(14px); }
 .mini .track { --line-w: 9.4; --dot: 16.8px; }
 
-/* The landing page: one mark on the lap, where the visitor is, with its words on a thin stem. Lengths are shares of the picture's height */
-.view { container-type: size; }
-.mark { position: absolute; left: var(--wx); top: var(--wy); width: 0; height: 0; isolation: isolate; --stem: 8cqh; }
-.mark::before { content: ''; position: absolute; inset: -5px auto auto -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 5px #ff4a3633; }
-.mark::after { content: ''; position: absolute; z-index: -1; left: -.5px; bottom: 5px; width: 1px; height: calc(var(--stem) - 5px); background: linear-gradient(#f1ede4aa, #f1ede422); }
-.mark a { position: absolute; left: 0; bottom: var(--stem); translate: -50%; display: flex; align-items: flex-end; min-height: 44px; padding: 0 10px 7px; color: #fff; font-size: 17px; font-weight: 500; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 10px #000, 0 0 14px #000; }
-.mark a::after { content: ''; position: absolute; top: 100%; left: 50%; translate: -50%; width: 44px; height: calc(var(--stem) + 22px); }
-
 /* Still version */
 #lap, html[data-motion='off'] [data-stop='finish'] .still { display: none; }
 html[data-motion='off'] {
@@ -135,16 +127,15 @@ html[data-motion='on'] {
   .mini { display: block; transition: opacity .3s; }
   &:is([data-now='finish'], [data-now='landing']) .mini { opacity: 0; visibility: hidden; }
   .landing { height: calc(var(--len) * 100svh); }
-  .landing .still { display: none; }
+  /* the picture shows until the live one is there */
+  .landing[data-current] { --still: 1; } &[data-lap='live'] .landing { --still: 0; }
   .landing .pin { position: fixed; inset: 0; opacity: 1; pointer-events: none; }
   .landing .pin > * { pointer-events: none; } .landing .pin :is(a, button) { pointer-events: auto; }
   .landing:not([data-current]) .pin, &[data-below] .landing .pin { visibility: hidden; }
   .view { position: absolute; inset: 0; }
-  .mark { opacity: var(--clear, 1); }
   .card, .down { position: absolute; bottom: 46px; opacity: var(--clear, 1); }
   .card { left: var(--edge); width: min(460px, 60vw); }
   .card::before { content: ''; position: absolute; z-index: -1; inset: -20px -30px; background: #000a; filter: blur(22px); }
-  .card h2 { font-size: clamp(40px, 4.1vw, 64px); line-height: 1; letter-spacing: -.015em; margin-bottom: 24px; text-wrap: balance; }
   .down { right: var(--edge); height: 48px; display: flex; align-items: center; }
   [data-stop] { height: calc(var(--len) * 100svh); --still: 0; }
   [data-stop][data-current] { --still: 1; }
@@ -189,7 +180,7 @@ html[data-motion='on'] {
 html:is([data-hold], [data-drive]) { overflow: hidden; scrollbar-gutter: stable; }
 .begin { align-items: center; }
 html[data-lap='live'] .until-live, html:not([data-lap='live']) .when-live { display: none; }
-html[data-motion='on']:not([data-lap='live']) :is(.mark, .card) { visibility: hidden; }
+html[data-motion='on']:not([data-lap='live']) .card { visibility: hidden; }
 .hud { position: fixed; z-index: 22; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; animation: appear .5s .2s backwards; }
 .hud :is(button, a, input, .result) { pointer-events: auto; }
 .hud .btn { background: #000b; }
@@ -440,10 +431,7 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (max-width: 359px) {
   .acts .roomy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-/* The lap stands upright on a phone, and there is room under the line */
 @media (orientation: portrait) {
-  .mark { left: var(--tx); top: var(--ty); } .mark::after, .mark a::after { content: none; }
-  .mark a { bottom: auto; top: -10px; align-items: flex-start; padding: 22px 10px 0; min-height: 50px; font-size: 16px; }
   html[data-motion='off'] {
     .view { width: min(100%, max(300px, 46.2svh)); aspect-ratio: 390 / 844; }
     .card { left: var(--edge); right: var(--edge); bottom: 24px; }
@@ -452,7 +440,6 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (orientation: portrait) {
   html[data-motion='on'] {
     .card { right: var(--edge); bottom: 26px; width: auto; }
-    .card h2 { font-size: 42px; margin-bottom: 18px; }
     .down { left: var(--edge); right: auto; bottom: 26px; } .down .when-live { display: none; }
     .mini::before { content: none; }
     .mini { width: 122px; right: calc(var(--edge) - 13px); bottom: 5px; }
@@ -538,7 +525,7 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (max-height: 500px) and (orientation: landscape) {
   .screen { --top: 14px; z-index: 21; inset: var(--top) var(--edge) auto auto; width: 48vw; max-height: calc(100svh - 28px); } .screen h2 { font-size: 28px; white-space: nowrap; } .screen-top { padding: 10px 18px; } .screen-top .btn { height: 44px; padding: 0 16px; font-size: 15px; } .screen-in { padding: 14px 18px 18px; } .others { padding: 0 18px; gap: 0 18px; font-size: 15px; } .others span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   html[data-motion='off'] .view { width: 100%; }
-  html[data-motion='on'] { .mark { --stem: 6cqh; } .card, .down { bottom: 20px; } }
+  html[data-motion='on'] :is(.card, .down) { bottom: 20px; }
   html[data-motion='on'] {
     .text { top: 72px; }
     #start .text { top: auto; bottom: 20px; }

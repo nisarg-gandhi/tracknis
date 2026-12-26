@@ -1,17 +1,13 @@
 ---
-// The landing page: the whole lap in the dark, and on it only where the visitor is. What stands along the road is found by driving it.
-// While the 3D runs it says where the mark is. Everywhere else it lies on the still picture, at the same spot.
+// The landing page: the car on the start line under the moon, and one button. What stands along the road is found by driving it.
 import Still from './Still.astro';
 import { NAME, RESUME, url } from '../data/site';
 import { LANDING } from '../world/drive';
-import { spot } from '../world/landing';
-const [wide, tall] = [spot(false), spot(true)], pc = (n: number) => `${(n * 100).toFixed(2)}%`;
 ---
 <section class="landing" id="landing" data-current style={`--len:${LANDING.screens}`}>
   <div class="pin">
     <div class="view">
-      <div class="still"><Still name="landing" alt="The Singapore circuit seen from high above at night, drawn in dots of light." sizes="100vw" first tall /></div>
-      <div class="mark" style={`--wx:${pc(wide[0])};--wy:${pc(wide[1])};--tx:${pc(tall[0])};--ty:${pc(tall[1])}`}><a href="#start" data-go="start" tabindex="-1" aria-hidden="true">You are here</a></div>
+      <div class="still"><Still name="landing" alt="A Formula 1 car on the start line at night, seen from the front, with a large moon behind it. Drawn in dots of light." sizes="100vw" first tall /></div>
     </div>
     <div class="card">
       <h1>{NAME}</h1>
@@ -20,7 +16,6 @@ const [wide, tall] = [spot(false), spot(true)], pc = (n: number) => `${(n * 100)
         <button class="btn" type="button" data-motion-switch hidden>Turn motion on</button>
       </div>
       <div class="if-lap">
-        <h2>Lights out and away we go</h2>
         <a class="btn full" href="#start" data-go="start">Start the lap</a>
       </div>
     </div>

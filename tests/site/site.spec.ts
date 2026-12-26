@@ -504,32 +504,36 @@ test.describe('at the wheel', () => {
 test.describe('the landing page', () => {
   /** A stand-in for the 3D that is there at once. */
   const quick = (page: Page) => page.addInitScript(() => { (window as never as Record<string, unknown>).testLap = async () => ({ mountLap: async (o: { onHigh(v: object | null): void }) => { (window as never as Record<string, unknown>).high = o.onHigh; return { goTo: (id: string) => scrollTo(0, id === 'landing' ? 0 : document.getElementById(id)!.offsetTop), pause() {}, resume() {}, destroy() {} }; } }); });
-  const mark = (page: Page) => page.locator('.mark a'), begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Start the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));
+  const begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Start the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));
   const arrive = async (page: Page) => { await lapMode(page); await quick(page); await page.goto('/'); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); };
-  test('it shows where you are and nothing of what is on the lap, and starts the lap', async ({ page }) => {
-    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*Lights out and away we go\s*Start the lap\s*$/);
-    await expect(mark(page)).toHaveText('You are here'); await expect(page.locator('.down .when-live')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden();
-    expect(await page.locator('#landing').innerHTML()).not.toMatch(/serving-labs|stylelens|cifar|pit lane/i); await expect(page.locator('#landing .pin :is(a, button):visible')).toHaveCount(2);
+  test('it has one button and nothing of what is on the lap, and starts the lap', async ({ page }) => {
+    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*Start the lap\s*$/);
+    await expect(page.locator('.down .when-live')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden();
+    expect(await page.locator('#landing').innerHTML()).not.toMatch(/serving-labs|stylelens|cifar|pit lane/i); await expect(page.locator('#landing .pin :is(a, button):visible')).toHaveCount(1);
     await begin(page).click(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible(); await expect(page.locator('#start .when-live')).toBeVisible();
-    await page.locator('.name').click(); expect(await y(page)).toBe(0); await expect(page).toHaveURL('/'); await mark(page).click(); await expect(page).toHaveURL('/#start'); await page.goBack(); await expect.poll(() => y(page)).toBe(0);
+    await page.locator('.name').click(); expect(await y(page)).toBe(0); await expect(page).toHaveURL('/'); await begin(page).click(); await expect(page).toHaveURL('/#start'); await page.goBack(); await expect.poll(() => y(page)).toBe(0);
   });
   test('the keyboard starts the lap, and comes back', async ({ page }) => {
     await arrive(page); await page.keyboard.press('ArrowLeft'); expect(await y(page)).toBe(0); await page.keyboard.press('ArrowRight'); expect(await top(page, 'start')).toBe(0); await page.keyboard.press('ArrowRight'); expect(await top(page, 'serving-labs')).toBe(0);
     await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); expect(await y(page)).toBe(0); await begin(page).focus(); await page.keyboard.press('Enter'); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0);
   });
   test('it cannot be used before it has arrived or after it has gone', async ({ page }) => {
-    await arrive(page); const high = (v: object | null) => page.evaluate((v) => (window as never as { high(v: object | null): void }).high(v), v), at = [900, 300];
-    await high({ clear: 0, at }); await expect(mark(page)).toBeHidden(); await expect(begin(page)).toBeHidden(); await expect(page.locator('.down .when-live')).toBeHidden(); await high({ clear: 1, at }); await expect(mark(page)).toBeVisible(); await expect(begin(page)).toBeVisible();
-    const dot = await page.locator('.mark').boundingBox(); expect([dot!.x, dot!.y]).toEqual(at); await high(null); await expect(mark(page)).toBeHidden(); await expect(begin(page)).toBeHidden();
+    await arrive(page); const high = (v: object | null) => page.evaluate((v) => (window as never as { high(v: object | null): void }).high(v), v);
+    await high({ clear: 0 }); await expect(begin(page)).toBeHidden(); await expect(page.locator('.down .when-live')).toBeHidden(); await high({ clear: 1 }); await expect(begin(page)).toBeVisible(); await high(null); await expect(begin(page)).toBeHidden();
   });
   test('one touch starts the lap on a phone', async ({ browser }) => {
-    for (const by of [mark, begin]) { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await arrive(page); await by(page).tap(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await c.close(); }
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await arrive(page); await begin(page).tap(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await c.close();
   });
-  test('without motion the start is marked on a picture', async ({ page }) => {
+  test('while the track loads the picture is there already, and gives way to the live one', async ({ page }) => {
+    await lapMode(page); await quick(page); await page.addInitScript(() => { const w = window as never as { testLap: () => Promise<unknown>; go: () => void }, soon = w.testLap, wait = new Promise<void>((ok) => { w.go = ok; }); w.testLap = async () => { await wait; return soon(); }; });
+    await page.goto('/'); const still = page.locator('#landing .still'), img = still.locator('img'); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true); await expect(still).toHaveCSS('opacity', '1'); await expect(begin(page)).toBeHidden();
+    await page.evaluate(() => (window as never as { go(): void }).go()); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); await expect(still).toHaveCSS('opacity', '0');
+  });
+  test('without motion there is a picture, and the start below it', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const [width, height, shape] of [[1440, 810, 'wide'], [390, 844, 'tall'], [844, 390, 'wide'], [320, 568, 'tall']] as const) {
       await page.setViewportSize({ width, height }); await page.goto('/'); const img = page.locator('.view img'); await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.currentSrc)).toContain(`landing-${shape}`); await expect(page.locator('h1')).toBeVisible(); await expect(begin(page)).toBeHidden();
-      await mark(page).click(); await expect(page).toHaveURL('/#start'); await expect(page.locator('#start img')).toBeInViewport();
+      await page.evaluate(() => { location.hash = '#start'; }); await expect(page.locator('#start img')).toBeInViewport();
     }
     expect(await axe(page)).toEqual([]);
   });

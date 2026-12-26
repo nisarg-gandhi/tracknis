@@ -48,7 +48,7 @@ void main(){float xi=(float(gl_VertexID)+.5)/uN;vec3 p=position,n=normalize(aN.x
   private shared: Uniforms;
   setSeat(d: CarDots) { const own: Uniforms = { ...this.own, uN: { value: 1 }, uRho: { value: 1 }, uFade: { value: 1 }, uLeds: { value: 0 }, uRuns: { value: 0 } }, group = new T.Group(), { dots, solids } = this.body(this.shared, d, own, true); group.add(dots, ...solids); group.visible = false; this.group.add(group); this.seat = { group, own }; }
   /** How much the driver looks out of the car: 1 from the seat, 0 from outside. */
-  look(k: number, fade: number) { const s = this.seat; if (!s) k = 0; this.outside.visible = k < 1; this.own.uFade!.value = fade * (1 - k); if (!s) return; s.group.visible = k > 0; s.own.uFade!.value = fade * k; s.group.children.forEach((c, i) => { if (i) c.visible = k > .5; }); this.outside.children.forEach((c, i) => { if (i === 1 || i === 2) c.visible = k <= .5; }); }
+  look(k: number) { const s = this.seat; if (!s) k = 0; this.outside.visible = k < 1; this.own.uFade!.value = 1 - k; if (!s) return; s.group.visible = k > 0; s.own.uFade!.value = k; s.group.children.forEach((c, i) => { if (i) c.visible = k > .5; }); this.outside.children.forEach((c, i) => { if (i === 1 || i === 2) c.visible = k <= .5; }); }
   update(dots: number) { this.dots.geometry.setDrawRange(0, Math.floor(this.total * dots)); }
   dispose() { this.group.traverse(o => { const m = o as T.Mesh; m.geometry?.dispose(); (m.material as T.Material)?.dispose?.(); }); }
 }

@@ -13,6 +13,12 @@ if (!keep || !existsSync(out)) execFileSync('npx', ['astro', 'build', '--outDir'
 mkdirSync('captures', { recursive: true }); const server = spawn('node', ['tests/site/serve.mjs', out, String(port)], { stdio: 'inherit' }); await new Promise(r => setTimeout(r, 400));
 const STOPS = ['start', 'serving-labs', 'stylelens', 'cifar-diffusion', 'pit-lane', 'finish'], big = what === 'stills' || what === 'save';
 const { browser, page, renderer } = await gpuPage({ viewport: tall ? { width: 390, height: 844 } : big ? { width: 1600, height: 900 } : { width: 1440, height: 810 }, dpr: tall ? (big ? 2.3 : 2) : big ? 1.5 : 1.333, phone: tall });
+/** One picture in one size. A crowded picture gets a lower quality, six steps at a time, until it is not heavy. */
+async function pack(from, to, w, kind, q0, most) {
+  const small = await sharp(from).resize(w).png({ compressionLevel: 1 }).toBuffer(), made = {}, at = async n => (made[n] ??= await (w > 1600 && kind === 'webp' ? sharp(small).blur(.7) : sharp(small))[kind]({ quality: q0 - 6 * n }).toBuffer());
+  let low = 0, last = Math.ceil((q0 - 8) / 6); if ((await at(0)).length > most) for (low = 1; low < last;) { const n = (low + last) >> 1; if ((await at(n)).length > most) low = n + 1; else last = n; } // the least that is enough
+  writeFileSync(to, await at(low));
+}
 try {
   const t0 = Date.now(); await page.goto(`http://127.0.0.1:${port}/`); await page.waitForFunction('document.documentElement.dataset.lap === "live"', null, { timeout: 30000 }); console.log(renderer, '| live after', Date.now() - t0, 'ms');
   await page.waitForFunction('[0, 1, 2, 3, 4, 5].every(i => lab.stage.ready(i))', null, { timeout: 15000 });
@@ -23,10 +29,12 @@ try {
   else {
     await page.evaluate(() => lab.stop()); if (big) await page.evaluate(d => lab.stage.quality({ dpr: d, glow: true, dots: 1 }, d), tall ? 2.3 : 1.5);
     const places = big ? (list?.split(',') ?? ['landing', ...STOPS]).map(s => [STOPS.indexOf(s), `still-${layout}-${s}`]) : (list ?? '0,1,2,3,4,5').split(',').map(p => [+p, `${layout}-${p}`]);
+    const jobs = [];
     for (const [p, name] of places) {
       if (what === 'time') { console.log(p, (await page.evaluate(p => { const a = []; for (let i = 0; i < 12; i++) a.push(lab.stage.cost(() => lab.stage.draw(p, i / 60, 1))); return a.sort((x, y) => x - y)[5]; }, p)).toFixed(1), 'ms'); continue; }
-      const b = await page.evaluate(p => { for (let i = 0; i < 3; i++) p < 0 ? lab.stage.land(1, 0, 0, 0) : lab.stage.draw(p, 1); return document.querySelector('#lap').toDataURL('image/png').split(',')[1]; }, p); writeFileSync(`captures/${name}.png`, Buffer.from(b, 'base64'));
-      if (what === 'save') for (const w of tall ? [585, 880] : [800, 1600, 2400]) { const to = `public/stills/${name.slice('still-wide-'.length)}-${layout}-${w}`, soft = w > 1600 && await sharp(`captures/${name}.png`).resize(w).png().toBuffer(), pic = kind => (soft && kind === "webp" ? sharp(soft).blur(.7) : sharp(`captures/${name}.png`).resize(w)); for (const [kind, q0, most] of [['avif', w > 1600 ? 42 : 50, 180e3], ['webp', w > 1600 ? 55 : 74, 240e3]]) { let q = q0, file = await pic(kind)[kind]({ quality: q }).toBuffer(); while (file.length > most && q > 8) file = await pic(kind)[kind]({ quality: q -= 6 }).toBuffer(); writeFileSync(`${to}.${kind}`, file); } } // a crowded picture gets a lower quality, so none is heavy
+      const b = await page.evaluate(p => { for (let i = 0; i < 3; i++) p < 0 ? lab.stage.land(0, 0) : lab.stage.draw(p, 1); return document.querySelector('#lap').toDataURL('image/png').split(',')[1]; }, p); writeFileSync(`captures/${name}.png`, Buffer.from(b, 'base64'));
+      if (what === 'save') for (const w of tall ? [585, 880] : [800, 1600, 2400]) for (const [kind, q0, most] of [['avif', w > 1600 ? 42 : 50, 180e3], ['webp', w > 1600 ? 55 : 74, 240e3]]) jobs.push(() => pack(`captures/${name}.png`, `public/stills/${name.slice('still-wide-'.length)}-${layout}-${w}.${kind}`, w, kind, q0, most));
     }
+    await Promise.all(Array.from({ length: 5 }, async () => { for (let job; (job = jobs.shift());) await job(); }));
   }
 } finally { await browser.close(); server.kill(); }

@@ -30,6 +30,6 @@ export const share = (i: number, t: number) => (run(i, t) - AT[i]!) / (AT[i + 1]
 
 /** Screens of scrolling before the car leaves a stop, and in all for each leg. */
 export const HOLD = .35;
-/** The landing page comes before all of them: screens of scrolling until the car's own first stop, the part of it that does nothing yet, and the seconds the camera takes to come down. */
-export const LANDING = { screens: 1.15, hold: .05, down: 3.4, arrive: 5.4 };
+/** The landing page comes before all of them: screens of scrolling until the car's own first stop, the part of it that does nothing yet, and the seconds the camera takes to go round behind the car. */
+export const LANDING = { screens: 1.15, hold: .05, down: 3.4 };
 export const SCREENS = SECONDS.map(s => Math.round((HOLD + s / 3.4) * 20) / 20);
