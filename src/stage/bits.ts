@@ -1,4 +1,4 @@
-// Small things thrown up by the car: sparks from under the floor and smoke off the tyres. They stay where they were left on the road.
+// Small things thrown up by the car: sparks from under the floor, and smoke off the front tyres when it brakes hard. They stay where they were left on the road.
 import * as T from 'three';
 import { dotMaterial, points, type Uniforms } from './shared';
 
@@ -20,9 +20,9 @@ export class Bits {
     while (this.owed.spark-- >= 1) { const back = R() * dt, x = -1.2 - R() * 1.1, z = (R() - .5) * .7, keep = .25 + R() * .45, side = (R() - .5) * 5, X = car.x + car.c * (x - v * back) - car.s * z, Z = car.z + car.s * (x - v * back) + car.c * z; this.put(X, .05, Z, time - back, car.c * v * keep - car.s * side, 1 + R() ** 2 * 5.5, car.s * v * keep + car.c * side, .22 + R() * .5); }
     this.owed.spark = Math.max(0, this.owed.spark); this.a.needsUpdate = this.b.needsUpdate = true;
   }
-  smoke(car: { x: number; z: number; c: number; s: number }, v: number, time: number, dt: number, rate: number, front: boolean) {
+  smoke(car: { x: number; z: number; c: number; s: number }, v: number, time: number, dt: number, rate: number) {
     this.owed.smoke = Math.min(130, this.owed.smoke + rate * dt); if (this.owed.smoke < 1) return; const R = Math.random;
-    while (this.owed.smoke-- >= 1) { const back = R() * dt, side = R() < .5 ? -1 : 1, x = (front ? 1.75 : -1.95) - R() * .3 - v * back, z = side * (.8 + (R() - .5) * .35), out = side * (R() * 2.6 - .5), X = car.x + car.c * x - car.s * z, Z = car.z + car.s * x + car.c * z, along = v * .25 - 2.4 * R(); this.put(X, .04 + R() * .12, Z, time - back, car.c * along - car.s * out, R() * R() * 3.4, car.s * along + car.c * out, -(.5 + R() * 1.1)); }
+    while (this.owed.smoke-- >= 1) { const back = R() * dt, side = R() < .5 ? -1 : 1, x = 1.75 - R() * .3 - v * back, z = side * (.8 + (R() - .5) * .35), out = side * (R() * 2.6 - .5), X = car.x + car.c * x - car.s * z, Z = car.z + car.s * x + car.c * z, along = v * .25 - 2.4 * R(); this.put(X, .04 + R() * .12, Z, time - back, car.c * along - car.s * out, R() * R() * 3.4, car.s * along + car.c * out, -(.5 + R() * 1.1)); }
     this.owed.smoke = Math.max(0, this.owed.smoke); this.a.needsUpdate = this.b.needsUpdate = true;
   }
   /** Nothing left hanging in the air when the car is put somewhere else. */

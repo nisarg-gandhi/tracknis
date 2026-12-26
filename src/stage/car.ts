@@ -1,9 +1,9 @@
-// The approved car as dots, its black shape, the air behind it, and the one red light.
+// The approved car as dots, its black shape, and the one red light.
 import * as T from 'three';
 import { CARLIGHT } from '../dots/glsl';
 import type { CarDots } from '../dots/sample.worker';
 import { SEAT_RHO } from '../dots/seat';
-import { blackMaterial, dotMaterial, gauss, points, seeded, solid, type Uniforms } from './shared';
+import { blackMaterial, dotMaterial, points, solid, type Uniforms } from './shared';
 
 /** `uBody`: nose up, right side up, and the whole body up. The wheels stay on the road. */
 const PLACE = `uniform vec4 uCar;uniform vec3 uBody;vec3 body(vec3 p){p.y=max(.012,p.y+p.x*uBody.x+p.z*uBody.y+uBody.z);return p;}vec3 toWorld(vec3 p){return vec3(uCar.x+uCar.z*p.x-uCar.w*p.z,p.y,uCar.y+uCar.w*p.x+uCar.z*p.z);}vec3 dirCar(vec3 d){return vec3(d.x*uCar.z+d.z*uCar.w,d.y,-d.x*uCar.w+d.z*uCar.z);}
@@ -12,7 +12,7 @@ export class Car {
   group = new T.Group();
   own: Uniforms = {
     uMoon: { value: new T.Vector3() }, uFill: { value: new T.Vector3() }, uStudio: { value: new T.Vector4() }, uRoll: { value: 0 }, /** How much further the rear wheels have turned, spinning. */ uRear: { value: 0 }, uFade: { value: 1 },
-    uSteer: { value: 0 }, uSweep: { value: new T.Vector4() }, uN: { value: 1 }, uRho: { value: 1 }, uWake: { value: .5 }, uBody: { value: new T.Vector3() }, uSpin: { value: new T.Vector2() }, uRed: { value: 1 },
+    uSteer: { value: 0 }, uSweep: { value: new T.Vector4() }, uN: { value: 1 }, uRho: { value: 1 }, uBody: { value: new T.Vector3() }, uSpin: { value: new T.Vector2() }, uRed: { value: 1 },
   };
   /** The car from the driver's seat, once it is there. `uLeds`: how many of the lights on the steering wheel are on. `uRuns`: whether the engine does. */
   seat: { group: T.Group; own: Uniforms } | null = null; private outside = new T.Group();
@@ -40,11 +40,6 @@ void main(){float xi=(float(gl_VertexID)+.5)/uN;vec3 p=position,n=normalize(aN.x
   }
   constructor(shared: Uniforms, d: CarDots) {
     const { dots, solids } = this.body(shared, d, this.own, false); this.dots = dots; this.total = d.count; this.group.add(this.outside); this.outside.add(dots, ...solids);
-    // air torn off the car: long broken lines
-    const R = seeded(3), W: number[] = []; for (let l = 0; l < 60; l++) { const y0 = .05 + R() * 1.25, z0 = (R() * 2 - 1) * 1.1, ph = R() * 9, b = .2 + .8 * R() ** 2, len = 6 * (.4 + .6 * R()); for (let x = 0; x < len; x += .024) W.push(x + gauss(R) * .02, y0, z0, ph, b, len); }
-    const wg = new T.InterleavedBuffer(new Float32Array(W), 6), wb = new T.BufferGeometry(); wb.setAttribute('aA', new T.InterleavedBufferAttribute(wg, 4, 0)); wb.setAttribute('aB', new T.InterleavedBufferAttribute(wg, 2, 4)); wb.setDrawRange(0, W.length / 6);
-    this.outside.add(points(wb, dotMaterial(shared, this.own, PLACE + `in vec4 aA;in vec2 aB;uniform float uWake,uFade;void main(){float k=aA.x/aB.y,x=-2.3-aA.x,g=1.+k*.6;float T=uTime*1.6;float y=aA.y*g+.10*k*sin(x*1.3+aA.w+T)*g,z=aA.z*g+.12*k*cos(x*1.1+aA.w+T);
- float a=aB.x*pow(1.-k,1.3)*uWake*(.4+.6*(sin(x*.9+aA.w*3.+T*2.)*.5+.5))*uFade;emit(uProj*uView*vec4(toWorld(vec3(x,max(.03,y),z)),1.),a,.55);}`)));
     const rg = new T.BufferGeometry(); rg.setAttribute('position', new T.Float32BufferAttribute([-2.42, .335, 0], 3));
     const red = dotMaterial(shared, this.own, PLACE + `in vec3 position;uniform float uFade,uRed;out float vS;void main(){vec3 P=toWorld(body(position));P+=normalize(uCam-P)*.09;gl_Position=uProj*uView*vec4(P,1.);vS=46.*uPx*max(1.,uRed);gl_PointSize=vS;vA=uFade*min(1.,uRed);vR=mix(2.6,4.4,s_(70.,9.,gl_Position.w))*uPx*max(1.,uRed*.92);}`,
       `precision mediump float;in float vA,vR,vS;out vec4 o;void main(){float d=length(gl_PointCoord-.5)*vS;float a=clamp(vR+.5-d,0.,1.)+.42*exp(-d*d/(vS*vS*.022))*(1.-smoothstep(vS*.3,vS*.5,d));a=min(a,1.)*vA;o=vec4(vec3(1.,.29,.21)*a,a);}`);
