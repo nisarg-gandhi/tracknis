@@ -114,6 +114,18 @@ test('losing the graphics chip falls back, and motion can come back', async ({ p
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off'); await expect(page.getByRole('status')).toContainText('still version'); await expect(page.getByRole('heading', { name: 'serving-labs' })).toBeVisible();
   await page.getByRole('button', { name: 'Turn motion on' }).first().click(); await live(page); await page.waitForTimeout(500); expect(await lit(page)).toBeGreaterThan(.03); });
 test('a missing car file falls back', async ({ page }) => { await page.route('**/car.bin', r => r.abort()); await page.goto('/'); await expect(page.getByRole('status')).toContainText('still version', { timeout: 15000 }); await expect(page.getByRole('heading', { name: 'serving-labs' })).toBeVisible(); });
+test('on a phone a thumb may slide from one button to the next, and may land beside one', async ({ browser }) => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true }), p = await c.newPage(), cdp = await c.newCDPSession(p); await p.goto('/#start'); await live(p);
+  await p.locator('#start').getByRole('button', { name: 'Drive yourself' }).tap(); await expect(p.locator('.pads')).toBeVisible({ timeout: 7000 });
+  const on = () => p.evaluate(() => { const q = (window as any).lab.wheel().press; return [[...document.querySelectorAll<HTMLElement>('.pads .on')].map(e => e.dataset.pad).join(' '), q.steer, q.gas, q.brake]; }), box = async (k: string) => { const b = (await p.locator(`[data-pad="${k}"]`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y }; };
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(({ x, y }, id) => ({ x, y, id })) }), [left, right, brake, gas] = [await box('left'), await box('right'), await box('brake'), await box('gas')];
+  await touch('touchStart', left); await expect.poll(on).toEqual(['left', -8, false, false]); await touch('touchMove', right); await expect.poll(on).toEqual(['right', 8, false, false]);
+  await touch('touchStart', right, gas); await expect.poll(on).toEqual(['right gas', 8, true, false]); await touch('touchMove', left, brake); await expect.poll(on).toEqual(['left brake', -8, false, true]);
+  await touch('touchMove', { x: left.x, y: left.top - 90 }, brake); await expect.poll(on).toEqual(['left brake', -8, false, true]); await touch('touchEnd'); await expect.poll(on).toEqual(['', 0, false, false]);
+  for (const [k, spot] of [['left', { x: 4, y: left.top - 12 }], ['right', { x: right.x + 44, y: right.y }], ['brake', { x: brake.x - 44, y: brake.y }], ['gas', { x: 386, y: 776 }]] as const) { await touch('touchStart', spot); await expect.poll(async () => (await on())[0]).toBe(k); await touch('touchEnd'); }
+  // turned on its side there is room in the middle, which is no button
+  await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(400); await touch('touchStart', { x: 422, y: 350 }); expect((await on())[0]).toBe(''); await touch('touchEnd'); await c.close();
+});
 test('turning a phone keeps the place and stays live', async ({ browser }) => {
   const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), p = await c.newPage(); const bad: string[] = []; p.on('pageerror', e => bad.push(e.message));
   await p.goto('/'); await live(p); await p.evaluate(y => scrollTo(0, y), await top(p, 'stylelens')); await at(p, 'stylelens'); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(3000); await at(p, 'stylelens'); expect(await lit(p)).toBeGreaterThan(.03);

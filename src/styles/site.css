@@ -482,7 +482,7 @@ th:first-child { text-align: left; padding-left: 0; }
 /* Touch */
 @media (pointer: coarse) {
   .hud kbd, .howto, .screen kbd { display: none; }
-  .pads { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto auto 1fr auto auto; gap: clamp(6px, 2vw, 10px); padding: 0 14px calc(18px + env(safe-area-inset-bottom)); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .pads { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto auto 1fr auto auto; gap: clamp(6px, 2vw, 10px); padding: 20px 14px calc(18px + env(safe-area-inset-bottom)); touch-action: none; pointer-events: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .pads button { width: clamp(56px, 20vw, 78px); aspect-ratio: 1; border: 1px solid var(--ink); border-radius: 50%; background: #000a; font-size: 16px; font-weight: 500; touch-action: none; display: grid; place-items: center; }
   .pads button.on { background: var(--ink); color: #000; }
   .pads svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -492,9 +492,9 @@ th:first-child { text-align: left; padding-left: 0; }
   .menu-open { padding-left: 4px; }
   @media (max-width: 359px) { .home .bar { gap: 4px; } .home .deck { margin-left: -2px; } html[data-motion='on'][data-lap] .home .drive { padding: 0 11px; } }
   @media (min-width: 700px) and (max-width: 839px) { .home nav { gap: 16px; } }
-  .speed { bottom: 116px; } .speed em { order: -1; }
+  .speed { bottom: calc(116px + env(safe-area-inset-bottom)); } .speed em { order: -1; }
   /* what can be opened here glides in from the edge, beside the speed and above the pedals, and leaves the road free */
-  .nearby { left: auto; right: 14px; bottom: 116px; display: grid; grid-template-rows: auto minmax(31px, auto); justify-items: end; }
+  .nearby { left: auto; right: 14px; bottom: calc(116px + env(safe-area-inset-bottom)); display: grid; grid-template-rows: auto minmax(31px, auto); justify-items: end; }
   .nearby a { grid-area: 1 / 1; padding: 0 18px; } .park { text-align: right; text-wrap: balance; max-width: calc(100vw - 156px); }
   .nearby > * { transition: opacity .35s, translate .45s cubic-bezier(.2, .7, .2, 1), display .45s allow-discrete; } .nearby > [hidden] { opacity: 0; translate: 48px; pointer-events: none; }
   @starting-style { .nearby > * { opacity: 0; translate: 48px; } }

@@ -23,7 +23,9 @@ export function createRace(lap: Lap, garages: Garages) {
     const on = (k: string) => [...down].some((d) => d === k || KEYS[d] === k), p: Pedals = { steer: 8 * (Number(on('right')) - Number(on('left'))), gas: on('gas'), brake: on('brake') };
     lap.wheel?.press(p);
   }
-  const let_go = () => { down.clear(); all('[data-pad]', hud).forEach((b) => b.classList.remove('on')); press(); };
+  /** Which button each thumb is on. */
+  const thumbs = new Map<number, HTMLElement>();
+  const let_go = () => { down.clear(); thumbs.clear(); all('[data-pad]', hud).forEach((b) => b.classList.remove('on')); press(); };
 
   /** Takes the wheel, or remembers to as soon as the 3D is there. */
   function take(timed = false) {
@@ -104,12 +106,17 @@ export function createRace(lap: Lap, garages: Garages) {
     ({ take: () => take(), timed, sound: () => { sound.toggle(); heard(); }, board: () => openBoard(b), leave, free: () => { result.hidden = true; lap.wheel?.free(); b.blur(); }, shut: () => shut() } as Record<string, () => void>)[b.dataset.race!]?.();
     if (b.dataset.race !== 'board' && b.dataset.race !== 'shut') b.blur();
   });
-  for (const pad of all('[data-pad]', hud)) {
-    const k = pad.dataset.pad!, off = () => { down.delete(k); pad.classList.remove('on'); press(); };
-    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } down.add(k); pad.classList.add('on'); press(); });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, off);
-    pad.addEventListener('contextmenu', (e) => e.preventDefault());
-  }
+  // A thumb presses the nearest button of its side: it may land beside one, slide to the other and wander off, and the car still does as it is told
+  const pads = one('.pads', hud), sides = [['left', 'right'], ['brake', 'gas']].map((side) => side.map((k) => one(`[data-pad="${k}"]`, pads)));
+  const far = (b: HTMLElement, x: number) => { const r = b.getBoundingClientRect(); return Math.abs(x - r.x - r.width / 2) / r.width; }, nearest = (some: HTMLElement[], x: number) => some.reduce((p, q) => (far(q, x) < far(p, x) ? q : p));
+  const put = (id: number, b: HTMLElement | null) => { if (thumbs.get(id) === b) return; b ? thumbs.set(id, b) : thumbs.delete(id); for (const pad of sides.flat()) { const on = [...thumbs.values()].includes(pad); pad.classList.toggle('on', on); on ? down.add(pad.dataset.pad!) : down.delete(pad.dataset.pad!); } press(); };
+  pads.addEventListener('pointerdown', (e) => {
+    const b = nearest(sides.flat(), e.clientX); if (far(b, e.clientX) > 1.15) return;
+    e.preventDefault(); try { pads.setPointerCapture(e.pointerId); } catch { /* the finger is already up */ } put(e.pointerId, b);
+  });
+  pads.addEventListener('pointermove', (e) => { const b = thumbs.get(e.pointerId); if (b) put(e.pointerId, nearest(sides.find((side) => side.includes(b))!, e.clientX)); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pads.addEventListener(t, (e) => { if (thumbs.has(e.pointerId)) put(e.pointerId, null); });
+  pads.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('keyup', (e) => { if (down.delete(e.code)) press(); });
   addEventListener('blur', let_go);
   addEventListener('ui:overlay', () => let_go());

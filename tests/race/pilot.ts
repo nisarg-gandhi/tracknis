@@ -17,3 +17,16 @@ export function pilot({ late, brave, pit }: Skill) {
     return queue.length > late ? queue.shift()! : { steer: 0, gas: false, brake: false };
   };
 }
+
+const turnTo = (d: number) => d - 2 * Math.PI * Math.round(d / (2 * Math.PI));
+/** Somebody who has never driven here, on the arrow keys: sees late, hardly knows what the last key did, aims at the middle of the road, and is careful with the speed. Always makes the same mistakes. `steers`: false for hands in the lap. */
+export function novice(steers = true) {
+  const seen: Car[] = []; let key = 0, since = 0, n = 0, brakes = false;
+  return (c: Car): Pedals => {
+    seen.push({ ...c }); const o = seen.length > 38 ? seen.shift()! : seen[0]!, v = Math.max(4, o.v), far = 7 + v * .36, at = beside(o.s + far, 0), off = .05 * Math.sin(n / 170) + .04 * Math.sin(n++ / 67);
+    const d = turnTo(Math.atan2(at[1] - o.z, at[0] - o.x) - o.a) - .25 * turnTo(c.a - o.a) + off, share = (2 * Math.sin(Math.max(-1.5, Math.min(1.5, d))) / far - HELP * read(BEND, o.s + v * .06)) / Math.min(LOCK, GRIP / (v * v));
+    const next = share > (key > 0 ? .14 : .4) ? 1 : share < (key < 0 ? -.14 : -.4) ? -1 : 0; if (next !== key && n - since > 7) { key = next; since = n; }
+    let fast = TOP + 9; for (let k = 0; k < 70; k += 4) fast = Math.min(fast, Math.sqrt(GRIP * .75 / Math.max(Math.abs(read(BEND, o.s + k)), 1e-4) + 2 * BRAKE * .55 * k)); brakes = o.v > fast + (brakes ? 0 : 3);
+    return { steer: steers ? key * 8 : 0, gas: !brakes, brake: brakes };
+  };
+}

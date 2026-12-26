@@ -2,6 +2,7 @@
 import type { Driven } from '../stage/stage';
 import { LENGTH, STAGE, near0, onKerb } from '../world/circuit';
 import { GARAGES, boxAt, mark, type Garage } from '../world/garages';
+import { aim } from './aim';
 import { pick } from './gears';
 import { REST, STEP_S, grid, inPit, locate, park, step, type Car, type Pedals } from './car';
 import { TimedLap } from './lap';
@@ -29,12 +30,14 @@ export interface Report {
   gas: boolean; hit: number; kerb: number; slide: number; /** The engine has been switched off. */ silent: boolean;
 }
 const LIGHT = .55, READY = .9;
+/** The help at the wheel looks again after this many steps, thirty times a second: the tape of a lap stays short. */
+const LOOK = 4;
 
 export class Wheel {
   car: Car; phase: Phase = 'free'; press: Pedals = REST; lap: TimedLap | null = null; /** The visit to a garage, while there is one. */ stay: Stay | null = null;
-  private was: Car; private left = 0; private trip = 0; private hit = 0; private wait = 0; private out = 0; private gear = 1; private held = 0; private spun = 0;
+  private was: Car; private left = 0; private trip = 0; private hit = 0; private wait = 0; private out = 0; private gear = 1; private held = 0; private spun = 0; private asked = 0; private steer = 0; private look = 0;
   constructor(s: number, pit: boolean, private chance = Math.random) { this.car = park(s, pit); this.was = { ...this.car }; }
-  private place(c: Car) { this.stay = null; if (this.phase === 'pit') this.phase = 'free'; this.gear = 1; this.car = c; this.was = { ...c }; this.left = 0; this.hit = 0; }
+  private place(c: Car) { this.stay = null; if (this.phase === 'pit') this.phase = 'free'; this.gear = 1; this.car = c; this.was = { ...c }; this.left = 0; this.hit = 0; this.look = 0; }
   /** To the grid, for a lap against the clock. */
   timed() { this.lap = null; this.phase = 'lights'; this.wait = 0; this.out = READY + 5 * LIGHT + .35 + this.chance() * .9; this.place(grid()); }
   free() { this.phase = 'free'; this.lap = null; }
@@ -47,6 +50,11 @@ export class Wheel {
   /** Back to the middle of the road, pointing the right way. */
   reset() { this.place(park(this.car.s, inPit(this.car))); }
 
+  /** What goes to the car: the pedals as pressed, the steering with help. */
+  private get given(): Pedals {
+    const { steer } = this.press; if (steer !== this.asked || this.look <= 0) { this.asked = steer; this.steer = aim(this.car, steer); this.look = LOOK; }
+    this.look--; return { ...this.press, steer: this.steer };
+  }
   advance(dt: number) {
     this.hit *= Math.exp(-dt * 12);
     if (this.phase === 'lights') { this.wait += dt; if (this.wait < this.out) return; this.lap = new TimedLap(); this.car = this.lap.car; this.phase = 'timed'; this.left = 0; dt = Math.min(dt, this.wait - this.out); }
@@ -54,8 +62,8 @@ export class Wheel {
     this.left += dt;
     while (this.left >= STEP_S) {
       this.left -= STEP_S; Object.assign(this.was, this.car);
-      if (this.phase === 'timed') { this.lap!.go(this.press); if (this.lap!.over) this.phase = this.lap!.ms === null ? 'free' : 'done'; }
-      else step(this.car, this.phase === 'done' ? { steer: 0, gas: false, brake: this.car.v > .4 } : this.press);
+      if (this.phase === 'timed') { this.lap!.go(this.given); if (this.lap!.over) this.phase = this.lap!.ms === null ? 'free' : 'done'; }
+      else step(this.car, this.phase === 'done' ? { steer: 0, gas: false, brake: this.car.v > .4 } : this.given);
       this.trip += this.car.v * STEP_S; const gear = pick(this.gear, this.car.v * 3.6, this.held); this.held = gear === this.gear ? this.held + STEP_S : 0; this.gear = gear; this.hit = Math.max(this.hit, this.car.hit);
     }
   }
