@@ -257,7 +257,6 @@ html[data-drive] {
 @media (min-width: 900px) { .screen[data-screen='about'] .screen-in { display: grid; grid-template-columns: 1fr auto; gap: 0 36px; align-items: start; } .screen[data-screen='about'] .row { flex-direction: column; align-items: stretch; margin-top: 2px; } .screen[data-screen='about'] .btn { justify-content: center; } }
 .screen .row { gap: 8px; } .screen .row .btn { padding: 0 17px; }
 .screen .songs { margin-top: 12px; } .screen .songs li:first-child { border-top: 0; }
-.screen .photos { grid-template-columns: 1fr 1fr; }
 .others { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; padding: 6px clamp(20px, 2.2vw, 32px); border-top: 1px solid var(--line); font-size: 16px; }
 @media (max-height: 780px) and (min-width: 900px) { .screen { --top: 62px; max-height: calc(70svh - var(--top)); font-size: 16px; } .screen-top { padding-block: 14px 12px; } .screen-in { padding-block: 16px 18px; } .screen .me { gap: 9px; } .others { padding-block: 2px; } }
 html[data-drive='pit'] :is(.speed, .howto, .nearby, .pads, .acts, .mini) { opacity: 0 !important; visibility: hidden !important; }
@@ -326,9 +325,6 @@ th:first-child { text-align: left; padding-left: 0; }
 .things { display: grid; gap: 6px; }
 .things li { display: grid; grid-template-columns: 11em 1fr; gap: 0 20px; align-items: center; color: var(--soft); }
 .garage .row { margin-top: 14px; }
-.photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.photos img { width: 100%; aspect-ratio: 6 / 5; object-fit: cover; filter: grayscale(1); display: block; }
-.photos figcaption { margin-top: 8px; font-size: 15px; color: var(--soft); }
 .panel .pits { padding-bottom: 34svh; }
 .songs { list-style: none; margin: 14px 0 0; padding: 0; } .songs ~ .row { margin-top: 14px; }
 .songs li { display: grid; grid-template-columns: 48px 1.3fr 1fr auto; align-items: center; gap: 0 18px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--soft); }
@@ -448,7 +444,6 @@ th:first-child { text-align: left; padding-left: 0; }
   .numbers dt { font-size: 14px; line-height: 1.35; max-width: 8.8em; }
   .things li { display: block; }
   .things span { display: block; margin-top: -8px; }
-  .photos { grid-template-columns: 1fr 1fr; }
   .songs li { grid-template-columns: 48px 1fr auto; } .songs li > span { grid-area: 2 / 2; } .songs button { grid-row: span 2; }
   .two { display: block; }
   .two section + section { margin-top: 22px; }

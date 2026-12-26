@@ -1,8 +1,8 @@
-// The four garages that can be entered: where they stand in the pit lane, how big they are, and where the car stops for them.
+// The garages that can be entered: where they stand in the pit lane, how big they are, and where the car stops for them.
 // The picture, the driving and the page all read the same numbers.
 import { PIT, beside, heading, near0 } from './circuit';
 
-export const GARAGES = ['about', 'music', 'photos', 'workshop'] as const;
+export const GARAGES = ['about', 'music', 'workshop'] as const;
 export type Garage = (typeof GARAGES)[number];
 export const isGarage = (id: string | null | undefined): id is Garage => (GARAGES as readonly string[]).includes(id ?? '');
 /** In metres: from one garage to the next, half the width inside, how deep, how high. */
@@ -16,7 +16,7 @@ export const mark = (i: number) => middle(i) - AXLE;
 /** How far behind the doors the middle of the car stands once it is inside. */
 export const INSIDE = 6.5;
 
-/** Every bay of the pit building, from the way in to the way out. The named ones are numbered 0 to 3, the others carry on both ways. */
+/** Every bay of the pit building, from the way in to the way out. The named ones are numbered from 0, the others carry on both ways. */
 export const BAYS = (() => {
   const a = middle(0) - PITCH / 2, b = middle(GARAGES.length - 1) + PITCH / 2, left = (a - PIT.from) / 3, right = (PIT.to - b) / 14;
   return [

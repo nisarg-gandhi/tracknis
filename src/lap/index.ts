@@ -9,7 +9,7 @@ import { LENGTH, beside as at, lane, near0, ss } from '../world/circuit';
 import { GARAGES, mark, room, type Garage } from '../world/garages';
 import { AT, HOLD, LANDING, SECONDS, run as placeOn, share } from '../world/drive';
 import type { Baked } from '../world/kit';
-import { photo, signs } from '../world/signs';
+import { signs } from '../world/signs';
 import type { Plan } from '../world/trackside';
 import { follow, placeOnPage, startFollow } from './progress';
 import { Governor, PHONE_STEPS, STEPS } from './quality';
@@ -21,8 +21,8 @@ export interface LapHandle { goTo(id: string): void; pause(): void; resume(): vo
 export interface WheelHandle { take(timed?: boolean): void; press(p: Pedals): void; timed(): void; free(): void; reset(): void; leave(to?: string): void;
   /** Into the driver's seat in a garage, from wherever the visitor is, and out of it again. Someone who came by scrolling goes on scrolling after it: from the pit lane on to the finish, from anywhere else back to where they were. */
   box(id: Garage): void; out(): void; /** What was pressed in the lap just finished. */ tape(): number[] | null }
-/** `names` go on the gantries over the road, `more` on the wall of the workshop, `photos` on the wall next to it. */
-export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; names: Record<string, string>; more: string[]; photos: string[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void;
+/** `names` go on the gantries over the road, `more` on the wall of the workshop. */
+export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; names: Record<string, string>; more: string[]; onStop(id: string): void; onProgress(p: number): void; onFail(reason: string): void;
   /** Every picture of the landing page, and null once the visitor is on the lap. */
   onHigh?(v: High | null): void;
   /** Every picture while the visitor drives, and null when they stop. */
@@ -135,7 +135,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   let whole: Promise<ArrayBuffer>;
   try {
     stage.setStops(stops); fit(); stage.quality(gov.now, devicePixelRatio);
-    const side = (async () => { const [s, photos] = await Promise.all([signs(o.names, o.more), Promise.all(o.photos.map(photo))]); board = { tall: false, thin: phone ? .7 : 1, signs: s, photos: photos.filter(p => !!p) }; return beside({ ...board, tall: layout === 'tall' }, signal); })();
+    const side = (async () => { board = { tall: false, thin: phone ? .7 : 1, signs: await signs(o.names, o.more) }; return beside({ ...board, tall: layout === 'tall' }, signal); })();
     const model = load(base + 'lap/car.bin', signal); whole = model.then(b => b.slice(0)); whole.catch(() => {}); const [car, made, lap] = await Promise.all([model.then(b => carDots(b, phone ? 110000 : 190000, signal)), side, dust(phone ? .6 : 1, signal)]); if (signal.aborted) throw signal.reason; stage.setCar(car); stage.setTrackside(made); stage.setLanding(lap);
     // draw unseen until the moon has arrived too, then swap the still for the live picture
     const from = performance.now(); measure(); f = startFollow(o.from ?? target); await buildAll(); await new Promise<void>(done => { const wait = () => { picture(0); if (signal.aborted || stage.ready(Math.max(0, Math.round(f.pos))) || performance.now() - from > 4000) done(); else setTimeout(wait, 40); }; wait(); });

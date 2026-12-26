@@ -242,7 +242,7 @@ test('on a phone, About me is in the menu', async ({ browser }) => {
 });
 
 test.describe('pit lane', () => {
-  // This build has two test photos and a made-up playlist; see tests/site/photos.mjs.
+  // This build has a made-up playlist, see playwright.config.ts.
   const parts = (page: Page) => ({ html: page.locator('html'), film: page.locator('.offstage iframe'), disc: page.getByRole('button', { name: /^Music/ }), tunes: page.getByRole('region', { name: 'Music' }), play: (name: string) => page.locator('#music').getByRole('button', { name: `Play ${name},` }), pause: (name: string) => page.locator('#music').getByRole('button', { name: `Pause ${name},` }), said: page.locator('#music .said') });
   const volume = (page: Page) => page.evaluate(() => (window as any).film.at as number);
   test('opens over the lap, and songs play only when asked, out of sight, and keep going', async ({ page }) => {
@@ -289,14 +289,6 @@ test.describe('pit lane', () => {
     await play('Mother Never Told You').click(); await expect(pause('Marianne')).toBeVisible(); await expect(said).toHaveText('Mother Never Told You can’t be played here, so this is the next one.'); await expect(film).toHaveAttribute('title', 'lWNxWy012Ro');
     await page.unroute(/youtube(-nocookie)?\.com/); await page.route(/youtube(-nocookie)?\.com/, (r) => r.abort()); await page.reload();
     await play('Sunshine').click(); await expect(said).toHaveText('YouTube can’t be reached right now.'); await expect(play('Sunshine')).toBeVisible(); await expect(page.locator('.offstage')).toHaveCount(0);
-  });
-  test('photos hang on the wall with their captions, and carry no camera details', async ({ page }) => {
-    await quiet(page); await page.goto('/pit-lane/');
-    for (const name of ['First test photo', 'Second test photo']) { const photo = page.getByRole('figure', { name }); await photo.scrollIntoViewIfNeeded(); await expect.poll(() => photo.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(400); await photo.locator('img').click(); }
-    await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.locator('.photos :is(a, button)')).toHaveCount(0);
-    const published = files().filter((f) => f.startsWith('photos') && f.endsWith('.webp')); expect(published.length).toBe(2);
-    for (const f of published) { const m = await sharp(`${OUT}/${f}`).metadata(); expect(m.exif).toBeUndefined(); expect(Math.max(m.width!, m.height!)).toBeLessThanOrEqual(960); }
-    expect(files().filter((f) => /\.jpe?g$/i.test(f) && !f.startsWith('share/'))).toEqual([]);
   });
 });
 
@@ -371,9 +363,9 @@ test.describe('at the wheel', () => {
   test('songs are chosen on the screen of the music garage and play on, and the next garage or the way out is one press away', async ({ page }) => {
     await quiet(page); await page.goto('/#stylelens'); await live(page); const html = page.locator('html');
     await page.locator('#pit-lane').getByRole('link', { name: 'Music' }).evaluate((a: HTMLElement) => a.click()); await inside(page, 'music'); const music = screen(page, 'Music'); await expect(music.getByRole('listitem')).toHaveCount(14);
-    await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Photos' }).click(); expect(await calls(page)).toEqual(['box music', 'box photos']); await expect(music).toBeHidden(); await inside(page, 'photos'); await expect(screen(page, 'Photos').getByRole('figure', { name: 'First test photo' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#photos');
-    await page.goBack(); await expect(screen(page, 'Photos')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box photos', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
-    await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box photos', 'out', 'box photos']);
+    await music.getByRole('button', { name: 'Play 7,' }).click(); await expect(html).toHaveAttribute('data-playing', ''); await music.getByRole('button', { name: 'Workshop' }).click(); expect(await calls(page)).toEqual(['box music', 'box workshop']); await expect(music).toBeHidden(); await inside(page, 'workshop'); await expect(screen(page, 'Workshop').getByRole('link', { name: 'micrograd-cpp' })).toBeVisible(); await expect(page).toHaveURL('/pit-lane/#workshop');
+    await page.goBack(); await expect(screen(page, 'Workshop')).toBeHidden(); expect(await calls(page)).toEqual(['box music', 'box workshop', 'out']); await tell(page, null); await expect(page).toHaveURL('/#stylelens'); await expect(html).toHaveAttribute('data-playing', ''); await expect(page.locator('.hud')).toBeHidden();
+    await page.goForward(); await expect.poll(() => calls(page)).toEqual(['box music', 'box workshop', 'out', 'box workshop']);
   });
   test('a garage entered with a click has the keyboard, and a refresh there or in a write-up begins at the top of its own page', async ({ page }) => {
     const y = () => page.evaluate(() => Math.round(scrollY)), down = async () => { await expect(page.locator('.banner')).toBeVisible(); await page.waitForTimeout(400); return y(); };
@@ -529,7 +521,7 @@ test('the 3D gets what it needs, and a failure gives the still version at the sa
   await page.evaluate(() => {
     const o = (window as never as { given: { stops: unknown[]; onStop(s: string): void; onProgress(p: number): void } }).given;
     if (o.stops.length !== 6) throw new Error('six stops expected');
-    if ((o as never as { names: Record<string, string>; more: string[]; photos: string[] }).names.name !== 'Nisarg Gandhi' || (o as never as { more: string[] }).more.length !== 3 || (o as never as { photos: string[] }).photos.length !== 2) throw new Error('names, projects and photos for the signs expected');
+    if ((o as never as { names: Record<string, string>; more: string[] }).names.name !== 'Nisarg Gandhi' || (o as never as { more: string[] }).more.length !== 3) throw new Error('names and projects for the signs expected');
     o.onStop('serving-labs');
     o.onProgress(1);
   });

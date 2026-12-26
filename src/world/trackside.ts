@@ -5,7 +5,7 @@ import { LENGTH, LINE, MASTS, PIT, STAGE, heading, near0, read, walls } from './
 import { pits } from './pits';
 import { UP, ahead, at, mul, right } from './spots';
 
-export interface Plan { tall: boolean; thin: number; signs: Record<string, Mask>; photos: Mask[] }
+export interface Plan { tall: boolean; thin: number; signs: Record<string, Mask> }
 const { abs, sin, exp, max, min, hypot } = Math;
 
 export function trackside(plan: Plan): Baked {

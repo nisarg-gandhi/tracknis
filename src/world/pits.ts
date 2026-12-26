@@ -1,7 +1,7 @@
-// The pit building and its garages, after the real one in Singapore. The four named garages are large enough for the car, and each has its own wall.
+// The pit building and its garages, after the real one in Singapore. The named garages are large enough for the car, and each has its own wall.
 // x: metres from the doors towards the track, so below zero is inside.
 import { PIT, ss } from './circuit';
-import { BAYS, DEEP, HALF, HIGH, mark, middle, type Garage } from './garages';
+import { BAYS, DEEP, GARAGES, HALF, HIGH, mark, middle, type Garage } from './garages';
 import { Kit, type Mask, type V3 } from './kit';
 import { UP, ahead, at, hash, mul, right, tone } from './spots';
 import type { Plan } from './trackside';
@@ -10,7 +10,7 @@ const { abs, sin, cos, exp, max, min, floor, hypot, atan2 } = Math;
 const F = PIT.facade, W = (s: number, x: number, y: number) => at(s, x - F, y), lean = (y: number) => max(y - 5, 0) * .27;
 const ring = (d: number, w: number) => 1 - ss(0, w, abs(d));
 /** Where on its wall a garage has its picture: close to the doors, so it is seen from the pit lane and by the driver inside, who looks out. */
-const MID: Record<Garage, number> = { about: -1.8, music: -1.55, photos: -2.15, workshop: -2.05 };
+const MID: Record<Garage, number> = { about: -1.8, music: -1.55, workshop: -2.05 };
 /** The ring of light on the ceiling: its middle, and half its length and width. The same as in garageFloor, dots/glsl.ts. */
 const RING = { at: -5.1, long: 4.3, wide: 3 };
 
@@ -22,17 +22,6 @@ const helmet = (x: number, y: number) => {
   return max(.02, min(.95, max(rim, shell * (1 - open) * (1 - vents * .9) + stripe * (1 - open) + visor * open)));
 };
 const speaker = (x: number, y: number) => { const a = hypot(x, y - .72), b = hypot(x, y - 1.55), c = hypot(x, y - 2.08); return .012 + .8 * ring(a - .33, .045) + .35 * ring(a - .19, .03) + .5 * (1 - ss(0, .12, a)) + .75 * ring(b - .21, .04) + .4 * (1 - ss(0, .08, b)) + .65 * ring(c - .09, .035) + .45 * ring(min(.42 - abs(x), 2.42 - y), .03); };
-/** What hangs in the frames until there are photos. */
-const picture = (i: number, x: number, y: number) => {
-  let l = .06 + .05 * y;
-  if (i === 0) { const d = hypot(x - .25, y - .15); l += (1 - ss(.58, .62, d)) * (.55 + .35 * sin(x * 9 + sin(y * 8))); }
-  else if (i === 1) { l = .55 * ss(-.4, 1, -y + .3); const h = -.1 + .35 * sin(x * 2.2 + 1) + .1 * sin(x * 7); if (y < h) l = .1 + .28 * ss(h - .5, h, y); }
-  else if (i === 2) { const d = hypot(x + .2, y - .05); l = .05 + ring(d - .55, .05) * .9 + (d < .55 ? .35 * ss(.94, 1, cos(atan2(y - .05, x + .2) * 8)) : 0); }
-  else if (i === 3) { const rd = abs(x - .1 * y), v = y + .2; l = v < 0 ? (rd < -v * 1.1 ? .1 + .7 * (1 - ss(.03, .09, rd)) : .35) : .08 + .5 * exp(-v * 4); }
-  else if (i === 4) l = .1 + .65 * (.5 + .5 * sin(y * 13 + 2 * sin(x * 2.5 + y))) ** 3 * ss(-.55, .9, -y + .2);
-  else for (let q = 0; q < 7; q++) { const a = -1 + q * .3, h = -.3 + .7 * hash(q * 7.3); if (x > a && x < a + .26 && y < h) l = .12 + .7 * (((x * 14) % 1 + 1) % 1 > .5 ? 1 : 0) * (((y * 11) % 1 + 1) % 1 > .5 ? 1 : 0); }
-  return l;
-};
 /** Lettering or a list from a mask, `wide` metres wide with its middle at 0, 0. Zero where there is none. */
 const word = (m: Mask, x: number, y: number, wide: number) => { const u = x / wide + .5, v = y / (wide * m.h / m.w) + .5; return u > 0 && u < 1 && v > 0 && v < 1 ? Kit.read(m, u, v) : 0; };
 /** A tyre lying flat against you, .33 metres to its edge. Below zero: beside it. */
@@ -46,13 +35,6 @@ function art(kind: Garage, plan: Plan, x: number, y: number, l: number): number 
     const h = helmet(d / 1.06, (y - 1.27) / 1.06); return h >= 0 ? h : l * .5 + ring(y - .33, .04) * (abs(d) < 1.3 ? .7 : 0);
   }
   if (kind === 'music') { if (hypot(d, y - 1.62) < 1.2) return 0; /* the record, see stage/trackside.ts */ for (const q of [-1.85, -2.85]) if (abs(d - q) < .42 && y < 2.42) return speaker(d - q, y); return l * .55; }
-  if (kind === 'photos') {
-    for (let p = 0; p < 3; p++) for (let q = 0; q < 2; q++) {
-      const u = (d + 1.32 - 1.32 * p) / .58, v = (y - (q ? 1.10 : 2.22)) / .485; if (max(abs(u), abs(v)) >= 1) continue; if (max(abs(u) * 1.02, abs(v)) > .9) return .95;
-      const id = p + 3 * q, photo = plan.photos[id]; return photo ? Kit.read(photo, u / 1.8 + .5, v / 1.8 + .5) : picture(id, u * 1.25, v * 1.1) * 1.25;
-    }
-    return l * .55;
-  }
   const wide = 3.6, high = wide * plan.signs.more!.h / plan.signs.more!.w, t = word(plan.signs.more!, d, y - 1.75, wide); if (t > .1) return t * .95;
   const e = max(abs(d) - wide / 2, abs(y - 1.75) - high / 2); return abs(e) < .025 ? .8 : l * .4;
 }
@@ -75,7 +57,7 @@ function behind(m: Mask, z: number, y: number, l: number) {
 
 export function pits(k: Kit, plan: Plan) {
   for (const { i, c, w, kind } of BAYS) {
-    const h = ahead(c), r = right(c), G = kind ? 1 : .45 + .6 * hash(i + 3), door = kind ? 3.05 : 2.35 + .5 * hash(i), near = kind ? 5 : i >= -1 && i <= 4 ? 8 : i < 10 ? 15 : 20, deep = kind ? DEEP : 7, wide = kind ? HALF : w / 2 - .45, a = c - wide, e = c + wide;
+    const h = ahead(c), r = right(c), G = kind ? 1 : .45 + .6 * hash(i + 3), door = kind ? 3.05 : 2.35 + .5 * hash(i), near = kind ? 5 : i >= -1 && i <= GARAGES.length ? 8 : i < 10 ? 15 : 20, deep = kind ? DEEP : 7, wide = kind ? HALF : w / 2 - .45, a = c - wide, e = c + wide;
     const inside = (x: number, y: number) => (.1 + .16 * ss(-3.2, -.2, -abs(y - 1.9))) * G * exp(x * (kind ? .05 : .1));
     // the wall you see when driving in, the one across from it, the one at the back, and the ceiling
     k.face(W(e, -deep, 0), mul(r, deep), mul(UP, HIGH), near, (x, y) => { const X = (x - 1) * deep, Y = y * HIGH, l = inside(X, Y); return tone(kind ? art(kind, plan, X, Y, l) : shelves(i, X, Y, l)); }, true, .72); k.end();

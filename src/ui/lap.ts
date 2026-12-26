@@ -12,7 +12,6 @@ interface LapOptions {
   onStop(id: string): void;
   names: Record<string, string>;
   more: string[];
-  photos: string[];
   onProgress(p: number): void;
   onFail(reason: string): void;
   onHigh(v: High | null): void;

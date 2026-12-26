@@ -31,7 +31,7 @@ describe('a visit to a garage', () => {
     GARAGES.forEach((id, n) => { expect([near(mark(n)), near(mark(n) - 3.5), near(mark(n) + 3.5, PIT.lane, 20)]).toEqual([id, id, id]); expect([near(mark(n) - 5), near(mark(n) + 5), near(mark(n), -12)]).toEqual([null, null, null]); });
     expect([near(-130), near(-105), near(-30), near(20)]).toEqual([null, null, null, null]); expect(new Wheel(mark(1), false).report().near).toBeNull(); // on the track beside it
     expect(boxAt(LENGTH + mark(2), PIT.lane)).toBe(2);
-    expect([-108, mark(3) - 5, mark(3) + 5, 20].map((s) => new Wheel(s, true).report().ahead)).toEqual([true, true, false, false]);
+    expect([-108, mark(GARAGES.length - 1) - 5, mark(GARAGES.length - 1) + 5, 20].map((s) => new Wheel(s, true).report().ahead)).toEqual([true, true, false, false]);
   });
   it('never begins by itself, however long the car stands in a box', () => {
     for (let n = 0; n < GARAGES.length; n++) { const w = new Wheel(mark(n), true); for (let i = 0; i < 600; i++) w.advance(1 / 60); expect(w.phase).toBe('free'); expect(w.stay).toBeNull(); }
@@ -53,7 +53,7 @@ describe('a visit to a garage', () => {
   });
   it('rolls to a stop in front of the next garage when nobody touches the throttle, so that one can be visited too', () => {
     for (let n = 0; n < GARAGES.length; n++) { const w = inside(n); let was = 0, hard = 0; const t = out(w, () => { hard = max(hard, was - w.car.v); was = w.car.v; }, false); expect(t).toBeLessThan(6); expect(hard).toBeLessThan(.2);
-      for (let i = 0; i < 300; i++) w.advance(1 / 60); expect(w.car.v).toBe(0); expect(w.report().near).toBe(GARAGES[n + 1] ?? null); expect(w.report().ahead).toBe(n < 2); }
+      for (let i = 0; i < 300; i++) w.advance(1 / 60); expect(w.car.v).toBe(0); expect(w.report().near).toBe(GARAGES[n + 1] ?? null); expect(w.report().ahead).toBe(n < GARAGES.length - 2); }
     // letting go of the throttle half way does not make it jump either
     const w = inside(0); let was = 0, hard = 0; w.leave(); for (let i = 0; i < 400; i++) { w.press = { ...GO, gas: i < 150 }; w.advance(1 / 60); hard = max(hard, was - w.car.v); was = w.car.v; } expect(hard).toBeLessThan(.2);
   });

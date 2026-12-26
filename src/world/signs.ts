@@ -9,7 +9,3 @@ export async function signs(names: Record<string, string>, more: string[]) {
   out.more = draw(640, 440, c => { c.font = '500 74px Bodoni, serif'; more.forEach((t, i) => c.fillText(t, 320, 440 / (more.length + 1) * (i + 1))); });
   return out;
 }
-/** A photo as brightness, cut to the shape of a frame. Missing or broken pictures are left out. */
-export async function photo(url: string): Promise<Mask | null> {
-  try { const img = await createImageBitmap(await (await fetch(url)).blob()), w = 360, h = 300, k = Math.max(w / img.width, h / img.height); return draw(w, h, c => c.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k)); } catch { return null; }
-}

@@ -63,7 +63,7 @@ float bay(vec3 p,float e,float t){float f=fbm(p.xz*.03);float side=dot(p.xz,vec2
   float rp=vnoise(vec2(side*.026,e*.115-uTime*.12))*vnoise(vec2(side*.076,e*.245+uTime*.1));return mix(.012+.030*f*f+.10*s_(5.,0.,abs(e-sh)),.004+exp(-pow(a/(uGlint.z*.45),2.))*.95*pow(rp,1.5)*uGlint.w,w)*mix(1.,.55,s_(300.,900.,t));}
 float hs(float i){return fract(sin(i*12.99+4.1)*437.5);}
 /** Which bay of the pit building this is: number, metres from its middle, width. The same as BAYS in world/garages.ts. */
-vec3 bayAt(float s){float z=s-uPits.w+5.,L=(uPits.w-5.-uPits.x)/3.,R=(uPits.y-uPits.w-35.)/14.;if(z<0.){float i=floor(z/L);return vec3(i,z-(i+.5)*L,L);}if(z<40.){float i=floor(z/10.);return vec3(i,z-(i+.5)*10.,10.);}z-=40.;float i=floor(z/R);return vec3(i+4.,z-(i+.5)*R,R);}
+vec3 bayAt(float s){float z=s-uPits.w+5.,L=(uPits.w-5.-uPits.x)/3.,R=(uPits.y-uPits.w-25.)/14.;if(z<0.){float i=floor(z/L);return vec3(i,z-(i+.5)*L,L);}if(z<30.){float i=floor(z/10.);return vec3(i,z-(i+.5)*10.,10.);}z-=30.;float i=floor(z/R);return vec3(i+3.,z-(i+.5)*R,R);}
 /** Inside a garage: a smooth floor that mirrors the ring of light on the ceiling, a painted edge, and the place for the car. */
 float garageFloor(float x,float g,vec3 rd,int n){if(x<-10.||abs(g)>4.5)return .004;
   float f=vnoise(vec2(x,g)*5.),l=.17+.08*f+.13*exp(-(g*g*.09+(x+5.1)*(x+5.1)*.04));
@@ -73,7 +73,7 @@ float garageFloor(float x,float g,vec3 rd,int n){if(x<-10.||abs(g)>4.5)return .0
   vec2 m=abs(vec2(g,x+6.5))-vec2(1.55,3.1);float b=max(m.x,m.y);l+=s_(.05,.02,abs(b))*.45;
   l+=s_(.05,.02,abs(abs(g)-4.2))*.4;return l;}
 /** Pit lane floor: light from the doors and the truss, painted lines, a box in front of every garage. x runs from the doors to the pit wall. */
-float pitFloor(float x,float s,float t,vec3 rd,int n){vec3 B=bayAt(s);float i=B.x,g=B.y,P=B.z,aa=.0018*t;bool own=i>=0.&&i<4.;float glow=own?1.:.45+.6*hs(i+3.),half_=own?4.5:2.85;
+float pitFloor(float x,float s,float t,vec3 rd,int n){vec3 B=bayAt(s);float i=B.x,g=B.y,P=B.z,aa=.0018*t;bool own=i>=0.&&i<3.;float glow=own?1.:.45+.6*hs(i+3.),half_=own?4.5:2.85;
   if(x<0.)return own?garageFloor(x,g,rd,n):.01;
   float door=s_(half_+.65,half_-.65,abs(g))*glow;float l=.006+(door*.40*exp(-x*.42)+.15*exp(-pow((x-4.2)/4.2,2.))*(.55+.45*exp(-pow(P*.5-abs(g),2.)*.35)))*(x>8.2?.42*(.4+1.1*vnoise(vec2(x*5.,s*1.5))):.62+.5*vnoise(vec2(x,s)*4.));
   if(x<7.)l+=s_(.07+aa,.02,abs(x-.35))*.35;l=mix(l,(.05+.17*s_(.49,.51,abs(fract(s/13.)-.5)*2.))*(.7+.6*fbm(vec2(x,s)*3.)),step(7.,x)*step(x,8.2));

@@ -26,7 +26,7 @@ export const ABOUT = [
   'Outside ML, I build small tools I use myself, like <a href="https://github.com/nisarg-gandhi/desk-widgets">widgets and a habit tracker</a> for my Ubuntu desktop.',
 ];
 /** What the garages are called, on the page and in the 3D. */
-export const GARAGE_NAMES = { about: 'About me', music: 'Music', photos: 'Photos', workshop: 'Workshop' } as const;
+export const GARAGE_NAMES = { about: 'About me', music: 'Music', workshop: 'Workshop' } as const;
 
 export const MORE = [
   { name: 'micrograd-cpp', href: 'https://github.com/nisarg-gandhi/micrograd-cpp', about: 'Works out gradients in C++, usable from Python' },
