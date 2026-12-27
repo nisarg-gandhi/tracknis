@@ -1,8 +1,8 @@
 // What the page and the leaderboard agree on.
 /** `country`: where the visitor was, as two letters such as IN. Missing when that is not known. */
 export interface Row { code: string; ms: number; country?: string }
-/** `laps`: the fastest of today. `record`: the fastest there ever was. */
-export interface Times { laps: Row[]; record: Row | null }
+/** `laps`: the fastest of today. `record`: the fastest there ever was. `sectors`: the fastest of everyone today in each sector, whatever the rest of that lap was like. */
+export interface Times { laps: Row[]; record: Row | null; sectors: (Row | null)[] }
 /** `best` is this driver's best of today and `ever` their best of all. `day`: the day it was counted for. `place` is among today's. */
 export interface Saved extends Times { ms: number; best: number; ever: number; day: number; place: number; country: string }
 export const SHOWN = 10;

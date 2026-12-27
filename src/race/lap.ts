@@ -32,13 +32,15 @@ export class TimedLap {
 /** The time of each sector by itself. Together they are exactly the lap. */
 export const sectors = (ends: number[]) => ends.map((ms, i) => ms - (ends[i - 1] ?? 0));
 
-/** Drives a tape again. Gives the time, or null when it is not a finished lap. */
-export function replay(tape: unknown): number | null {
+/** Drives a tape again. Gives the lap, or null when it is not a finished one. */
+export function again(tape: unknown): TimedLap | null {
   if (!Array.isArray(tape) || tape.length % 2 || tape.length > 40000) return null;
   const lap = new TimedLap();
   for (let i = 0; i < tape.length; i += 2) {
     const p = pedals(tape[i]), n = tape[i + 1]; if (!p || !Number.isInteger(n) || n < 1 || n > LONGEST) return null;
     for (let k = 0; k < n; k++) { if (lap.over) return null; lap.go(p); }
   }
-  return lap.ms;
+  return lap.ms === null ? null : lap;
 }
+/** Only its time. */
+export const replay = (tape: unknown) => again(tape)?.ms ?? null;

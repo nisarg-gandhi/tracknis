@@ -2,7 +2,7 @@
 // It never trusts a time: it is sent the keys that were pressed, drives the lap itself and keeps what comes out.
 import { RULES } from './car';
 import { SHOWN, dayOf, goodCode, type Row, type Saved, type Times } from './board';
-import { replay } from './lap';
+import { again, sectors } from './lap';
 
 /** `driver` is a random id made by the visitor's browser. It is never sent back out. */
 export interface Store {
@@ -15,6 +15,10 @@ export interface Store {
   top(n: number, day: number): Promise<Row[]>;
   /** The fastest there ever was. */
   record(): Promise<Row | null>;
+  /** Notes the sectors of a lap, each one only if nobody was as quick in it that day. The lap itself is not noted. */
+  split(driver: string, code: string, country: string, day: number, sectors: number[]): Promise<void>;
+  /** The fastest of a day in each sector. */
+  fastest(day: number): Promise<(Row | null)[]>;
   /** How many drivers were quicker than this on that day. */
   quicker(ms: number, day: number): Promise<number>;
 }
@@ -34,7 +38,7 @@ async function read(request: Request): Promise<string | null> {
 /** `where`: the country the request comes from, as the host says. Never something the visitor sent. */
 export async function handle(request: Request, store: Store, who: string, where = '', now = Date.now()): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: HEAD });
-  const day = dayOf(now), times = async (): Promise<Times> => ({ laps: await store.top(SHOWN, day), record: await store.record() });
+  const day = dayOf(now), times = async (): Promise<Times> => ({ laps: await store.top(SHOWN, day), record: await store.record(), sectors: await store.fastest(day) });
   if (request.method === 'GET') return answer(await times());
   if (request.method !== 'POST') return no(405, 'method');
   const text = await read(request);
@@ -45,9 +49,9 @@ export async function handle(request: Request, store: Store, who: string, where 
   if (sent.rules !== RULES) return no(409, 'rules');
   if (typeof sent.driver !== 'string' || !/^[0-9a-f-]{36}$/.test(sent.driver)) return no(400, 'driver');
   if (!goodCode(sent.code)) return no(400, 'code');
-  const ms = replay(sent.tape); if (ms === null) return no(422, 'lap');
+  const lap = again(sent.tape); if (!lap) return no(422, 'lap'); const ms = lap.ms!;
   const before = await store.best(sent.driver, day), best = Math.min(before.today ?? ms, ms), ever = Math.min(before.ever ?? ms, ms);
   const country = /^[A-Z]{2}$/.test(where) && where !== 'XX' ? where : ''; // XX: not known
-  await store.put(sent.driver, sent.code, country, ever, day, best);
+  await store.put(sent.driver, sent.code, country, ever, day, best); await store.split(sent.driver, sent.code, country, day, sectors(lap.ends));
   return answer({ ms, best, ever, day, place: (await store.quicker(best, day)) + 1, country, ...(await times()) } satisfies Saved);
 }
