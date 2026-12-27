@@ -1,10 +1,10 @@
 // What the page and the leaderboard agree on.
 /** `country`: where the visitor was, as two letters such as IN. Missing when that is not known. */
 export interface Row { code: string; ms: number; country?: string }
-/** `laps`: the fastest of today. `record`: the fastest there ever was. `sectors`: the fastest of everyone today in each sector, whatever the rest of that lap was like. */
-export interface Times { laps: Row[]; record: Row | null; sectors: (Row | null)[] }
-/** `best` is this driver's best of today and `ever` their best of all. `day`: the day it was counted for. `place` is among today's. */
-export interface Saved extends Times { ms: number; best: number; ever: number; day: number; place: number; country: string }
+/** Only today counts, for everybody. `laps`: the fastest of today. `sectors`: the fastest of everyone today in each sector, whatever the rest of that lap was like. */
+export interface Times { laps: Row[]; sectors: (Row | null)[] }
+/** `best` is this driver's best of today. `day`: the day it was counted for. `place` is among today's. */
+export interface Saved extends Times { ms: number; best: number; day: number; place: number; country: string }
 export const SHOWN = 10;
 /** The board is empty again every day at midnight in India, 5:30 ahead of the world clock. A day is a number that goes up by one. */
 export const dayOf = (now: number) => Math.floor((now + 19_800_000) / 86_400_000);

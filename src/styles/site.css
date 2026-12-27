@@ -223,7 +223,6 @@ html[data-drive='timed'] .thirds { display: flex; gap: 6px; }
 .sectors { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 18px; padding: 0; } .sectors:empty { display: none; }
 .sectors li { display: grid; border-top: 4px solid var(--is, #55524b); padding-top: 8px; line-height: 1.4; } .sectors span { font-size: 14px; color: var(--soft); } .sectors i { font-style: normal; font-size: 15px; } .sectors :not([data-is='set']) > i { color: var(--is); }
 .tops .sectors { margin: 14px 0 0; } .tops b { font: 500 16px/1.6 'Geist Mono', monospace; letter-spacing: .1em; } .tops img { display: inline-block; width: 24px; height: 16px; margin-left: 10px; vertical-align: -2px; border-radius: 2px; box-shadow: 0 0 0 1px #ffffff2e; }
-.against { font-size: 14px; margin: -10px 0 16px; }
 .sign label { display: block; color: var(--ink); margin-bottom: 8px; }
 .sign input { width: 5.2em; height: 48px; padding: 0 0 0 .3em; background: #000; color: var(--ink); border: 1px solid #7d786d; border-radius: 10px; font: 500 20px/1 'Geist Mono', monospace; letter-spacing: .3em; text-align: center; text-transform: uppercase; }
 .small { font-size: 14px; margin-top: 10px; }

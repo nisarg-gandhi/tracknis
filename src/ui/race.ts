@@ -14,8 +14,8 @@ const WHY: Record<string, string> = { code: 'Please pick three other letters.', 
 
 /** The visitor at the wheel: keys and touch, what is on screen, the timed lap and the board. */
 export function createRace(lap: Lap, garages: Garages) {
-  const hud = one('.hud'), board = one('.board'), best = one('.best', board), today = one('#board-today', board), tops = one('.tops', board), lists = { best: one('.rows', best), today: one('.today', board), result: one('.result .rows', hud) }, result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), swap = one('.swap', hud), store = times(hud.dataset.boardAt!);
-  const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), thirds = all('.thirds i', hud), parts = one('.sectors', hud), against = one('.against', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
+  const hud = one('.hud'), board = one('.board'), today = one('#board-today', board), tops = one('.tops', board), lists = { today: one('.today', board), result: one('.result .rows', hud) }, result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), swap = one('.swap', hud), store = times(hud.dataset.boardAt!);
+  const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), thirds = all('.thirds i', hud), parts = one('.sectors', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
   const down = new Set<string>(), ear = one('[data-race="sound"]', hud), heard = () => ear.setAttribute('aria-pressed', String(sound.on)); heard();
   let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null, driven: { sectors: number[]; than: Split | null } | null = null;
 
@@ -63,12 +63,11 @@ export function createRace(lap: Lap, garages: Garages) {
 
   function finished({ ms, sectors }: Report) {
     const than = store.split; driven = { sectors, than }; tell();
-    against.hidden = !than || than.ms === store.best; against.textContent = than ? `Compared with your lap of ${clock(than.ms)}.` : '';
     const best = store.add(ms, sectors), gap = best === null ? 0 : Math.abs(ms - best); tape = lap.wheel?.tape() ?? null; let_go();
     one('#result-time').textContent = clock(ms);
-    one('.versus', result).textContent = best === null ? 'Your first timed lap.' : ms < best ? `Your best yet, by ${(gap / 1000).toFixed(3)} seconds.` : gap ? `${(gap / 1000).toFixed(3)} seconds off your best.` : 'Exactly your best time again.';
+    one('.versus', result).textContent = best === null ? 'Your first timed lap today.' : ms < best ? `Your best today, by ${(gap / 1000).toFixed(3)} seconds.` : gap ? `${(gap / 1000).toFixed(3)} seconds off your best today.` : 'Exactly your best time again.';
     // the letters are asked for once. From then on a better time goes to the board by itself
-    const signed = store.ever !== null, goes = store.shared && !!tape && (store.news(ms) || !!purples());
+    const signed = store.signed, goes = store.shared && !!tape && (store.news(ms) || !!purples());
     form.hidden = !goes || signed; swap.hidden = goes || !store.shared || !tape || !signed; field.value = store.code; say(result, store.shared ? '' : 'Your time is kept on this device.'); rows(lists.result, []);
     result.hidden = false; if (goes && signed) void post(store.code);
     // wait until the driving keys are up before typing can go into the box
@@ -79,13 +78,12 @@ export function createRace(lap: Lap, garages: Garages) {
   function flag(country: string) {
     const i = new Image(24, 16); i.src = `${hud.dataset.flagsAt}${country}.svg`; i.alt = i.title = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country; i.onerror = () => i.remove(); return i;
   }
-  /** `sent`: this visitor's own time in the list. */
-  function rows(list: Element, laps: Row[], sent = store.sent) {
+  function rows(list: Element, laps: Row[]) {
     let mine = false;
     list.replaceChildren(...laps.map((l, i) => {
       const li = document.createElement('li'), cell = (tag: string, text: string) => { const e = document.createElement(tag); e.textContent = text; li.append(e); };
-      cell('span', list === lists.best ? '' : String(i + 1)); cell('b', l.code); if (l.country) li.lastElementChild!.append(flag(l.country)); cell('span', i ? `+${((l.ms - laps[0]!.ms) / 1000).toFixed(3)}` : ''); cell('span', clock(l.ms));
-      if (!mine && l.code === store.code && l.ms === sent) { mine = true; li.className = 'you'; const s = document.createElement('span'); s.className = 'sr'; s.textContent = ' (you)'; li.children[1]!.append(s); }
+      cell('span', String(i + 1)); cell('b', l.code); if (l.country) li.lastElementChild!.append(flag(l.country)); cell('span', i ? `+${((l.ms - laps[0]!.ms) / 1000).toFixed(3)}` : ''); cell('span', clock(l.ms));
+      if (!mine && l.code === store.code && l.ms === store.sent) { mine = true; li.className = 'you'; const s = document.createElement('span'); s.className = 'sr'; s.textContent = ' (you)'; li.children[1]!.append(s); }
       return li;
     }));
   }
@@ -93,7 +91,7 @@ export function createRace(lap: Lap, garages: Garages) {
   async function post(code: string) {
     const mine = tape, button = one<HTMLButtonElement>('button', form); if (!mine) return;
     button.disabled = true; say(result, 'Saving…');
-    try { const saved = await store.send(code, mine); if (tape !== mine) return; const typed = !form.hidden; form.hidden = true; swap.hidden = false; tell(); say(result, saved.ms > saved.best ? purples() : `You are ${nth(saved.place)} today.${saved.record?.code === code && saved.record.ms === saved.ms ? ' It’s the all-time best.' : ''}`); rows(lists.result, saved.laps.slice(0, 5)); if (typed) one('#result-time').focus({ preventScroll: true }); }
+    try { const saved = await store.send(code, mine); if (tape !== mine) return; const typed = !form.hidden; form.hidden = true; swap.hidden = false; tell(); say(result, saved.ms > saved.best ? purples() : `You are ${nth(saved.place)} today.`); rows(lists.result, saved.laps.slice(0, 5)); if (typed) one('#result-time').focus({ preventScroll: true }); }
     catch (error) { if (tape === mine) { form.hidden = false; swap.hidden = true; say(result, WHY[(error as Error).message] ?? 'The board can’t be reached right now. Your time is kept on this device.'); } }
     finally { button.disabled = false; }
   }
@@ -106,18 +104,18 @@ export function createRace(lap: Lap, garages: Garages) {
   swap.addEventListener('click', () => { swap.hidden = true; form.hidden = false; say(result, ''); field.focus({ preventScroll: true }); field.select(); });
   field.addEventListener('input', () => { const t = tidyCode(field.value); if (t !== field.value) field.value = t; });
 
-  /** The best lap of all time, and under it the fastest sectors and the laps of today. */
-  function fill(laps: Row[], record: Row | null, sectors: (Row | null)[] = []) {
+  /** The fastest sectors and the laps of today. */
+  function fill(laps: Row[], sectors: (Row | null)[] = []) {
     tops.hidden = !sectors.some(Boolean); one('ol', tops).replaceChildren(...sectors.map((r, i) => { const li = document.createElement('li'); li.innerHTML = `<span>Sector ${i + 1}</span> <b></b> <i></i>`; if (r) { li.dataset.is = 'best'; one('b', li).textContent = r.code; if (r.country) one('b', li).append(flag(r.country)); one('i', li).textContent = short(r.ms); } return li; }));
-    best.hidden = today.hidden = !record; rows(lists.best, record ? [record] : [], store.ever); rows(lists.today, laps);
+    today.hidden = !laps.length; rows(lists.today, laps);
   }
   function openBoard(from: HTMLElement | null) {
     if (isOpen()) return;
     opener = from; let_go(); board.hidden = false; overlay('board', true); one('#board-title').focus({ preventScroll: true });
-    const own = store.best === null ? 'You haven’t set a time yet.' : `Your best is ${clock(store.best)}.`; one('.own', board).textContent = own; fill([], null);
+    const own = store.best === null ? 'You haven’t set a time today.' : `Your best today is ${clock(store.best)}.`; one('.own', board).textContent = own; fill([]);
     if (!store.shared) { say(board, 'Times are kept on this device for now.'); rows(lists.today, store.laps.map((ms) => ({ code: store.code || 'YOU', ms }))); return; }
     say(board, 'Loading…');
-    store.top().then(({ laps, record, sectors }) => { say(board, laps.length ? '' : `No ${record ? 'laps yet today' : 'times yet'}. Yours could be the first.`); fill(laps, record, sectors); }, () => { say(board, 'The board can’t be reached right now.'); });
+    store.top().then(({ laps, sectors }) => { say(board, laps.length ? '' : 'No laps yet today. Yours could be the first.'); fill(laps, sectors); }, () => { say(board, 'The board can’t be reached right now.'); });
   }
   function shut(giveBack = true) { if (board.hidden) return; board.hidden = true; overlay('board', false); if (shown) one('main').inert = true; if (giveBack) opener?.focus({ preventScroll: true }); }
 

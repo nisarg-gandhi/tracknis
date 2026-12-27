@@ -8,13 +8,12 @@ import { again, sectors } from './lap';
 export interface Store {
   /** Counts a visit from `who`, and says whether they may send another lap just now. */
   allow(who: string): Promise<boolean>;
-  best(driver: string, day: number): Promise<{ ever: number | null; today: number | null }>;
+  /** This driver's best of a day. */
+  best(driver: string, day: number): Promise<number | null>;
   /** `country` is empty when it is not known. The one known before then stays. */
-  put(driver: string, code: string, country: string, ever: number, day: number, today: number): Promise<void>;
+  put(driver: string, code: string, country: string, day: number, best: number): Promise<void>;
   /** The fastest of a day. */
   top(n: number, day: number): Promise<Row[]>;
-  /** The fastest there ever was. */
-  record(): Promise<Row | null>;
   /** Notes the sectors of a lap, each one only if nobody was as quick in it that day. The lap itself is not noted. */
   split(driver: string, code: string, country: string, day: number, sectors: number[]): Promise<void>;
   /** The fastest of a day in each sector. */
@@ -38,7 +37,7 @@ async function read(request: Request): Promise<string | null> {
 /** `where`: the country the request comes from, as the host says. Never something the visitor sent. */
 export async function handle(request: Request, store: Store, who: string, where = '', now = Date.now()): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: HEAD });
-  const day = dayOf(now), times = async (): Promise<Times> => ({ laps: await store.top(SHOWN, day), record: await store.record(), sectors: await store.fastest(day) });
+  const day = dayOf(now), times = async (): Promise<Times> => ({ laps: await store.top(SHOWN, day), sectors: await store.fastest(day) });
   if (request.method === 'GET') return answer(await times());
   if (request.method !== 'POST') return no(405, 'method');
   const text = await read(request);
@@ -50,8 +49,8 @@ export async function handle(request: Request, store: Store, who: string, where 
   if (typeof sent.driver !== 'string' || !/^[0-9a-f-]{36}$/.test(sent.driver)) return no(400, 'driver');
   if (!goodCode(sent.code)) return no(400, 'code');
   const lap = again(sent.tape); if (!lap) return no(422, 'lap'); const ms = lap.ms!;
-  const before = await store.best(sent.driver, day), best = Math.min(before.today ?? ms, ms), ever = Math.min(before.ever ?? ms, ms);
+  const best = Math.min((await store.best(sent.driver, day)) ?? ms, ms);
   const country = /^[A-Z]{2}$/.test(where) && where !== 'XX' ? where : ''; // XX: not known
-  await store.put(sent.driver, sent.code, country, ever, day, best); await store.split(sent.driver, sent.code, country, day, sectors(lap.ends));
-  return answer({ ms, best, ever, day, place: (await store.quicker(best, day)) + 1, country, ...(await times()) } satisfies Saved);
+  await store.put(sent.driver, sent.code, country, day, best); await store.split(sent.driver, sent.code, country, day, sectors(lap.ends));
+  return answer({ ms, best, day, place: (await store.quicker(best, day)) + 1, country, ...(await times()) } satisfies Saved);
 }

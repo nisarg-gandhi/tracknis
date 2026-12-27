@@ -66,14 +66,14 @@ describe('the board', () => {
   const NOBODY = [null, null, null], parts = (d: typeof quick) => sectors(d.lap.ends), held = (code: string, d: typeof quick, country?: string) => parts(d).map((ms) => ({ code, ms, country }));
   it('works out the time itself, and ranks', async () => {
     const store = keep(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape, ms: 1 })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
-    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, ever: quick.lap.ms, day: TODAY, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }], record: { code: 'NSG', ms: quick.lap.ms }, sectors: held('NSG', quick) });
+    const out = await (await post(store)).json(); expect(out).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, day: TODAY, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }], sectors: held('NSG', quick) });
     const got = await (await handle(new Request('http://x/api/laps'), store, 'x', '', NOON)).text(); expect(JSON.parse(got).laps).toHaveLength(2); expect(got).not.toContain('0000');
   });
   it('keeps the better of two laps by one driver', async () => { const store = keep(); await post(store); expect(await (await post(store, { tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await store.top(9, TODAY)).toHaveLength(1); });
   it('ranks the same from the database of the public site, and finds the times again later', async () => {
     const db = new DatabaseSync(':memory:'), open = () => base(db), store = open();
-    expect(await store.best(A, TODAY)).toEqual({ ever: null, today: null }); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
-    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, ever: quick.lap.ms, day: TODAY, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }], record: { code: 'NSG', ms: quick.lap.ms }, sectors: held('NSG', quick) });
+    expect(await store.best(A, TODAY)).toBeNull(); expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape })).json()).toMatchObject({ ms: calm.lap.ms, place: 1 });
+    expect(await (await post(store)).json()).toEqual({ ms: quick.lap.ms, best: quick.lap.ms, day: TODAY, place: 1, country: '', laps: [{ code: 'NSG', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }], sectors: held('NSG', quick) });
     expect(await (await post(store, { tape: calm.lap.tape, code: 'NEW' })).json()).toMatchObject({ ms: calm.lap.ms, best: quick.lap.ms, place: 1 }); expect(await open().top(9, TODAY)).toEqual([{ code: 'NEW', ms: quick.lap.ms }, { code: 'ABC', ms: calm.lap.ms }]);
   });
   it('notes the country the host names, keeps it when the next one is not known, and never takes one from the visitor', async () => {
@@ -89,11 +89,11 @@ describe('the board', () => {
     expect(two.ms!).toBeGreaterThan(one.ms!); expect(b[1]!).toBeLessThan(a[1]!); expect(b[0]!).toBeGreaterThan(a[0]!); expect(b[2]!).toBeGreaterThan(a[2]!);
     for (const store of [keep(), base()]) {
       await post(store, { tape: one.tape }, 'x', 'IN'); const out = await (await post(store, { tape: two.tape }, 'x', 'IN')).json(), lap = { code: 'NSG', ms: one.ms, country: 'IN' }; expect(out).toMatchObject({ ms: two.ms, best: one.ms, place: 1 });
-      expect(await look(store)).toEqual({ laps: [lap], record: lap, sectors: [a[0], b[1], a[2]].map((ms) => ({ ...lap, ms })) }); expect(await look(store, NOON + DAY)).toMatchObject({ sectors: NOBODY });
+      expect(await look(store)).toEqual({ laps: [lap], sectors: [a[0], b[1], a[2]].map((ms) => ({ ...lap, ms })) }); expect(await look(store, NOON + DAY)).toMatchObject({ sectors: NOBODY });
     }
     for (const store of [keep(), base()]) {
       const bits = async (driver: string, code: string, ...ms: number[]) => { await store.split(driver, code, 'IN', TODAY, ms); return (await store.fastest(TODAY)).map((r) => r && `${r.code} ${r.ms}`); };
-      await post(store, {}, 'x', 'IN'); const laps = await store.top(9, TODAY); expect(await bits(B, 'ABC', q[0]! + 5, q[1]! - 5, q[2]!)).toEqual([`NSG ${q[0]}`, `ABC ${q[1]! - 5}`, `NSG ${q[2]}`]); expect(await store.top(9, TODAY)).toEqual(laps); expect(await store.best(B, TODAY)).toEqual({ ever: null, today: null });
+      await post(store, {}, 'x', 'IN'); const laps = await store.top(9, TODAY); expect(await bits(B, 'ABC', q[0]! + 5, q[1]! - 5, q[2]!)).toEqual([`NSG ${q[0]}`, `ABC ${q[1]! - 5}`, `NSG ${q[2]}`]); expect(await store.top(9, TODAY)).toEqual(laps); expect(await store.best(B, TODAY)).toBeNull();
       // the first to drive a time keeps it, new letters go with the driver, and yesterday stays yesterday
       expect(await bits(A, 'NEW', 99_000, 99_000, 99_000)).toEqual([`NEW ${q[0]}`, `ABC ${q[1]! - 5}`, `NEW ${q[2]}`]); expect(await store.fastest(TODAY - 1)).toEqual(NOBODY);
       // no country with it: the one known for this driver
@@ -102,28 +102,33 @@ describe('the board', () => {
     expect(JSON.stringify(await look(await (async () => { const s = keep(); await post(s); return s; })()))).not.toContain('0000');
   });
   it('starts a new day at midnight in India', () => { const night = Date.UTC(2026, 11, 26, 18, 30); expect(dayOf(night - 1)).toBe(TODAY); expect(dayOf(night)).toBe(TODAY + 1); expect(dayOf(night + DAY - 1)).toBe(TODAY + 1); });
-  it('is empty again every day, but the fastest lap of all stays', async () => {
+  it('is empty again every day: a lap counts for the day it was driven, for everybody', async () => {
     for (const store of [keep(), base()]) {
       const fast = { code: 'NSG', ms: quick.lap.ms, country: 'IN' }, slow = { code: 'ABC', ms: calm.lap.ms, country: 'SG' }, next = NOON + DAY;
-      expect(await look(store)).toEqual({ laps: [], record: null, sectors: NOBODY });
-      await post(store, {}, 'x', 'IN'); await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape }, 'x', 'SG'); expect(await look(store)).toEqual({ laps: [fast, slow], record: fast, sectors: held('NSG', quick, 'IN') });
-      expect(await look(store, next)).toEqual({ laps: [], record: fast, sectors: NOBODY });
+      expect(await look(store)).toEqual({ laps: [], sectors: NOBODY });
+      await post(store, {}, 'x', 'IN'); await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape }, 'x', 'SG'); expect(await look(store)).toEqual({ laps: [fast, slow], sectors: held('NSG', quick, 'IN') });
+      expect(await look(store, next)).toEqual({ laps: [], sectors: NOBODY }); expect(await store.best(A, TODAY + 1)).toBeNull();
       // the slower one of yesterday is first today
-      expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape }, 'x', 'SG', next)).json()).toEqual({ ms: calm.lap.ms, best: calm.lap.ms, ever: calm.lap.ms, day: TODAY + 1, place: 1, country: 'SG', laps: [slow], record: fast, sectors: held('ABC', calm, 'SG') });
-      // a driver's day counts by itself, and does not touch their best of all
-      expect(await (await post(store, { tape: calm.lap.tape }, 'x', 'IN', next)).json()).toMatchObject({ ms: calm.lap.ms, best: calm.lap.ms, ever: quick.lap.ms, place: 1, record: fast });
-      expect(await (await post(store, {}, 'x', 'IN', next)).json()).toMatchObject({ best: quick.lap.ms, ever: quick.lap.ms, place: 1, laps: [fast, slow] });
-      expect(await look(store, next + DAY)).toEqual({ laps: [], record: fast, sectors: NOBODY });
+      expect(await (await post(store, { driver: B, code: 'ABC', tape: calm.lap.tape }, 'x', 'SG', next)).json()).toEqual({ ms: calm.lap.ms, best: calm.lap.ms, day: TODAY + 1, place: 1, country: 'SG', laps: [slow], sectors: held('ABC', calm, 'SG') });
+      // and nobody's better lap of yesterday comes back
+      expect(await (await post(store, { tape: calm.lap.tape }, 'x', 'IN', next)).json()).toMatchObject({ ms: calm.lap.ms, best: calm.lap.ms, place: 1 });
+      expect(await (await post(store, {}, 'x', 'IN', next)).json()).toMatchObject({ best: quick.lap.ms, place: 1, laps: [fast, slow] });
+      expect(await look(store, next + DAY)).toEqual({ laps: [], sectors: NOBODY });
     }
   });
-  it('keeps the times that were there before the board had days', async () => {
-    const old = `laps_${RULES}`, rows = `INSERT INTO ${old} (driver, code, ms) VALUES ('${B}', 'OLD', 1000), ('${A}', 'NSG', 90000)`;
+  it('goes on from the times that were there before, whatever they were kept with, and shows none from another day', async () => {
+    const old = `laps_${RULES}`;
     for (const columns of ['', ', country TEXT']) {
-      const db = new DatabaseSync(':memory:'); db.exec(`CREATE TABLE ${old} (driver TEXT PRIMARY KEY, code TEXT NOT NULL, ms INTEGER NOT NULL${columns})`); db.exec(rows); base(db); const store = base(db);
-      expect(await look(store)).toEqual({ laps: [], record: { code: 'OLD', ms: 1000 }, sectors: NOBODY }); expect(await store.best(A, TODAY)).toEqual({ ever: 90000, today: null });
-      expect(await (await post(store, {}, 'x', 'IN')).json()).toMatchObject({ best: quick.lap.ms, ever: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms, country: 'IN' }], record: { code: 'OLD', ms: 1000 } });
+      const db = new DatabaseSync(':memory:'); db.exec(`CREATE TABLE ${old} (driver TEXT PRIMARY KEY, code TEXT NOT NULL, ms INTEGER NOT NULL${columns})`); db.exec(`INSERT INTO ${old} (driver, code, ms) VALUES ('${B}', 'OLD', 1000), ('${A}', 'NSG', 90000)`); base(db); const store = base(db);
+      expect(await look(store)).toEqual({ laps: [], sectors: NOBODY }); expect(await store.best(A, TODAY)).toBeNull();
+      expect(await (await post(store, {}, 'x', 'IN')).json()).toMatchObject({ best: quick.lap.ms, place: 1, laps: [{ code: 'NSG', ms: quick.lap.ms, country: 'IN' }] });
     }
-    const kept = keep({ [B]: { code: 'OLD', ms: 1000 } }); expect(await look(kept)).toEqual({ laps: [], record: { code: 'OLD', ms: 1000 }, sectors: NOBODY });
+    // as the public site has them now: a best of all and a best of the day
+    const db = new DatabaseSync(':memory:'); base(db); db.exec(`INSERT INTO ${old} (driver, code, ms, country, day, today) VALUES ('${A}', 'NSG', 1000, 'IN', ${TODAY}, 70000), ('${B}', 'OLD', 900, 'CA', ${TODAY - 1}, 900)`); const store = base(db);
+    expect(await look(store)).toEqual({ laps: [{ code: 'NSG', ms: 70000, country: 'IN' }], sectors: NOBODY }); expect(await (await post(store)).json()).toMatchObject({ best: quick.lap.ms, place: 1 }); expect(await look(store)).toMatchObject({ laps: [{ code: 'NSG', ms: quick.lap.ms, country: 'IN' }] });
+    // nothing that was there is lost by it
+    expect(db.prepare(`SELECT code, ms FROM ${old} ORDER BY ms`).all().map((r) => ({ ...r }))).toEqual([{ code: 'OLD', ms: 900 }, { code: 'NSG', ms: 1000 }]);
+    expect(await look(keep({ [B]: { code: 'OLD', ms: 1000 } }))).toEqual({ laps: [], sectors: NOBODY });
   });
   it('turns away anything that is not a real lap', async () => { for (const [body, status] of [['{', 400], ['null', 400], [{ rules: 99 }, 409], [{ driver: 'me' }, 400], [{ code: 'KKK' }, 400], [{ code: 'nsg' }, 400], [{ code: '<b>' }, 400], [{ tape: [40, 500] }, 422], [' '.repeat(200_001), 413]] as const) expect((await post(keep(), body)).status).toBe(status); });
   it('slows down someone who sends too many', async () => { const store = keep({}, () => {}, () => 1000, 2); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(200); expect((await post(store)).status).toBe(429); expect((await post(store, {}, 'other')).status).toBe(200); });
