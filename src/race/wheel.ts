@@ -5,7 +5,7 @@ import { GARAGES, boxAt, mark, type Garage } from '../world/garages';
 import { aim } from './aim';
 import { pick } from './gears';
 import { REST, STEP_S, grid, inPit, locate, park, step, type Car, type Pedals } from './car';
-import { TimedLap } from './lap';
+import { TimedLap, sectors } from './lap';
 import { Stay, type Part } from './stay';
 
 /** free: just driving. lights: waiting on the grid. timed: the clock runs. done: over the line, the car slows down by itself. pit: in a garage, until it is back in the pit lane. */
@@ -15,6 +15,8 @@ export interface Report {
   phase: Phase; kmh: number;
   /** Lap time so far or final, in thousandths. */
   ms: number;
+  /** The times of the sectors that are done, in thousandths. */
+  sectors: number[];
   /** Red lights that are on, 0 to 5. */
   lights: number;
   /** The project beside the car. In the pit lane: the garage in whose box the car is. */
@@ -81,7 +83,7 @@ export class Wheel {
   report(): Report {
     const c = this.car, s = near0(c.s), stay = this.stay; let near: string | null = null;
     if (this.phase === 'free') { if (inPit(c)) near = GARAGES[this.box] ?? null; else for (const [id, at] of Object.entries(STAGE)) { const d = near0(s - at + LENGTH); if (d > -50 && d < 34) near = id; } }
-    return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, near, ahead: this.phase === 'free' && inPit(c) && s < mark(GARAGES.length - 1), garage: stay && { id: GARAGES[stay.garage]!, part: stay.part, inside: stay.part === 'still' }, limiter: c.limiter, gear: this.gear,
+    return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, sectors: sectors(this.lap?.ends ?? []), lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, near, ahead: this.phase === 'free' && inPit(c) && s < mark(GARAGES.length - 1), garage: stay && { id: GARAGES[stay.garage]!, part: stay.part, inside: stay.part === 'still' }, limiter: c.limiter, gear: this.gear,
       silent: stay?.part === 'still', gas: stay ? stay.part === 'out' || stay.part === 'fire' && stay.t > .3 : this.phase !== 'done' && this.press.gas, hit: this.hit, kerb: onKerb(c.s, c.off) * Math.min(1, Math.abs(c.v) / 30), slide: Math.max(0, Math.min(1, (Math.abs(c.vz * Math.cos(c.a) - c.vx * Math.sin(c.a)) - 2.1) / 1.6)) };
   }
 }

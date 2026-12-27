@@ -6,7 +6,7 @@
 @font-face { font-family: Geist Stand-in; src: local('Arial'), local('Liberation Sans'), local('Arimo'); size-adjust: 103.8%; ascent-override: 96.8%; descent-override: 28.4%; line-gap-override: 0%; }
 
 :root {
-  --ink: #f1ede4; --lead: #d6d1c6; --soft: #b9b4a9; --line: #3a3833; --red: #ff4a36;
+  --ink: #f1ede4; --lead: #d6d1c6; --soft: #b9b4a9; --line: #3a3833; --red: #ff4a36; --quick: #3fdc7f; --slow: #ffd23f;
   --edge: clamp(20px, 3.5vw, 56px);
   --title: Bodoni, 'Bodoni Stand-in', serif;
 }
@@ -202,6 +202,11 @@ html[data-drive='lights'] .lamps { display: flex; gap: 12px; padding: 12px 16px;
 .wait { color: var(--ink); padding: 6px 16px; background: #000c; border-radius: 20px; }
 .lamps i { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #5b5850; background: #0a0a0a; }
 .lamps i.on { background: var(--red); border-color: var(--red); }
+/* the three sectors: a bar each, white without a lap to compare with, otherwise green or yellow */
+html[data-drive='timed'] .thirds { display: flex; gap: 6px; }
+.thirds i { width: clamp(30px, 2.8vw, 42px); height: 5px; border-radius: 3px; background: #55524b; box-shadow: 0 0 0 1px #000a, 0 0 10px #000; }
+.thirds [data-is] { background: var(--is); }
+[data-is='set'] { --is: var(--ink); } [data-is='quick'] { --is: var(--quick); } [data-is='slow'] { --is: var(--slow); }
 .speed { position: absolute; left: var(--edge); bottom: 26px; display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: 6px 14px; color: var(--lead); text-shadow: 0 0 10px #000; }
 .speed b { font-size: clamp(52px, 5.4vw, 84px); font-weight: 500; line-height: .9; letter-spacing: -.03em; grid-column: 1 / -1; }
 .speed .gear { font-style: normal; color: var(--ink); }
@@ -215,6 +220,9 @@ html[data-drive='lights'] .lamps { display: flex; gap: 12px; padding: 12px 16px;
 .result { position: absolute; left: var(--edge); top: 112px; width: min(440px, 100vw - 2 * var(--edge)); max-height: calc(100svh - 240px); overflow: auto; padding: 28px 30px; background: #070707f2; border: 1px solid var(--line); border-radius: 18px; animation: appear .3s; }
 .result h2 { font-size: 62px; line-height: 1; font-variant-numeric: lining-nums; }
 .versus { margin: 10px 0 18px; color: var(--lead); }
+.sectors { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 18px; padding: 0; } .sectors:empty { display: none; }
+.sectors li { display: grid; border-top: 4px solid var(--is); padding-top: 8px; line-height: 1.4; } .sectors span { font-size: 14px; color: var(--soft); } .sectors i { font-style: normal; font-size: 15px; } .sectors :is([data-is='quick'], [data-is='slow']) i { color: var(--is); }
+.against { font-size: 14px; margin: -10px 0 16px; }
 .sign label { display: block; color: var(--ink); margin-bottom: 8px; }
 .sign input { width: 5.2em; height: 48px; padding: 0 0 0 .3em; background: #000; color: var(--ink); border: 1px solid #7d786d; border-radius: 10px; font: 500 20px/1 'Geist Mono', monospace; letter-spacing: .3em; text-align: center; text-transform: uppercase; }
 .small { font-size: 14px; margin-top: 10px; }
@@ -228,6 +236,10 @@ html[data-drive='lights'] .lamps { display: flex; gap: 12px; padding: 12px 16px;
 .rows img { display: inline-block; width: 24px; height: 16px; margin-left: 10px; vertical-align: -2px; border-radius: 2px; box-shadow: 0 0 0 1px #ffffff2e; }
 .rows .you { color: var(--ink); } .rows .you b { font-weight: 700; } .rows .you > span:first-child::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--red); margin-right: 8px; } .rows .you { grid-template-columns: 2.9em 1fr auto 5.6em; }
 .result > .row:last-child { margin-top: 20px; }
+/* all of it in sight in a low window, with the car's speed out of the way */
+@media (max-height: 840px) and (min-width: 900px) { html[data-drive='done'] .speed { opacity: 0; } .result { max-height: calc(100svh - 136px); } }
+@media (max-height: 719px) { .result .rows li { min-height: 36px; } }
+@media (max-height: 719px) and (min-width: 900px) { .result { top: 84px; max-height: calc(100svh - 100px); padding-block: 22px; } }
 .board { position: fixed; z-index: 32; inset: 0; background: #000c; display: grid; place-items: center; overflow: auto; overscroll-behavior: contain; padding: 24px 20px; animation: appear .25s; }
 html[data-motion='on'] .board { backdrop-filter: blur(3px); }
 .board-in { width: min(560px, 100%); padding: 32px clamp(20px, 4vw, 44px) 36px; background: #070707; border: 1px solid var(--line); border-radius: 18px; }
@@ -509,6 +521,7 @@ th:first-child { text-align: left; padding-left: 0; }
   .clock-box { top: 80px; }
   .result { left: 50%; translate: -50%; top: 76px; max-height: calc(100svh - 96px); padding: 22px 22px 24px; }
   .result h2 { font-size: 52px; }
+  @media (max-height: 719px) { .result { top: 70px; max-height: calc(100svh - 82px); padding-block: 16px; } }
   .rows li { grid-template-columns: 1.8em 1fr auto 4.4em; gap: 0 10px; } .rows .you { grid-template-columns: 2.5em 1fr auto 4.4em; }
 }
 @media (orientation: portrait) {

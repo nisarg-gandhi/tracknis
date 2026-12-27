@@ -12,7 +12,7 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     <button class="btn" type="button" data-race="board"><span>Fastest<span class="roomy"> laps</span></span> <kbd>L</kbd></button>
     <button class="btn" type="button" data-race="leave"><span>Leave<span class="wide-only"> the car</span></span> <kbd>Esc</kbd></button>
   </div>
-  <div class="clock-box" aria-hidden="true"><p class="lamps"><i></i><i></i><i></i><i></i><i></i></p><p class="wait">Go when the lights go out</p><p class="clock">0:00.0</p></div>
+  <div class="clock-box" aria-hidden="true"><p class="lamps"><i></i><i></i><i></i><i></i><i></i></p><p class="wait">Go when the lights go out</p><p class="clock">0:00.0</p><p class="thirds"><i></i><i></i><i></i></p></div>
   <p class="speed" aria-hidden="true"><b>0</b><span>km/h</span><i class="gear">Gear 1</i><em hidden>Pit limiter on</em></p>
   <p class="howto"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>or arrows to drive</span><span><kbd>R</kbd>back on the road</span></p>
   <div class="nearby">
@@ -28,6 +28,8 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
   <section class="result" aria-labelledby="result-time" hidden>
     <h2 id="result-time" tabindex="-1"></h2>
     <p class="versus"></p>
+    <ol class="sectors"></ol>
+    <p class="against" hidden></p>
     <form class="sign" novalidate>
       <label for="code">Three letters for the board</label>
       <div class="row"><input id="code" name="code" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-note" /><button class="btn full" type="submit">Save my time</button></div>

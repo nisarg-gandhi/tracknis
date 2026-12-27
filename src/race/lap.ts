@@ -4,6 +4,8 @@ import { GOAL, REST, STEP_S, grid, step, type Car, type Pedals } from './car';
 
 /** Nobody needs more than five minutes. */
 const LONGEST = 300 / STEP_S;
+/** Where each sector ends, along the lap. The first two are where Singapore's own timing lines are, taken from the sector times and car positions of the 2025 and 2026 qualifying and measured between the same corners here, whose straights are shorter. */
+export const SECTORS = [497, 1153, GOAL] as const;
 const code = (p: Pedals) => p.steer + 8 + (p.gas ? 32 : 0) + (p.brake ? 64 : 0);
 const pedals = (n: number): Pedals | null => { const steer = (n & 31) - 8; return Number.isInteger(n) && n >= 0 && n < 128 && steer <= 8 ? { steer, gas: !!(n & 32), brake: !!(n & 64) } : null; };
 
@@ -12,6 +14,8 @@ export class TimedLap {
   /** Pairs: what was pressed, for how many steps. */
   readonly tape: number[] = [];
   steps = 0;
+  /** The time so far at the end of each sector, in thousandths of a second. */
+  readonly ends: number[] = [];
   /** The time in thousandths of a second, once the lap is done. */
   ms: number | null = null;
   get over() { return this.ms !== null || this.steps >= LONGEST; }
@@ -20,10 +24,13 @@ export class TimedLap {
   go(p: Pedals = REST) {
     if (this.over) return;
     const n = code(p), last = this.tape.length - 2; if (last >= 0 && this.tape[last] === n) this.tape[last + 1]!++; else this.tape.push(n, 1);
-    const before = this.car.s; step(this.car, p); this.steps++;
-    if (this.car.s >= GOAL) this.ms = Math.round((this.steps - 1 + (GOAL - before) / (this.car.s - before)) * STEP_S * 1000);
+    const before = this.car.s, line = SECTORS[this.ends.length]!; step(this.car, p); this.steps++;
+    if (this.car.s >= line) this.ends.push(Math.round((this.steps - 1 + (line - before) / (this.car.s - before)) * STEP_S * 1000));
+    if (this.ends.length === SECTORS.length) this.ms = this.ends.at(-1)!;
   }
 }
+/** The time of each sector by itself. Together they are exactly the lap. */
+export const sectors = (ends: number[]) => ends.map((ms, i) => ms - (ends[i - 1] ?? 0));
 
 /** Drives a tape again. Gives the time, or null when it is not a finished lap. */
 export function replay(tape: unknown): number | null {

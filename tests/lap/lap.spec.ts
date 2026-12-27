@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { keep } from '../../src/race/keep';
-import { TimedLap } from '../../src/race/lap';
+import { TimedLap, sectors } from '../../src/race/lap';
 import { handle } from '../../src/race/server';
 import { pilot } from '../race/pilot';
 import { quiet } from '../site/youtube';
@@ -181,7 +181,7 @@ test('a whole timed lap is driven, checked and put on the board', async ({ page 
   await page.goto('/#start'); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); await expect(page.locator('html')).toHaveAttribute('data-drive', 'lights'); await expect(page.locator('.lamps .on')).toHaveCount(5, { timeout: 8000 });
   await page.evaluate(tape => { const w = (window as never as { lab: { wheel(): { phase: string; press: object; lap: TimedLap | null; advance(dt: number): void } } }).lab.wheel(), all: object[] = []; for (let i = 0; i < tape.length; i += 2) for (let k = 0; k < tape[i + 1]!; k++) all.push({ steer: (tape[i]! & 31) - 8, gas: !!(tape[i]! & 32), brake: !!(tape[i]! & 64) });
     while (w.phase === 'lights') w.advance(1 / 240); const go = w.lap!.go.bind(w.lap); w.lap!.go = () => go(all[w.lap!.steps] as never); while (w.phase === 'timed') w.advance(1 / 60); }, lap.tape);
-  const s = lap.ms! / 1000, time = `0:${s.toFixed(3).padStart(6, '0')}`; await expect(page.getByRole('heading', { name: time })).toBeVisible(); await expect(page.getByLabel('Three letters for the board')).toBeFocused(); await page.keyboard.type('nsg'); await page.keyboard.press('Enter');
+  const s = lap.ms! / 1000, time = `0:${s.toFixed(3).padStart(6, '0')}`; await expect(page.getByRole('heading', { name: time })).toBeVisible(); await expect(page.locator('.sectors b')).toHaveText(sectors(lap.ends).map((ms) => (ms / 1000).toFixed(3))); await expect(page.getByLabel('Three letters for the board')).toBeFocused(); await page.keyboard.type('nsg'); await page.keyboard.press('Enter');
   await expect(page.locator('.result .said')).toHaveText('You are 1st today. It’s the all-time best.'); await expect(page.locator('.result .rows')).toContainText(time); expect(await store.record()).toEqual({ code: 'NSG', ms: lap.ms, country: 'IN' }); expect(await page.locator('.result .rows img').evaluate((i: HTMLImageElement) => [i.alt, i.naturalWidth > 0])).toEqual(['India', true]); await page.waitForTimeout(1500); expect(await kmh(page)).toBeLessThan(200); expect(errors).toEqual([]); });
 test('the engine is heard while driving, and is silent before, behind a window and after', async ({ page }) => {
   await listen(page);

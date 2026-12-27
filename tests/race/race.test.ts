@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { GOAL, REST, RULES, STEP_S, TOP, grid, inPit, park, step, type Car, type Pedals } from '../../src/race/car';
 import { clock, dayOf, goodCode, tidyCode } from '../../src/race/board';
 import { keep } from '../../src/race/keep';
-import { TimedLap, replay } from '../../src/race/lap';
+import { SECTORS, TimedLap, replay, sectors } from '../../src/race/lap';
 import { handle, type Store } from '../../src/race/server';
 import { shelf } from '../../src/race/shelf';
 import { DatabaseSync } from 'node:sqlite';
-import { PIT, POLE, lane, near0, read, walls } from '../../src/world/circuit';
+import { BEND, PIT, POLE, lane, near0, read, walls } from '../../src/world/circuit';
 import { pilot, type Skill } from './pilot';
 
 function drive(skill: Skill) { const lap = new TimedLap(), press = pilot(skill); let hits = 0, seenPit = false, top = 0; while (!lap.over) { lap.go(press(lap.car)); hits += lap.car.hit ? 1 : 0; seenPit ||= inPit(lap.car); top = Math.max(top, lap.car.v); } return { lap, hits, seenPit, top }; }
@@ -43,6 +43,18 @@ describe('the tape', () => {
   it('gives the same time again', () => { expect(replay(JSON.parse(JSON.stringify(quick.lap.tape)))).toBe(quick.lap.ms); });
   it('is small', () => expect(JSON.stringify(quick.lap.tape).length).toBeLessThan(8000));
   it('is refused when it is cut short, too long or nonsense', () => { const t = quick.lap.tape; for (const bad of [null, {}, [], [40], t.slice(0, -2), [...t, 40, 1], [40, 1e9], [200, 5], [40, -1], [40.5, 3], ['40', 3], [31, 5]]) expect(replay(bad)).toBeNull(); });
+});
+
+describe('the three sectors', () => {
+  it('add up to the lap, to the thousandth, and are the same when the tape is played again', () => { for (const { lap } of [quick, calm]) {
+    const parts = sectors(lap.ends); expect(parts).toHaveLength(3); expect(parts.reduce((a, b) => a + b)).toBe(lap.ms); for (const ms of parts) { expect(Number.isInteger(ms)).toBe(true); expect(ms / lap.ms!).toBeGreaterThan(.25); expect(ms / lap.ms!).toBeLessThan(.42); }
+  } });
+  it('are each quicker for the quick driver', () => { const a = sectors(quick.lap.ends), b = sectors(calm.lap.ends); a.forEach((ms, i) => expect(ms).toBeLessThan(b[i]!)); });
+  it('end where they do in Singapore: on the way to a left turn, and on the way to a right turn', () => { const turn = (s: number) => read(BEND, s); for (const [at, side] of [[SECTORS[0], -1], [SECTORS[1], 1]] as const) { expect(Math.abs(turn(at))).toBeLessThan(1 / 60); let s = at; while (Math.abs(turn(s)) < 1 / 30) s++; expect(s - at).toBeLessThan(65); expect(Math.sign(turn(s))).toBe(side); } });
+  it('are known one after the other while the lap is driven, and backing over a line changes nothing', () => {
+    const lap = new TimedLap(), press = pilot({ late: 30, brave: .4 }); expect(lap.ends).toEqual([]); while (lap.car.s < SECTORS[0]) lap.go(press(lap.car)); const first = [...lap.ends]; expect(first).toHaveLength(1); expect(first[0]!).toBeLessThanOrEqual(lap.running + 9);
+    while (lap.car.s > SECTORS[0] - 6) lap.go({ steer: 0, gas: false, brake: true }); while (lap.car.s < SECTORS[0] + 6) lap.go({ steer: 0, gas: true, brake: false }); expect(lap.ends).toEqual(first);
+  });
 });
 
 describe('the board', () => {
