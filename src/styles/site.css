@@ -518,7 +518,7 @@ th:first-child { text-align: left; padding-left: 0; }
   html[data-drive] .bar .name { visibility: hidden; }
   .acts { left: 12px; right: 12px; justify-content: space-between; gap: 6px; }
   .acts .btn { padding: 0 clamp(9px, 3.4vw, 14px); font-size: 15px; }
-  .clock-box { top: 80px; }
+  .clock-box { top: 80px; } .thirds i { width: 40px; height: 8px; border-radius: 4px; }
   .result { left: 50%; translate: -50%; top: 76px; max-height: calc(100svh - 96px); padding: 22px 22px 24px; }
   .result h2 { font-size: 52px; }
   @media (max-height: 719px) { .result { top: 70px; max-height: calc(100svh - 82px); padding-block: 16px; } }

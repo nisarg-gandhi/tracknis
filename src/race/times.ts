@@ -5,7 +5,7 @@ import { SHOWN, dayOf, goodCode, type Row, type Saved, type Times } from './boar
 interface Own {
   driver: string; code: string; /** the board has had a lap from here before */ signed: boolean; /** the country the board noted with it, or null if it was never asked */ country: string | null;
   /** All below is from this day only. */
-  day: number; laps: number[]; /** the best time the board has */ sent: number | null; /** the best lap with its sectors */ split: Split | null;
+  day: number; laps: number[]; /** the best time the board has */ sent: number | null; /** the best lap whose sectors are known */ split: Split | null;
 }
 /** A lap and its three sectors, in thousandths of a second. */
 export interface Split { ms: number; sectors: number[] }
@@ -31,11 +31,11 @@ export function times(address: string) {
   const today = () => { const day = dayOf(Date.now()); if (own.day !== day) own = { ...own, day, laps: [], sent: null, split: null }; return own; };
   return {
     shared: !!address,
-    get code() { return own.code; }, get signed() { return own.signed; }, /** The best the board has from today. */ get sent() { return today().sent; }, get best() { return today().laps[0] ?? null; }, get laps() { return today().laps; }, /** What the sectors of the next lap are compared with: today's best lap. */ get split() { return today().split; },
+    get code() { return own.code; }, get signed() { return own.signed; }, /** The best the board has from today. */ get sent() { return today().sent; }, get best() { return today().laps[0] ?? null; }, get laps() { return today().laps; }, /** What the sectors of the next lap are compared with: today's best lap, or the best whose sectors are known. */ get split() { return today().split; },
     /** Whether the board would learn something from this lap: the first or a better time of today, or a first one with a country. */
     news: (ms: number) => ms < (today().sent ?? Infinity) || own.country === null,
     /** Notes a lap and gives today's best time before it. */
-    add(ms: number, sectors: number[]) { const t = today(), before = t.laps[0] ?? null, lap = { ms, sectors }; if (ms < (before ?? Infinity)) t.split = whole(lap) ? lap : null; t.laps = [...t.laps, ms].sort((a, b) => a - b).slice(0, SHOWN); save(); return before; },
+    add(ms: number, sectors: number[]) { const t = today(), before = t.laps[0] ?? null, lap = { ms, sectors }; if (whole(lap) && ms < (t.split?.ms ?? Infinity)) t.split = lap; t.laps = [...t.laps, ms].sort((a, b) => a - b).slice(0, SHOWN); save(); return before; },
     top,
     /** Before a lap: hears what the fastest sectors are, unless that was only just asked. Without an answer nothing is purple. */
     async listen() { if (address && !(heard && Date.now() - heard.at < 20_000)) await top().catch(() => {}); },
