@@ -326,6 +326,17 @@ test.describe('at the wheel', () => {
     await page.keyboard.press('Escape'); await expect(page.locator('.hud')).toBeHidden(); await expect(page.locator('#start .begin')).toBeVisible();
     expect(await calls(page)).toEqual(['take', 'reset', 'leave']);
   });
+
+  test('Space brakes after a button was clicked with the mouse, and presses only a button reached with Tab', async ({ page }) => {
+    await page.goto('/'); await live(page); await page.keyboard.press('w'); await expect(page.locator('.hud')).toBeVisible();
+    const board = page.getByRole('dialog', { name: 'Fastest laps' }), open = page.locator('.hud').getByRole('button', { name: 'Fastest laps' }), disc = page.getByRole('button', { name: 'Music', exact: true }), tunes = page.getByRole('region', { name: 'Music' });
+    const brakes = async () => { await page.keyboard.down('Space'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: true }); await page.keyboard.up('Space'); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false }); await expect(board).toBeHidden(); await expect(tunes).toBeHidden(); };
+    await open.click(); await expect(board).toBeVisible(); await board.getByRole('button', { name: 'Close' }).click(); await expect(board).toBeHidden(); await brakes();
+    await open.click(); await expect(board).toBeVisible(); await page.keyboard.press('Escape'); await expect(board).toBeHidden(); await brakes();
+    await disc.click(); await expect(tunes).toBeVisible(); await disc.click(); await expect(tunes).toBeHidden(); await brakes();
+    // with the keyboard alone: Tab goes to the button and Space presses it, until the car is driven again
+    await open.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab'); await expect(open).toBeFocused(); await page.keyboard.press('Space'); await expect(board).toBeVisible(); await page.keyboard.press('Escape'); await expect(open).toBeFocused(); await page.keyboard.press('w'); await brakes();
+  });
   test('the song that plays is named beside the record at the top, with pause and next, also while driving', async ({ page }) => {
     await quiet(page); await page.goto('/'); await live(page); const html = page.locator('html'), film = page.locator('.offstage iframe'), disc = page.getByRole('button', { name: /^Music/ }), tunes = page.getByRole('region', { name: 'Music' }), bar = page.locator('.deck'), press = (name: string) => bar.getByRole('button', { name, exact: true });
     await expect(disc).toHaveText(''); await expect(press('Next song')).toBeHidden(); await disc.click(); await tunes.getByRole('button', { name: 'My favourites' }).click(); await tunes.getByRole('button', { name: 'Play About You' }).click(); await page.keyboard.press('Escape');

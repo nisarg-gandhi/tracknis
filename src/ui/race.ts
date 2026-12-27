@@ -137,6 +137,8 @@ export function createRace(lap: Lap, garages: Garages) {
   pads.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('keyup', (e) => { if (down.delete(e.code)) press(); });
   addEventListener('blur', let_go);
+  /** The visitor is going through the buttons with Tab, and not driving or using the mouse. */
+  let tabbing = false; document.addEventListener('pointerdown', () => { tabbing = false; }, true);
   addEventListener('ui:overlay', () => let_go());
 
   return {
@@ -148,14 +150,16 @@ export function createRace(lap: Lap, garages: Garages) {
     boardKey(e: KeyboardEvent) { keepInside(e, board); if (e.key === 'Escape' || e.code === 'KeyL') { e.preventDefault(); shut(); } },
     /** A key pressed while nothing lies over the lap. True when it was for the car. */
     key(e: KeyboardEvent): boolean {
-      const typing = (e.target as Element).closest?.('input'), k = KEYS[e.code];
+      const typing = (e.target as Element).closest?.('input'), k = KEYS[e.code], button = (e.target as Element).closest?.<HTMLElement>('button, a');
+      if (e.key === 'Tab') tabbing = true; else if (k && e.code !== 'Space') tabbing = false;
       if (typing) { if (e.key === 'Escape') { e.preventDefault(); field.blur(); return true; } return !!shown; }
       if (!shown) {
         if (!k || !e.code.startsWith('Key') || !moving()) return false;
         e.preventDefault(); if (!e.repeat) { down.add(e.code); take(); } return true;
       }
-      // Enter and Space still press a button that has been reached with Tab
-      if ((e.key === 'Enter' || e.code === 'Space') && (e.target as Element).closest?.('button, a')) return true;
+      // Enter and Space still press a button that has been reached with Tab. One that was only clicked lets go of Space: that is the brake
+      if (button && (e.key === 'Enter' || e.code === 'Space' && (tabbing || shown.phase === 'done' || shown.garage?.inside))) return true;
+      if (button && e.code === 'Space') button.blur();
       if (shown.phase === 'pit') {
         // whoever still holds W when the car is theirs again has the throttle open. The arrows and Space move the text on the screen
         if (k && !e.repeat && (e.code.startsWith('Key') || !shown.garage?.inside)) { down.add(e.code); press(); }
