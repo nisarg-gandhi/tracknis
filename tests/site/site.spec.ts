@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Browser } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
@@ -536,6 +536,32 @@ test.describe('at the wheel', () => {
     await page.keyboard.press('w'); expect(await calls(page)).toEqual([]); await page.keyboard.press('Escape'); await expect(board).toBeHidden(); await expect(open).toBeFocused();
     await page.unroute('**/api/laps/'); await page.route('**/api/laps/', (r) => r.abort()); await open.click(); await expect(board).toContainText('can’t be reached'); await board.getByRole('button', { name: 'Drive a timed lap' }).click(); await expect(board).toBeHidden(); expect(await calls(page)).toEqual(['take timed']);
   });
+  /** The phone says how it is held. */
+  const held = (page: Page, beta: number, gamma: number) => page.evaluate(([beta, gamma]) => { dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta, gamma })); }, [beta, gamma] as const);
+  const phoneAt = async (browser: Browser, before?: (p: Page) => Promise<unknown>) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await before?.(page); await page.goto('/#start'); await live(page); return { c, page, begin: page.locator('#start').getByRole('button', { name: 'Drive yourself' }), pad: (k: string) => page.locator(`[data-pad="${k}"]`) }; };
+  test('a phone steers by tilting, with a pedal for each thumb, and the arrows are one press away', async ({ page: desk, browser }) => {
+    const { c, page, begin, pad } = await phoneAt(browser); await begin.tap(); await expect(page.locator('.pads')).toBeVisible();
+    // a phone that can not tell how it is held keeps the arrows, and does not offer anything else
+    const steer = page.locator('.steer'); await expect(pad('left')).toBeVisible(); await expect(steer).toBeHidden();
+    await held(page, 40, 0); await expect(steer).toHaveText('Use arrows'); await expect(pad('left')).toBeHidden(); await expect(page.locator('.lean')).toBeVisible(); const [brake, go] = [(await pad('brake').boundingBox())!, (await pad('gas').boundingBox())!]; expect(brake.x).toBeLessThan(30); expect(go.x + go.width).toBeGreaterThan(360); expect(go.width).toBeGreaterThan(80);
+    await held(page, 40, 30); expect(await pressed(page)).toEqual({ steer: 8, gas: false, brake: false }); await held(page, 40, -30); expect(await pressed(page)).toMatchObject({ steer: -8 }); await held(page, 40, 1); expect(await pressed(page)).toMatchObject({ steer: 0 });
+    const cdp = await c.newCDPSession(page); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: go.x + 40, y: go.y + 40 }] }); await held(page, 40, 14); expect(await pressed(page)).toMatchObject({ gas: true, brake: false }); expect((await pressed(page)).steer).toBeGreaterThan(1); expect((await pressed(page)).steer).toBeLessThan(8); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    // the choice is remembered
+    await steer.tap(); await expect(steer).toHaveText('Tilt to steer'); await expect(pad('left')).toBeVisible(); expect(await pressed(page)).toMatchObject({ steer: 0 }); await held(page, 40, 30); expect(await pressed(page)).toMatchObject({ steer: 0 });
+    await page.reload(); await live(page); await page.locator('.landing').getByRole('link', { name: 'Start the lap' }).or(begin).first().waitFor(); await page.evaluate(() => (document.querySelector('#start [data-race="take"]') as HTMLElement).click()); await held(page, 40, 30); await expect(steer).toHaveText('Tilt to steer'); await expect(pad('left')).toBeVisible(); await steer.tap(); await held(page, 40, 30); await expect(pad('left')).toBeHidden(); expect(await pressed(page)).toMatchObject({ steer: 8 });
+    // away from the wheel nobody listens any more
+    await tell(page, null); await expect(page.locator('html')).not.toHaveAttribute('data-tilt'); await c.close();
+    await desk.goto('/#start'); await live(desk); await desk.keyboard.press('w'); await held(desk, 40, 30); expect(await pressed(desk)).toMatchObject({ steer: 0 }); await expect(desk.locator('.steer')).toBeHidden();
+  });
+  test('an iPhone is asked once, while a button is pressed, and a no leaves the arrows', async ({ browser }) => {
+    for (const said of ['granted', 'denied']) {
+      const { c, page, begin, pad } = await phoneAt(browser, (p) => p.addInitScript((said) => { (window as never as { asked: boolean[] }).asked = []; (DeviceOrientationEvent as never as { requestPermission(): Promise<string> }).requestPermission = async () => { (window as never as { asked: boolean[] }).asked.push(navigator.userActivation.isActive); return said; }; }, said)), asked = () => page.evaluate(() => (window as never as { asked: boolean[] }).asked);
+      expect(await asked()).toEqual([]); await begin.tap(); await expect.poll(asked).toEqual([true]);
+      await expect(page.locator('.steer')).toBeHidden(); await expect(pad('left')).toBeVisible(); // nothing has come from the phone yet, and after a no nothing ever does
+      if (said === 'granted') { await held(page, 40, 30); await expect(page.locator('.steer')).toHaveText('Use arrows'); await expect(pad('left')).toBeHidden(); expect(await pressed(page)).toMatchObject({ steer: 8 }); } 
+      await tell(page, null); await begin.tap(); await expect(page.locator('.hud')).toBeVisible(); expect(await asked()).toEqual([true]); await c.close();
+    }
+  });
   test('touch pedals work together, and everything fits', async ({ browser }) => {
     const c = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Drive yourself' }).tap();
     const spot = async (k: string) => { const b = (await page.locator(`[data-pad="${k}"]`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, cdp = await c.newCDPSession(page), go = await spot('gas'), left = await spot('left');
@@ -560,11 +586,11 @@ test.describe('at the wheel', () => {
   test('what can be opened stands beside the speed on a phone, clear of the car and of everything else', async ({ browser }) => {
     const c = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await c.newPage(); await lapMode(page); await fake(page); await page.goto('/#start'); await live(page); await page.locator('#start').getByRole('button', { name: 'Drive yourself' }).tap();
     await page.addStyleTag({ content: '.nearby > * { transition: none !important; }' });
-    for (const [width, height] of [[320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [844, 390]] as const) for (const [near, kmh, limiter] of [['serving-labs', 207, false], ['cifar-diffusion', 207, false], ['cifar-diffusion', 0, false], [null, 80, true], ['about', 80, true], ['projects', 80, true], ['about', 0, false]] as const) {
-      await page.setViewportSize({ width, height }); await tell(page, { near, kmh, limiter, ahead: limiter, gear: 4 });
+    for (const tilts of [false, true]) for (const [width, height] of [[320, 568], [360, 740], [390, 844], [430, 932], [667, 375], [844, 390]] as const) for (const [near, kmh, limiter] of [['serving-labs', 207, false], ['cifar-diffusion', 207, false], ['cifar-diffusion', 0, false], [null, 80, true], ['about', 80, true], ['projects', 80, true], ['about', 0, false]] as const) {
+      await page.setViewportSize({ width, height }); await tell(page, { near, kmh, limiter, ahead: limiter, gear: 4 }); if (tilts) await held(page, 40, 0); await expect(page.locator('html')).toHaveJSProperty('dataset.tilt', tilts ? '' : undefined);
       const found = await page.evaluate(() => {
         const text = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); }, seen = (q: string) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility());
-        const mine = seen('.nearby > *').map((e) => [e.textContent!, e.matches('a') ? e.getBoundingClientRect() : text(e)] as const), rest = [...seen('.speed > *').map((e) => [e.textContent!, text(e)] as const), ...seen('.pads button, .acts .btn, .mini').map((e) => [e.textContent || e.className, e.getBoundingClientRect()] as const)];
+        const mine = seen('.nearby > *').map((e) => [e.textContent!, e.matches('a') ? e.getBoundingClientRect() : text(e)] as const), rest = [...seen('.speed > *').map((e) => [e.textContent!, text(e)] as const), ...seen('.pads button, .steer, .acts .btn, .mini').map((e) => [e.textContent || e.className, e.getBoundingClientRect()] as const)];
         const over = mine.flatMap(([m, a]) => rest.filter(([, b]) => Math.min(a.right - b.left, b.right - a.left, a.bottom - b.top, b.bottom - a.top) > 0).map(([o]) => `${m} over ${o}`));
         return { many: mine.length, over, middle: innerHeight > innerWidth && mine.some(([, r]) => r.top < innerHeight * .6) };
       });

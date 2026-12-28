@@ -7,6 +7,7 @@ import { isGarage } from '../world/garages';
 import type { Garages } from './garage';
 import type { Lap } from './lap';
 import { sound } from './sound';
+import { createTilt } from './tilt';
 
 const KEYS: Record<string, 'gas' | 'brake' | 'left' | 'right'> = { KeyW: 'gas', KeyS: 'brake', KeyA: 'left', KeyD: 'right', ArrowUp: 'gas', ArrowDown: 'brake', ArrowLeft: 'left', ArrowRight: 'right', Space: 'brake' };
 const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
@@ -20,26 +21,30 @@ export function createRace(lap: Lap, garages: Garages) {
   let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null, driven: { sectors: number[]; than: Split | null } | null = null;
 
   function press() {
-    const on = (k: string) => [...down].some((d) => d === k || KEYS[d] === k), p: Pedals = { steer: 8 * (Number(on('right')) - Number(on('left'))), gas: on('gas'), brake: on('brake') };
+    const on = (k: string) => [...down].some((d) => d === k || KEYS[d] === k), p: Pedals = { steer: 8 * (Number(on('right')) - Number(on('left'))) || tilt.steer, gas: on('gas'), brake: on('brake') };
     lap.wheel?.press(p);
   }
+  const tilt = createTilt(one('[data-race="tilt"]', hud), press);
   /** Which button each thumb is on. */
   const thumbs = new Map<number, HTMLElement>();
   const let_go = () => { down.clear(); thumbs.clear(); all('[data-pad]', hud).forEach((b) => b.classList.remove('on')); press(); };
 
   /** Takes the wheel, or remembers to as soon as the 3D is there. */
   function take(timed = false) {
-    shut(false);
+    shut(false); tilt.start();
     if (lap.wheel) { waiting = null; lap.wheel.take(timed); press(); } else if (moving()) waiting = timed ? 'timed' : 'take';
   }
   function timed() { shut(false); let_go(); result.hidden = true; shown ? lap.wheel?.timed() : take(true); }
   function leave() { lap.wheel?.leave(); }
 
+  /** How to drive is on screen for a moment, and then leaves the road alone. */
+  let how = 0; function tell_how() { clearTimeout(how); hud.classList.remove('settled'); how = window.setTimeout(() => hud.classList.add('settled'), 9000); }
+
   /** Called for every picture while driving, and with null when it ends. */
   function show(r: Report | null) {
     const before = shown; shown = r; sound.hear(r); if (r && !before) (document.activeElement as HTMLElement | null)?.blur(); garages.show(r);
-    if (!r) { hud.hidden = true; result.hidden = true; delete root.dataset.drive; one('main').inert = isOpen(); down.clear(); return; }
-    if (!before) { hud.hidden = false; one('main').inert = true; hud.classList.remove('settled'); setTimeout(() => hud.classList.add('settled'), 9000); press(); }
+    if (!r) { hud.hidden = true; result.hidden = true; delete root.dataset.drive; one('main').inert = isOpen(); down.clear(); tilt.stop(); return; }
+    if (!before) { hud.hidden = false; one('main').inert = true; tell_how(); press(); }
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r); else result.hidden = true; if (r.phase === 'lights') void store.listen(); }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; const project = !!r.near && !isGarage(r.near), hint = project ? r.kmh >= 9 : r.ahead && !r.near; park.hidden = !hint; if (hint) set(park, park.dataset[project ? 'project' : 'pits']!); lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
@@ -121,7 +126,7 @@ export function createRace(lap: Lap, garages: Garages) {
 
   document.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLElement>('[data-race]'); if (!b) return;
-    ({ take: () => take(), timed, sound: () => { sound.toggle(); heard(); }, board: () => openBoard(b), leave, free: () => { result.hidden = true; lap.wheel?.free(); b.blur(); }, shut: () => shut() } as Record<string, () => void>)[b.dataset.race!]?.();
+    ({ take: () => take(), timed, sound: () => { sound.toggle(); heard(); }, tilt: () => { let_go(); tilt.toggle(); tell_how(); }, board: () => openBoard(b), leave, free: () => { result.hidden = true; lap.wheel?.free(); b.blur(); }, shut: () => shut() } as Record<string, () => void>)[b.dataset.race!]?.();
     if (b.dataset.race !== 'board' && b.dataset.race !== 'shut') b.blur();
   });
   // A thumb presses the nearest button of its side: it may land beside one, slide to the other and wander off, and the car still does as it is told

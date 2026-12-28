@@ -20,9 +20,10 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     {GARAGES.map((g) => <a class="btn full" href={url(`pit-lane/#${g}`)} data-read="pit-lane" data-part={g} data-near={g} hidden>{`Go into the ${{ about: 'About me', music: 'music', projects: 'projects' }[g]} garage`} <kbd>E</kbd></a>)}
     <p class="park" data-pits="Stop at a garage to go in" data-project="or stop beside it to see the picture" hidden></p>
   </div>
+  <button class="btn steer" type="button" data-race="tilt" hidden></button>
   <div class="pads" aria-hidden="true">
     {[['left', 'M15 4L7 12l8 8'], ['right', 'M9 4l8 8-8 8']].map(([k, d]) => <button type="button" tabindex="-1" data-pad={k}><svg viewBox="0 0 24 24"><path d={d} /></svg></button>)}
-    <span></span>
+    <span class="lean">Tilt your phone to steer</span>
     <button type="button" tabindex="-1" data-pad="brake">Brake</button><button type="button" tabindex="-1" data-pad="gas" class="go">Go</button>
   </div>
   <section class="result" aria-labelledby="result-time" hidden>

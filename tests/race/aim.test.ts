@@ -23,6 +23,7 @@ describe('help at the wheel', () => {
   it('keeps a careful newcomer off the walls, who used to go from one to the other', () => { expect(before.walls).toBeGreaterThan(20); expect(now.walls).toBeLessThan(4); expect(now.ms).toBeLessThan(before.ms * .75); });
   it('does not drive for anybody: with no hands at the wheel the corners end in the wall', () => { expect(lap(novice(false)).walls).toBeGreaterThan(8); });
   it('costs a good driver nothing', () => { for (const skill of [{ late: 8, brave: 1.15 }, { late: 12, brave: 1 }, { late: 14, brave: .85 }]) expect(lap(pilot(skill)).ms).toBeLessThan(lap(pilot(skill), true).ms + 60); });
+  it('is as kind to a newcomer who tilts the phone, whether they do it a little or a lot, with quiet hands or not', () => { for (const tilts of [{ strong: 12, shake: 1 }, { strong: 20, shake: 3 }, { strong: 30, shake: 3 }]) { const l = lap(novice(true, tilts)); expect(l.walls).toBeLessThan(4); expect(l.ms).toBeLessThan(now.ms * 1.08); expect(replay(l.tape)).toBe(l.ms); } });
   it('straightens the car after a short press, and does not turn it further than a lane change while a key is held', () => {
     for (const side of [-8, 8]) {
       const c = rolling(); let most = 0; for (let n = 0; n < 18; n++) step(c, { steer: aim(c, side), gas: true, brake: false }); for (let n = 0; n < 100; n++) { step(c, { steer: aim(c, 0), gas: true, brake: false }); }
