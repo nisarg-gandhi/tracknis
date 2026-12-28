@@ -22,7 +22,7 @@ export function scrollAt(p: number, tops: number[]): number {
 }
 
 /** `d` is how many screens the page is past a stop. Text is clear while the car waits and gone once it is well away. */
-export const textOpacity = (d: number) => (d < 0 ? clamp(1 - (-d - 0.08) / 0.32) : clamp(1 - (d - 0.38) / 0.27));
+export const textOpacity = (d: number) => (d < 0 ? clamp(1 - (-d - 0.08) / 0.32) : clamp(1 - (d - 0.1) / 0.27));
 
 /** Without the 3D, the outline waits at each stop and moves while the text is away. */
 export function settle(p: number): number {

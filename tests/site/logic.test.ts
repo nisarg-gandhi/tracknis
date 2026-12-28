@@ -45,7 +45,7 @@ describe('scroll arithmetic', () => {
     for (const y of [0, 100, 2345, 8000]) expect(scrollAt(progressAt(y, tops), tops)).toBeCloseTo(y);
   });
   it('keeps text clear while the car waits and gone while it drives', () => {
-    expect([0, HOLD, 0.7, -0.05, -0.45].map((d) => Math.round(textOpacity(d) * 1000) / 1000)).toEqual([1, 1, 0, 1, 0]);
+    expect([0, HOLD, 0.4, -0.05, -0.45].map((d) => Math.round(textOpacity(d) * 1000) / 1000)).toEqual([1, 1, 0, 1, 0]);
   });
   it('rests at stops and reaches the next one', () => { expect([2, 2.2, 2.9, 5].map(settle)).toEqual([2, 2, 3, 5]); });
   it('has none of the lap driven at the start and all of it at the finish', () => {

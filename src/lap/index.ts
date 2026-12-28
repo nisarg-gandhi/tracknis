@@ -8,11 +8,12 @@ import type { Pedals } from '../race/car';
 import { Wheel, type Report } from '../race/wheel';
 import { beside as at, lane, near0, ss } from '../world/circuit';
 import { GARAGES, mark, room, type Garage } from '../world/garages';
-import { AT, HOLD, LANDING, SECONDS, mapped, run as placeOn, share } from '../world/drive';
+import { AT, A_SCREEN, HOLD, LANDING, SECONDS, mapped, run as placeOn, share } from '../world/drive';
 import type { Baked } from '../world/kit';
 import { signs } from '../world/signs';
 import type { Plan } from '../world/trackside';
 import { follow, placeOnPage, startFollow } from './progress';
+import { Pull, type Hand, type Sheet } from './pull';
 import { Governor, PHONE_STEPS, STEPS } from './quality';
 
 /** The landing page, while it is in the picture: how clear its words are, and whether the visitor takes the wheel as soon as the camera is behind the car. */
@@ -33,6 +34,8 @@ export interface LapOptions { canvas: HTMLCanvasElement; stops: HTMLElement[]; n
   /** Where the visitor is when the live picture appears, if not where the page is. -1 is the landing page. */
   from?: number }
 
+/** Pixels of the page for one pixel of a finger. */
+const DRAG = 1.5;
 const layoutNow = (): Layout => (innerHeight > innerWidth ? 'tall' : 'wide');
 /** Hands work to a worker, away from the page's own thread. */
 const ask = <A>(worker: Worker, message: unknown, move: Transferable[], signal: AbortSignal) => new Promise<A>((ok, no) => { worker.onmessage = e => ok(e.data); worker.onerror = e => no(new Error(e.message || 'worker')); signal.addEventListener('abort', () => no(signal.reason)); worker.postMessage(message, move); }).finally(() => worker.terminate());
@@ -53,8 +56,11 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('context'); }, { signal });
 
   let tops: number[] = [], hold = 0, target = 0;
-  const measure = () => { tops = o.stops.map(s => s.offsetTop); hold = HOLD * innerHeight; read(); };
-  const read = () => { target = placeOnPage(tops, hold, LANDING.hold * innerHeight, scrollY); };
+  /** Moves the page while the visitor scrolls. `put`: where it was last put. Anything else that moves it, a link or the bar at the side, ends that. */
+  const pull = new Pull(); let put = -1; const place = (y: number) => placeOnPage(tops, hold, LANDING.hold * innerHeight, y), sheet = (): Sheet => ({ tops, hold, wait: LANDING.hold * innerHeight, second: innerHeight / A_SCREEN });
+  const read = () => { if (pull.on && Math.abs(scrollY - put) < 2) return; pull.on = false; target = place(scrollY); };
+  const haul = (now: number) => { pull.rest(f, sheet(), now); if (!pull.on) return; if (place(pull.y) !== target || Math.abs(pull.y - put) > .5) { scrollTo({ top: pull.y, behavior: 'instant' }); put = scrollY; } target = place(pull.y); };
+  const measure = () => { tops = o.stops.map(s => s.offsetTop); hold = HOLD * innerHeight; pull.on = false; read(); };
   const fit = () => { stage.resize(innerWidth, canvas.clientHeight || innerHeight, devicePixelRatio); };
 
   measure(); let f = startFollow(target), shown = '', raf = 0, last = 0, clock = 0, paused = false;
@@ -131,7 +137,7 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
       if (way.down >= 1) way = null;
       if (!loaded) { try { picture(1); } catch (e) { console.error(e); fail('error'); } return; }
     }
-    const to = way && f.phase !== 'out' ? -1 : aim(); f = follow(f, to, dt, pace(to));
+    haul(now / 1000); const to = way && f.phase !== 'out' ? -1 : aim(); f = follow(f, to, dt, pace(to), pull.on); pull.see(f.pos, now / 1000);
     if (after && target !== 0) after = null; else if (after && f.pos > -.14) { const then = after; after = null; f = startFollow(0); then(); } // close enough: from here the camera glides behind the car by itself
     push += ((ptr.w ? 1 : 0) - push) * Math.min(1, dt * 5); ptr.z = push; tell();
     if (!smooth(ms)) return; try { picture(f.fade * veil); } catch (e) { console.error(e); fail('error'); }
@@ -163,6 +169,23 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   } catch (e) { off.abort(); stop(); stage.dispose(); throw e; }
 
   addEventListener('scroll', read, { passive: true, signal });
+  // Scrolling, by wheel, finger or key, goes through here while the car follows the page. A page that has been zoomed into, and the list of songs, scroll as usual
+  const ours = (e: Event) => !wheel && !paused && !(e.target as Element | null)?.closest?.('.tunes') && (window.visualViewport?.scale ?? 1) < 1.01;
+  const by = (d: number, hand: Hand) => { if (d && f.phase !== 'out' && !cut) pull.by(d, hand, scrollY, f.pos, sheet(), performance.now() / 1000); };
+  addEventListener('wheel', e => { const lines = e.deltaMode; if (!ours(e) || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); by(e.deltaY * (lines === 1 ? 100 / 3 : lines === 2 ? innerHeight : 1), 'push'); }, { passive: false, signal });
+  addEventListener('keydown', e => {
+    const way = ({ ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 } as Record<string, number>)[e.key]; if (!way || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || !ours(e) || e.key === ' ' && (e.target as Element).closest?.('a, button, input')) return;
+    e.preventDefault(); e.key.startsWith('Arrow') ? by(way * 100, 'push') : by(way * innerHeight * .9, 'stretch');
+  }, { signal });
+  let finger: { x: number; y: number; drags: boolean } | null = null; const lift = () => { finger = null; pull.touch(false, performance.now() / 1000); };
+  addEventListener('touchstart', e => { lift(); if (e.touches.length > 1 || !ours(e)) return; const { clientX: x, clientY: y } = e.touches[0]!; finger = { x, y, drags: false }; pull.touch(true, performance.now() / 1000); }, { passive: true, signal });
+  addEventListener('touchmove', e => {
+    if (!finger) return; const { clientX: x, clientY: y } = e.touches[0]!, d = finger.y - y;
+    // sideways, or down at the very top to load the page again: that is for the browser
+    if (!finger.drags && (!e.cancelable || Math.abs(x - finger.x) > Math.abs(d) || d < 0 && scrollY < 1)) { lift(); return; }
+    e.preventDefault(); finger = { x, y, drags: true }; by(d * DRAG, 'drag');
+  }, { passive: false, signal });
+  for (const end of ['touchend', 'touchcancel']) addEventListener(end, lift, { passive: true, signal });
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : run()), { signal });
   addEventListener('ui:overlay', e => ((e as CustomEvent<{ open: boolean }>).detail.open ? handle.pause() : handle.resume()), { signal });
   if (!phone) {
@@ -187,6 +210,6 @@ export async function mountLap(o: LapOptions): Promise<LapHandle> {
   loaded = true; last = 0; gov.rest(); shown = ''; if (way && target > -.5) { way = null; f = startFollow(target); } picture(1); tell(); run(); if (layoutNow() !== layout) turned();
   // what the driver sees in the garages comes last: nobody needs it before they are in one
   void Promise.all([whole, load(base + 'lap/seat.bin', signal)]).then(([b, near]) => carDots(b, phone ? 120000 : 210000, signal, near)).then(d => { if (!signal.aborted) stage.setSeat(d); }).catch(() => {});
-  if (import.meta.env.PUBLIC_LAB) Object.assign(window, { lab: { stage, stop, hands, room, Wheel, wheel: () => wheel, left: (g: number) => mark(g) - near0(wheel!.car.s), aim: () => { const c = wheel!.car, [x, z] = at(c.s + 6, lane(c.s + 6, true)), a = Math.atan2(z - c.z, x - c.x) - c.a; return Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 3)); }, seconds: SECONDS, jump: (i: number) => { scrollTo(0, i < 0 ? 0 : tops[i]!); read(); f = startFollow(i); way = null; } } }); // only for tools/capture.mjs
+  if (import.meta.env.PUBLIC_LAB) Object.assign(window, { lab: { stage, stop, hands, room, Wheel, wheel: () => wheel, left: (g: number) => mark(g) - near0(wheel!.car.s), aim: () => { const c = wheel!.car, [x, z] = at(c.s + 6, lane(c.s + 6, true)), a = Math.atan2(z - c.z, x - c.x) - c.a; return Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 3)); }, seconds: SECONDS, pos: () => f.pos, jump: (i: number) => { scrollTo(0, i < 0 ? 0 : tops[i]!); read(); f = startFollow(i); way = null; } } }); // only for tools/capture.mjs
   return handle;
 }

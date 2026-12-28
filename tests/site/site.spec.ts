@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import { dayOf } from '../../src/race/board';
 import { RULES } from '../../src/race/car';
-import { LANDING, SCREENS } from '../../src/world/drive';
+import { HOLD, LANDING, SCREENS } from '../../src/world/drive';
 import { quiet } from './youtube';
 
 const PAGES = ['/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/pit-lane/', '/404.html'];
@@ -79,10 +79,10 @@ test.describe('the lap', () => {
     const title = page.locator('#serving-labs h2');
     await page.evaluate((y) => scrollTo(0, y), y0);
     const y = (await title.boundingBox())!.y;
-    await page.evaluate((y) => scrollTo(0, y), y0 + .35 * h);
+    await page.evaluate((y) => scrollTo(0, y), y0 + HOLD * h);
     expect((await title.boundingBox())!.y).toBeCloseTo(y, 0);
     await expect(page.locator('#serving-labs .pin')).toHaveCSS('opacity', '1');
-    await page.evaluate((y) => scrollTo(0, y), y0 + .7 * h);
+    await page.evaluate((y) => scrollTo(0, y), y0 + .4 * h);
     await expect(page.locator('#serving-labs .pin')).toHaveCSS('opacity', '0');
   });
 
