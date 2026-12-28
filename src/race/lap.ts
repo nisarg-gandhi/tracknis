@@ -21,6 +21,8 @@ export class TimedLap {
   get over() { return this.ms !== null || this.steps >= LONGEST; }
   /** Time so far. */
   get running() { return this.ms ?? Math.floor(this.steps * STEP_S * 1000); }
+  /** From the lights going out to the first press of Go, in thousandths, or null while there has been none. It is part of the lap time. */
+  get reaction() { let n = 0; for (let i = 0; i < this.tape.length; i += 2) { if (this.tape[i]! & 32) return Math.round(n * STEP_S * 1000); n += this.tape[i + 1]!; } return null; }
   go(p: Pedals = REST) {
     if (this.over) return;
     const n = code(p), last = this.tape.length - 2; if (last >= 0 && this.tape[last] === n) this.tape[last + 1]!++; else this.tape.push(n, 1);

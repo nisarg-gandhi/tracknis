@@ -305,7 +305,7 @@ test.describe('at the wheel', () => {
     w.calls = calls;
     w.testLap = async () => ({ mountLap: async (o: { onWheel(r: object | null): void; onStop(id: string): void; from?: number }) => {
       w.from = o.from; w.stop = o.onStop;
-      w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, gear: 1, sectors: [], ...report, ...r }));
+      w.tell = (r: object | null) => o.onWheel(r === null ? null : (report = { phase: 'free', kmh: 0, ms: 0, lights: 0, near: null, limiter: false, gear: 1, sectors: [], early: false, reaction: null, ...report, ...r }));
       const say = (name: string, r?: object | null) => (a?: unknown) => { calls.push(a === undefined ? name : `${name} ${a}`); if (r !== undefined) (w.tell as (r: object | null) => void)(r); };
       return { goTo: say('goTo'), pause() {}, resume() {}, destroy() {}, wheel: { take: (timed?: boolean) => say(timed ? 'take timed' : 'take', { phase: timed ? 'lights' : 'free' })(), press: (p: unknown) => { w.pressed = p; }, timed: say('timed', { phase: 'lights' }), free: say('free', { phase: 'free' }), reset: say('reset'), leave: say('leave', null), out: say('out', { phase: 'free', garage: null }), box: (id: string) => { calls.push(`box ${id}`); }, tape: () => [40, 5] } };
     } });
@@ -507,6 +507,19 @@ test.describe('at the wheel', () => {
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.reload(); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); answer = good(37000, 'GAN'); await lap(37000); await expect(said).toHaveText('You are 1st today.'); await expect(box).toBeHidden(); expect(sent.at(-1)!.code).toBe('GAN');
+  });
+  test('a false start is called out, and the reaction time shows after the start and with the result', async ({ browser }) => {
+    const { c, page, begin } = await phoneAt(browser); await page.route('**/api/laps/', (r) => r.fulfill({ json: { laps: [] } })); await begin.tap(); await held(page, 40, 0); await page.locator('.acts').getByRole('button', { name: /lap/ }).first().tap(); const wait = page.locator('.wait'), react = page.locator('.react');
+    await tell(page, { phase: 'lights', lights: 3 }); await expect(wait).toHaveText('Go when the lights go out'); await tell(page, { lights: 0, early: true }); await expect(wait).toHaveText('False start. Let go and wait for the lights.');
+    /** What lies over something else at the top of the screen. */
+    const over = () => page.evaluate(() => { const e = [...document.querySelectorAll('.lamps, .wait, .clock, .thirds, .react.on, .steer, .mini .track, .deck, .acts .btn, .speed')].filter((x) => x.checkVisibility({ visibilityProperty: true })).map((x) => [x.getAttribute('class'), x.getBoundingClientRect()] as const); return e.flatMap(([n, a], i) => e.slice(i + 1).filter(([, b]) => Math.min(a.right - b.left, b.right - a.left, a.bottom - b.top, b.bottom - a.top) > 1).map(([m]) => `${n} over ${m}`)).concat(e.filter(([, r]) => r.left < 0 || r.right > innerWidth).map(([n]) => `${n} outside`)); });
+    const sizes = [[390, 844], [360, 740], [320, 568], [430, 932], [844, 390], [667, 375]] as const;
+    for (const [width, height] of sizes) { await page.setViewportSize({ width, height }); expect(await over(), `false start at ${width} x ${height}`).toEqual([]); }
+    await tell(page, { phase: 'timed', early: false, ms: 100 }); await expect(react).not.toHaveClass(/on/); await tell(page, { ms: 400, reaction: 234 }); await expect(react).toHaveText('Reaction 0.23 s'); await expect(react).toHaveClass(/on/);
+    for (const [width, height] of sizes) { await page.setViewportSize({ width, height }); expect(await over(), `after the start at ${width} x ${height}`).toEqual([]); }
+    await tell(page, { ms: 6000 }); await expect(react).not.toHaveClass(/on/); await tell(page, { phase: 'done', ms: 41203 }); await expect(page.locator('.took')).toHaveText('Reaction 0.23 s');
+    for (const [width, height] of sizes) { await page.setViewportSize({ width, height }); expect(await page.locator('.final').evaluate((e) => { const [a, b] = [...e.children].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect(); }); return a!.right <= b!.left && b!.right <= e.getBoundingClientRect().right + 1 && a!.height < 100; }), `result at ${width} x ${height}`).toBe(true); }
+    await c.close();
   });
   test('a new day starts with nothing, also for someone who was here before, and their first lap goes on the board by itself', async ({ page }) => {
     const sent: { code: string }[] = [], today = dayOf(Date.now()); let ms = 45000;

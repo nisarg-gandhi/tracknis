@@ -200,6 +200,7 @@ html:not([data-drive='free']) .if-free, html[data-drive='free'] .if-timed { disp
 html[data-drive='timed'] .clock, html[data-drive='lights'] .wait { display: block; }
 html[data-drive='lights'] .lamps { display: flex; gap: 12px; padding: 12px 16px; background: #000c; border: 1px solid var(--line); border-radius: 30px; }
 .wait { color: var(--ink); padding: 6px 16px; background: #000c; border-radius: 20px; }
+html[data-drive='timed'] .react { display: block; opacity: 0; color: var(--ink); padding: 3px 12px; background: #000b; border-radius: 16px; transition: opacity .6s; &.on { opacity: 1; } }
 .lamps i { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #5b5850; background: #0a0a0a; }
 .lamps i.on { background: var(--red); border-color: var(--red); }
 /* the three sectors: a bar each. Purple is the fastest of everyone today. Otherwise green or yellow, and white without a lap to compare with */
@@ -219,6 +220,7 @@ html[data-drive='timed'] .thirds { display: flex; gap: 6px; }
 .pads { display: none; } .steer { position: absolute; }
 .result { position: absolute; left: var(--edge); top: 112px; width: min(440px, 100vw - 2 * var(--edge)); max-height: calc(100svh - 240px); overflow: auto; padding: 28px 30px; background: #070707f2; border: 1px solid var(--line); border-radius: 18px; animation: appear .3s; }
 .result h2 { font-size: 62px; line-height: 1; font-variant-numeric: lining-nums; }
+.final { display: flex; justify-content: space-between; align-items: end; gap: 12px; } .took { color: var(--lead); font-size: 15px; line-height: 1.35; text-align: right; padding-bottom: 5px; } .took b { display: block; color: var(--ink); font-weight: 500; white-space: nowrap; }
 .versus { margin: 10px 0 18px; color: var(--lead); }
 .sectors { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 18px; padding: 0; } .sectors:empty { display: none; }
 .sectors li { display: grid; border-top: 4px solid var(--is, #55524b); padding-top: 8px; line-height: 1.4; } .sectors span { font-size: 14px; color: var(--soft); } .sectors i { font-style: normal; font-size: 15px; } .sectors :not([data-is='set']) > i { color: var(--is); }
@@ -532,7 +534,8 @@ th:first-child { text-align: left; padding-left: 0; }
 }
 @media (orientation: portrait) {
   html[data-drive] .mini { top: 72px; bottom: auto; right: 4px; width: 118px; } .steer { top: 150px; right: 12px; } html[data-tuned] .steer { top: 202px; }
-  html[data-drive] .clock-box { left: 20px; translate: none; justify-items: start; text-align: left; }
+  html[data-drive] .clock-box { left: 20px; translate: none; justify-items: start; text-align: left; } .wait { max-width: 212px; text-wrap: balance; } .react { margin-left: -12px; }
+  @media (max-width: 359px) { html[data-drive='lights'] { .steer { visibility: hidden; } .lamps { gap: 10px; } } .lamps i { width: 22px; height: 22px; } }
 }
 /* The song that plays: a row of its own under the header where there is no room in it */
 @media (max-width: 999px) and (orientation: portrait) { html[data-tuned] .deck { position: fixed; left: 12px; top: 68px; max-width: calc(100vw - 24px); margin: 0; background: #000b; } html[data-tuned] .bar > .name { margin-right: auto; } html[data-tuned] .tunes { left: 12px; top: 124px; max-height: min(520px, 100svh - 140px); } }
@@ -543,7 +546,7 @@ th:first-child { text-align: left; padding-left: 0; }
 @media (max-width: 899px) and (orientation: portrait) { html[data-drive] { .clock-box { top: 128px; } &[data-tuned] .mini { top: 124px; } } }
 @media (max-width: 699px) { .screen kbd { display: none; } }
 @media (max-width: 374px) { .rows li, .rows .you { grid-template-columns: 2.5em 1fr 4.4em; } .rows li > :nth-child(3) { display: none; } }
-@media (max-width: 359px) { .screen h2 { font-size: 24px; } .screen-top { gap: 8px; padding-inline: 14px; } .screen-top .btn { padding: 0 12px; } [data-screen='projects'] .far { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 359px) { .result h2 { font-size: 40px; } .took { padding-bottom: 0; } .screen h2 { font-size: 24px; } .screen-top { gap: 8px; padding-inline: 14px; } .screen-top .btn { padding: 0 12px; } [data-screen='projects'] .far { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* A phone on its side */
 @media (max-height: 500px) and (orientation: landscape) {
   .screen { --top: 14px; z-index: 21; inset: var(--top) var(--edge) auto auto; width: 48vw; max-height: calc(100svh - 28px); } .screen h2 { font-size: 28px; white-space: nowrap; } .screen-top { padding: 10px 18px; } .screen-top .btn { height: 44px; padding: 0 16px; font-size: 15px; } .screen-in { padding: 14px 18px 18px; } .others { padding: 0 18px; gap: 0 18px; font-size: 15px; } .others span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

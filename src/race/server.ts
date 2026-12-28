@@ -49,6 +49,7 @@ export async function handle(request: Request, store: Store, who: string, where 
   if (typeof sent.driver !== 'string' || !/^[0-9a-f-]{36}$/.test(sent.driver)) return no(400, 'driver');
   if (!goodCode(sent.code)) return no(400, 'code');
   const lap = again(sent.tape); if (!lap) return no(422, 'lap'); const ms = lap.ms!;
+  if (lap.reaction === 0) return no(409, 'rules'); // from a page from before false starts, where Go could be held all along
   const best = Math.min((await store.best(sent.driver, day)) ?? ms, ms);
   const country = /^[A-Z]{2}$/.test(where) && where !== 'XX' ? where : ''; // XX: not known
   await store.put(sent.driver, sent.code, country, day, best); await store.split(sent.driver, sent.code, country, day, sectors(lap.ends));

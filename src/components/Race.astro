@@ -12,7 +12,7 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     <button class="btn" type="button" data-race="board"><span>Fastest<span class="roomy"> laps</span></span> <kbd>L</kbd></button>
     <button class="btn" type="button" data-race="leave"><span>Leave<span class="wide-only"> the car</span></span> <kbd>Esc</kbd></button>
   </div>
-  <div class="clock-box" aria-hidden="true"><p class="lamps"><i></i><i></i><i></i><i></i><i></i></p><p class="wait">Go when the lights go out</p><p class="clock">0:00.0</p><p class="thirds"><i></i><i></i><i></i></p></div>
+  <div class="clock-box" aria-hidden="true"><p class="lamps"><i></i><i></i><i></i><i></i><i></i></p><p class="wait" data-early="False start. Let go and wait for the lights.">Go when the lights go out</p><p class="clock">0:00.0</p><p class="thirds"><i></i><i></i><i></i></p><p class="react"></p></div>
   <p class="speed" aria-hidden="true"><b>0</b><span>km/h</span><i class="gear">Gear 1</i><em hidden>Pit limiter on</em></p>
   <p class="howto"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>or arrows to drive</span><span><kbd>R</kbd>back on the road</span></p>
   <div class="nearby">
@@ -27,7 +27,7 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     <button type="button" tabindex="-1" data-pad="brake">Brake</button><button type="button" tabindex="-1" data-pad="gas" class="go">Go</button>
   </div>
   <section class="result" aria-labelledby="result-time" hidden>
-    <h2 id="result-time" tabindex="-1"></h2>
+    <div class="final"><h2 id="result-time" tabindex="-1"></h2><p class="took" hidden>Reaction <b></b></p></div>
     <p class="versus"></p>
     <ol class="sectors"></ol>
     <form class="sign" novalidate>

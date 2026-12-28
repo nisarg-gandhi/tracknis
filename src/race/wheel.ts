@@ -19,6 +19,10 @@ export interface Report {
   sectors: number[];
   /** Red lights that are on, 0 to 5. */
   lights: number;
+  /** Go was pressed before the lights went out: they begin again. */
+  early: boolean;
+  /** Time from the lights to the first press of Go in this lap, in thousandths. */
+  reaction: number | null;
   /** The project beside the car. In the pit lane: the garage in whose box the car is. */
   near: string | null;
   /** In the pit lane, with a garage still to come. */
@@ -32,16 +36,20 @@ export interface Report {
   gas: boolean; hit: number; kerb: number; slide: number; /** The engine has been switched off. */ silent: boolean;
 }
 const LIGHT = .55, READY = .9;
+/** After a false start it takes this much longer until the lights come on again. */
+const AGAIN = .9;
 /** The help at the wheel looks again after this many steps, thirty times a second: the tape of a lap stays short. */
 const LOOK = 4;
 
 export class Wheel {
   car: Car; phase: Phase = 'free'; press: Pedals = REST; lap: TimedLap | null = null; /** The visit to a garage, while there is one. */ stay: Stay | null = null;
-  private was: Car; private left = 0; private trip = 0; private hit = 0; private wait = 0; private out = 0; private gear = 1; private held = 0; private spun = 0; private asked = 0; private steer = 0; private look = 0;
+  private early = false; private was: Car; private left = 0; private trip = 0; private hit = 0; private wait = 0; private out = 0; private gear = 1; private held = 0; private spun = 0; private asked = 0; private steer = 0; private look = 0;
   constructor(s: number, pit: boolean, private chance = Math.random) { this.car = park(s, pit); this.was = { ...this.car }; }
   private place(c: Car) { this.stay = null; if (this.phase === 'pit') this.phase = 'free'; this.gear = 1; this.car = c; this.was = { ...c }; this.left = 0; this.hit = 0; this.look = 0; }
   /** To the grid, for a lap against the clock. */
-  timed() { this.lap = null; this.phase = 'lights'; this.wait = 0; this.out = READY + 5 * LIGHT + .35 + this.chance() * .9; this.place(grid()); }
+  timed() { this.lap = null; this.phase = 'lights'; this.early = false; this.line(0); this.place(grid()); }
+  /** The lights begin. How long all five stay on is different every time, so nobody can count it out. */
+  private line(wait: number) { this.wait = wait; this.out = READY + 5 * LIGHT + .4 + this.chance() * 2; }
   free() { this.phase = 'free'; this.lap = null; }
   /** The garage in whose pit box the car is, or -1. */
   private get box() { return this.phase === 'free' ? boxAt(this.car.s, this.car.off) : -1; }
@@ -59,7 +67,13 @@ export class Wheel {
   }
   advance(dt: number) {
     this.hit *= Math.exp(-dt * 12);
-    if (this.phase === 'lights') { this.wait += dt; if (this.wait < this.out) return; this.lap = new TimedLap(); this.car = this.lap.car; this.phase = 'timed'; this.left = 0; dt = Math.min(dt, this.wait - this.out); }
+    if (this.phase === 'lights') {
+      // as long as Go is held after a false start, nothing begins
+      if (this.press.gas && (this.early || this.wait >= READY)) { this.early = true; this.line(-AGAIN); }
+      this.wait += dt; if (this.early && this.wait >= READY) this.early = false; if (this.wait < this.out) return;
+      // at least one step before anybody can press: a lap that begins with Go down never came from here
+      this.lap = new TimedLap(); this.car = this.lap.car; this.phase = 'timed'; this.left = 0; dt = Math.max(STEP_S, Math.min(dt, this.wait - this.out));
+    }
     if (this.stay) { this.visit(this.stay, dt); return; }
     this.left += dt;
     while (this.left >= STEP_S) {
@@ -83,7 +97,7 @@ export class Wheel {
   report(): Report {
     const c = this.car, s = near0(c.s), stay = this.stay; let near: string | null = null;
     if (this.phase === 'free') { if (inPit(c)) near = GARAGES[this.box] ?? null; else for (const [id, at] of Object.entries(STAGE)) { const d = near0(s - at + LENGTH); if (d > -50 && d < 34) near = id; } }
-    return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, sectors: sectors(this.lap?.ends ?? []), lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, near, ahead: this.phase === 'free' && inPit(c) && s < mark(GARAGES.length - 1), garage: stay && { id: GARAGES[stay.garage]!, part: stay.part, inside: stay.part === 'still' }, limiter: c.limiter, gear: this.gear,
+    return { phase: this.phase, kmh: Math.round(Math.abs(c.v) * 3.6), ms: this.lap?.running ?? 0, sectors: sectors(this.lap?.ends ?? []), lights: this.phase === 'lights' ? Math.min(5, Math.max(0, Math.floor((this.wait - READY) / LIGHT) + 1)) : 0, early: this.phase === 'lights' && this.early, reaction: this.lap?.reaction ?? null, near, ahead: this.phase === 'free' && inPit(c) && s < mark(GARAGES.length - 1), garage: stay && { id: GARAGES[stay.garage]!, part: stay.part, inside: stay.part === 'still' }, limiter: c.limiter, gear: this.gear,
       silent: stay?.part === 'still', gas: stay ? stay.part === 'out' || stay.part === 'fire' && stay.t > .3 : this.phase !== 'done' && this.press.gas, hit: this.hit, kerb: onKerb(c.s, c.off) * Math.min(1, Math.abs(c.v) / 30), slide: Math.max(0, Math.min(1, (Math.abs(c.vz * Math.cos(c.a) - c.vx * Math.sin(c.a)) - 2.1) / 1.6)) };
   }
 }

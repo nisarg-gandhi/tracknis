@@ -16,7 +16,7 @@ const WHY: Record<string, string> = { code: 'Please pick three other letters.', 
 /** The visitor at the wheel: keys and touch, what is on screen, the timed lap and the board. */
 export function createRace(lap: Lap, garages: Garages) {
   const hud = one('.hud'), board = one('.board'), today = one('#board-today', board), tops = one('.tops', board), lists = { today: one('.today', board), result: one('.result .rows', hud) }, result = one('.result', hud), form = one<HTMLFormElement>('.sign', hud), field = one<HTMLInputElement>('#code', hud), swap = one('.swap', hud), store = times(hud.dataset.boardAt!);
-  const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), thirds = all('.thirds i', hud), parts = one('.sectors', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
+  const speed = one('.speed b', hud), limiter = one('.speed em', hud), gear = one('.gear', hud), park = one('.park', hud), time = one('.clock', hud), lamps = all('.lamps i', hud), wait = one('.wait', hud), start = wait.textContent!, react = one('.react', hud), took = one('.took', hud), thirds = all('.thirds i', hud), parts = one('.sectors', hud), near = all<HTMLAnchorElement>('[data-near]', hud);
   const down = new Set<string>(), ear = one('[data-race="sound"]', hud), heard = () => ear.setAttribute('aria-pressed', String(sound.on)); heard();
   let shown: Report | null = null, waiting: 'take' | 'timed' | null = null, opener: HTMLElement | null = null, tape: number[] | null = null, driven: { sectors: number[]; than: Split | null } | null = null;
 
@@ -48,6 +48,9 @@ export function createRace(lap: Lap, garages: Garages) {
     if (r.phase !== before?.phase) { root.dataset.drive = r.phase; if (r.phase === 'done') finished(r); else result.hidden = true; if (r.phase === 'lights') void store.listen(); }
     const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     set(speed, String(r.kmh)); set(time, clock(r.ms, r.phase === 'done' ? 3 : 1)); set(gear, r.gear ? `Gear ${r.gear}` : 'Reverse'); limiter.hidden = !r.limiter; const project = !!r.near && !isGarage(r.near), hint = project ? r.kmh >= 9 : r.ahead && !r.near; park.hidden = !hint; if (hint) set(park, park.dataset[project ? 'project' : 'pits']!); lamps.forEach((l, i) => l.classList.toggle('on', i < r.lights));
+    set(wait, r.early ? wait.dataset.early! : start);
+    // how quick the start was, for the first straight
+    if (r.reaction !== null) set(react, `Reaction ${secs(r.reaction)}`); react.classList.toggle('on', r.phase === 'timed' && r.reaction !== null && r.ms < r.reaction + 5000);
     if (r.phase === 'timed' && r.sectors.length !== before?.sectors.length || r.phase !== before?.phase) thirds.forEach((e, i) => judge(e, r.sectors[i]!, i));
     for (const a of near) a.hidden = a.dataset.near !== r.near;
   }
@@ -57,6 +60,8 @@ export function createRace(lap: Lap, garages: Garages) {
     const than = lap?.sectors[i]; if (ms === undefined) { delete e.dataset.is; return null; }
     e.dataset.is = store.purple(i, ms) ? 'best' : than === undefined ? 'set' : ms < than ? 'quick' : 'slow'; return than === undefined ? null : ms - than;
   }
+  /** As exact as a picture sixty times a second can be. */
+  const secs = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
   const short = (ms: number) => (ms < 60_000 ? (ms / 1000).toFixed(3) : clock(ms));
   /** The three sectors of the lap that has just been driven. */
   function tell() {
@@ -66,10 +71,10 @@ export function createRace(lap: Lap, garages: Garages) {
   /** The sectors in which nobody was quicker today, in words. */
   function purples() { const n = (driven?.sectors ?? []).flatMap((t, i) => (store.purple(i, t) ? [i + 1] : [])); return n.length ? `Fastest today in ${n.length === 3 ? 'all three sectors' : n.length === 2 ? `sectors ${n[0]} and ${n[1]}` : `sector ${n[0]}`}.` : ''; }
 
-  function finished({ ms, sectors }: Report) {
+  function finished({ ms, sectors, reaction }: Report) {
     const than = store.split; driven = { sectors, than }; tell();
     const best = store.add(ms, sectors), gap = best === null ? 0 : Math.abs(ms - best); tape = lap.wheel?.tape() ?? null; let_go();
-    one('#result-time').textContent = clock(ms);
+    one('#result-time').textContent = clock(ms); took.hidden = reaction === null; if (reaction !== null) one('b', took).textContent = secs(reaction);
     one('.versus', result).textContent = best === null ? 'Your first timed lap today.' : ms < best ? `Your best today, by ${(gap / 1000).toFixed(3)} seconds.` : gap ? `${(gap / 1000).toFixed(3)} seconds off your best today.` : 'Exactly your best time again.';
     // the letters are asked for once. From then on a better time goes to the board by itself
     const signed = store.signed, goes = store.shared && !!tape && (store.news(ms) || !!purples());
