@@ -11,7 +11,7 @@ import Landing from '../components/Landing.astro';
 import Screens from '../components/Screens.astro';
 import { GARAGES } from '../world/garages';
 import motion from '../ui/motion-early.js?raw';
-import { EMAIL, GARAGE_NAMES, GITHUB, INTRO, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, START_ALT, STUDY, TRACK_SOURCE, url } from '../data/site';
+import { EMAIL, GARAGE_NAMES, GITHUB, INTRO, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, START_ALT, TRACK_SOURCE, url } from '../data/site';
 import { SCREENS } from '../world/drive';
 const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
 const long = (i: number) => `--len:${SCREENS[i]}`;
@@ -60,7 +60,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, 
     <section data-stop="finish" id="finish">
       <div class="still" data-still><Still name="finish" alt="The whole lap seen from above at night, with the bay, the city and the moon behind it." sizes="100vw" lap /></div>
       <div class="run"><div class="pin">
-        <div class="text end-head if-lap" data-clear><h2>{STUDY}</h2></div>
+        <h2 class="sr if-lap">Contact</h2>
         <a class="again if-lap" href="#start" data-go="start" data-clear>Drive again <Icon name="again" /></a>
         <button class="again more-laps if-lap wide-only" type="button" data-race="timed" data-clear>Drive a timed lap</button>
         <div class="end w" data-clear>

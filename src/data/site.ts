@@ -13,11 +13,10 @@ export const SHARE = [1200, 630] as const;
 export const START_ALT = 'A Formula 1 car on a dark road at night, seen from behind, with a huge moon ahead.';
 export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a row of open garages under a lit roof.';
 
-/** One line on the landing page, and one at the finish that does not say the same again. */
+/** One line on the landing page. */
 export const TASTE = 'I like to build things. I’m interested in AI/ML.';
-export const STUDY = 'I study computer science at Nirma University.';
 /** What search engines and shared links show. */
-export const INTRO = `I’m ${NAME}. ${TASTE} ${STUDY}`;
+export const INTRO = `I’m ${NAME}. ${TASTE} I study computer science at Nirma University.`;
 
 /** The first garage in the pit lane: who I am and what I am interested in. */
 export const ABOUT = [
