@@ -163,7 +163,7 @@ html[data-motion='on'] {
   .hint { color: var(--ink); }
   .end-head { width: min(800px, 50vw); top: 94px; }
   .end-head::before { inset: -20px 20px -20px -30px; }
-  .end-head h2 { font-size: clamp(26px, 2.4vw, 38px); line-height: 1.14; }
+  .end-head h2 { font-size: clamp(26px, 2.4vw, 38px); line-height: 1.14; text-wrap: balance; }
   #finish .lead { margin: 14px 0 0; max-width: 640px; text-wrap: wrap; }
   .again { position: absolute; right: var(--edge); top: 62svh; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px; border: 1px solid; border-radius: 24px; background: #000; font-size: 16px; }
   .again:hover { background: var(--ink); color: #000; }

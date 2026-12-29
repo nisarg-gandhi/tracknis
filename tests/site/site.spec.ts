@@ -655,6 +655,9 @@ test.describe('at the wheel', () => {
 });
 
 test.describe('the landing page', () => {
+  test('the finish does not say again what the landing page has said', async ({ page }) => {
+    await lapMode(page); await page.goto('/'); await expect(page.locator('.end-head')).toHaveText('I study computer science at Nirma University.');
+  });
   /** A stand-in for the 3D that is there at once. */
   const quick = (page: Page) => page.addInitScript(() => { (window as never as Record<string, unknown>).testLap = async () => ({ mountLap: async (o: { onHigh(v: object | null): void }) => { (window as never as Record<string, unknown>).high = o.onHigh; return { goTo: (id: string) => scrollTo(0, id === 'landing' ? 0 : document.getElementById(id)!.offsetTop), pause() {}, resume() {}, destroy() {} }; } }); });
   const begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Drive the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));

@@ -11,14 +11,14 @@ import Landing from '../components/Landing.astro';
 import Screens from '../components/Screens.astro';
 import { GARAGES } from '../world/garages';
 import motion from '../ui/motion-early.js?raw';
-import { EMAIL, GARAGE_NAMES, GITHUB, HEADLINE, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, START_ALT, SUBLINE, TRACK_SOURCE, url } from '../data/site';
+import { EMAIL, GARAGE_NAMES, GITHUB, INTRO, LINKEDIN, MORE, NAME, PIT_ALT, PIT_LINE, RESUME, START_ALT, STUDY, TRACK_SOURCE, url } from '../data/site';
 import { SCREENS } from '../world/drive';
 const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
 const long = (i: number) => `--len:${SCREENS[i]}`;
 /** What is written and hung beside the track in the 3D. */
 const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, ...Object.fromEntries(work.map((p) => [p.id, p.data.title])) }, more: MORE.map((m) => m.name) };
 ---
-<Base description={`${HEADLINE} ${SUBLINE}`} image="start" alt={START_ALT} page="home">
+<Base description={INTRO} image="start" alt={START_ALT} page="home">
   <script is:inline slot="head" set:html={motion} />
   <Bar home music />
   <button class="mini" type="button" data-map-open aria-haspopup="dialog" aria-label="Open the track menu"><TrackLines /></button>
@@ -60,7 +60,7 @@ const signs = { names: { 'name': NAME, 'pit lane': 'Pit lane', ...GARAGE_NAMES, 
     <section data-stop="finish" id="finish">
       <div class="still" data-still><Still name="finish" alt="The whole lap seen from above at night, with the bay, the city and the moon behind it." sizes="100vw" lap /></div>
       <div class="run"><div class="pin">
-        <div class="text end-head if-lap" data-clear><h2>{HEADLINE}</h2><p class="lead">{SUBLINE}</p></div>
+        <div class="text end-head if-lap" data-clear><h2>{STUDY}</h2></div>
         <a class="again if-lap" href="#start" data-go="start" data-clear>Drive again <Icon name="again" /></a>
         <button class="again more-laps if-lap wide-only" type="button" data-race="timed" data-clear>Drive a timed lap</button>
         <div class="end w" data-clear>
