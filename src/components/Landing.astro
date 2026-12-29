@@ -1,7 +1,7 @@
 ---
-// The landing page: the car on the start line under the moon, and one button. What stands along the road is found by driving it.
+// The landing page: the car on the start line under the moon, who I am in one line, and two ways on. It says that there are projects, not which: that is found by driving, or on the projects page.
 import Still from './Still.astro';
-import { NAME, RESUME, url } from '../data/site';
+import { NAME, RESUME, TASTE, url } from '../data/site';
 import { LANDING } from '../world/drive';
 ---
 <section class="landing" id="landing" data-current style={`--len:${LANDING.screens}`}>
@@ -11,12 +11,13 @@ import { LANDING } from '../world/drive';
     </div>
     <div class="card">
       <h1>{NAME}</h1>
+      <p class="line">{TASTE} <span class="if-lap">Three of my projects are along this track.</span></p>
       <div class="row if-still">
-        <a class="btn full" href={url('pit-lane/#about')}>About me</a><a class="btn" href={RESUME}>Resume</a><a class="btn" href="#finish">Contact</a>
+        <a class="btn full" href={url('work/')}>See my projects</a><a class="btn" href={url('pit-lane/#about')}>About me</a><a class="btn" href={RESUME}>Resume</a><a class="btn" href="#finish">Contact</a>
         <button class="btn" type="button" data-motion-switch hidden>Turn motion on</button>
       </div>
-      <div class="if-lap">
-        <a class="btn full" href="#start" data-go="start">Start the lap</a>
+      <div class="row if-lap">
+        <a class="btn full" href={url('work/')} data-read="work">See my projects</a><a class="btn" href="#start" data-go="start">Drive the lap</a>
       </div>
     </div>
     <p class="down if-lap"><span class="when-live">Scroll <span aria-hidden="true">↓</span></span><span class="until-live">Getting the track ready…</span></p>

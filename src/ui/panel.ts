@@ -5,7 +5,7 @@ import { pitShown } from './pit';
 interface Saved { panel?: string; depth?: number; part?: string }
 
 /**
- * A project write-up or the pit lane over the scene. It shows the project page's own HTML and keeps the address bar right, so back,
+ * A project write-up, the list of all projects or the pit lane over the scene. It shows the project page's own HTML and keeps the address bar right, so back,
  * forward, refresh and sharing work. `depth` counts the write-ups opened since the lap, for "Back to the track".
  * `garage` takes the car into a garage instead, and says false when there is no car yet.
  */
@@ -18,11 +18,11 @@ export function createPanel(home: string, goTo: (id: StopId) => void, garage: (i
   let shown = '', asked = 0;
   box.addEventListener('scroll', () => box.classList.toggle('moved', box.scrollTop > 40));
 
-  const PIT = 'pit-lane';
-  const address = (slug: string) => `${home}${slug === PIT ? '' : 'work/'}${slug}/`;
-  const slugOf = (path: string) => (path === address(PIT) ? PIT : path.startsWith(`${home}work/`) ? path.slice(home.length + 5).replace(/\/$/, '') : '');
+  const PIT = 'pit-lane', LIST = 'work';
+  const address = (slug: string) => `${home}${slug === PIT || slug === LIST ? '' : 'work/'}${slug}/`;
+  const slugOf = (path: string) => (path === address(PIT) ? PIT : path === address(LIST) ? LIST : path.startsWith(`${home}work/`) ? path.slice(home.length + 5).replace(/\/$/, '') : '');
   /** The address of a stop; plain while the visitor drives, because the car is wherever they left it. */
-  const stopAt = (slug: string) => (root.dataset.drive ? home : `${home}#${slug}`);
+  const stopAt = (slug: string) => (root.dataset.drive || !isStop(slug) ? home : `${home}#${slug}`);
   const saved = () => (history.state ?? {}) as Saved;
 
   function get(slug: string) {
@@ -50,9 +50,10 @@ export function createPanel(home: string, goTo: (id: StopId) => void, garage: (i
       box.prepend(one('.write-top', box)); // stays at the top, over the picture and over the text
       pitShown();
       box.hidden = false;
+      box.classList.toggle('wide', slug === LIST);
       box.scrollTop = 0;
       document.title = page.title;
-      if (!wasOpen) { overlay('panel', true); visit = !!part; }
+      if (!wasOpen) { overlay('panel', true); visit = !!part; } else if (part) visit = true;
       if (shown && shown !== slug && isStop(slug)) goTo(slug);
       shown = slug;
       const at = part && box.querySelector<HTMLElement>(`#${part}`);
@@ -66,7 +67,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void, garage: (i
   function hide(giveBack = true) {
     asked++;
     if (box.hidden) return;
-    const slug = shown, from = visit ? opener : null;
+    const slug = shown, from = visit || slug === LIST || root.dataset.drive ? opener : null;
     shown = '';
     box.hidden = true;
     box.replaceChildren();
@@ -107,7 +108,7 @@ export function createPanel(home: string, goTo: (id: StopId) => void, garage: (i
     if (!link || !plain(e)) return;
     if (link.matches('[data-back]')) { e.preventDefault(); back(); }
     else if (link.dataset.part && box.hidden && moving() && garage(link.dataset.part)) e.preventDefault();
-    else if (moving() || !box.hidden) { e.preventDefault(); if (box.hidden) opener = link; show(link.dataset.read!, true, link.dataset.part); }
+    else if (moving() || !box.hidden) { e.preventDefault(); if (box.hidden) opener = link; if (link.dataset.read !== shown) show(link.dataset.read!, true, link.dataset.part); }
   });
   const early = (e: Event) => {
     const link = (e.target as Element).closest?.<HTMLElement>('[data-read]');

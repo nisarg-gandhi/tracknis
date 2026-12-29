@@ -15,6 +15,8 @@ export const PIT_ALT = 'A Formula 1 car stopped in a pit lane at night, beside a
 
 export const HEADLINE = 'I’m Nisarg Gandhi. I like to build things.';
 export const SUBLINE = 'I study computer science at Nirma University. I’m interested in AI/ML.';
+/** One line on the landing page. */
+export const TASTE = 'I like to build things. I’m interested in AI/ML.';
 
 /** The first garage in the pit lane: who I am and what I am interested in. */
 export const ABOUT = [

@@ -1,0 +1,17 @@
+---
+// All projects with their picture and one line. As the list page, and small beside the result of a timed lap.
+import { getCollection } from 'astro:content';
+import Still from './Still.astro';
+import { url } from '../data/site';
+const { small = false } = Astro.props as { small?: boolean };
+const work = (await getCollection('work')).sort((a, b) => a.data.order - b.data.order);
+---
+<ul class:list={['tiles', { small }]}>
+  {work.map(({ id, data }) => (
+    <li class={id}><a href={url(`work/${id}/`)} data-read={id}>
+      <Still name={id} alt="" sizes={small ? '120px' : '(min-width: 900px) 31vw, 100vw'} />
+      <span class="what"><b>{data.title}</b><span>{data.line}</span></span>
+      {!small && <span class="btn" aria-hidden="true">Read about it</span>}
+    </a></li>
+  ))}
+</ul>

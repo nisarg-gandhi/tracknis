@@ -1,6 +1,7 @@
 ---
 // Everything on screen while a visitor drives: speed, lap clock, start lights, touch pedals, the result and the board.
 import Icon from './Icon.astro';
+import Projects from './Projects.astro';
 import { BOARD, url } from '../data/site';
 import { GARAGES } from '../world/garages';
 const { projects } = Astro.props as { projects: { id: string; title: string }[] };
@@ -38,6 +39,7 @@ const { projects } = Astro.props as { projects: { id: string; title: string }[] 
     <div class="told"><p class="said" role="status"></p><button class="lnk swap" type="button" hidden>Change letters</button></div>
     <ol class="rows"></ol>
     <div class="row"><button class="btn" type="button" data-race="timed">Go again <kbd>R</kbd></button><button class="btn" type="button" data-race="free">Keep driving</button></div>
+    <div class="seen"><h3>You drove past my projects</h3><Projects small /></div>
   </section>
 </div>
 <div class="board" role="dialog" aria-modal="true" aria-labelledby="board-title" hidden>

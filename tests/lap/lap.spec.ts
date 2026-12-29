@@ -22,16 +22,16 @@ test('drives to serving-labs and shows a picture at every stop', async ({ page }
 const flight = (p: Page, ms: number) => p.evaluate(ms => new Promise<number[][]>(ok => { const out: number[][] = [], from = performance.now(), go = (t: number) => { const o = (window as any).lab.stage.last.p.o; out.push([o.x, o.y, o.z, t]); if (t - from < ms) requestAnimationFrame(go); else ok(out); }; requestAnimationFrame(go); }), ms);
 /** How far the camera has gone round the car: 1 is right in front of it, -1 right behind. */
 const side = (p: Page) => p.evaluate(() => { const st = (window as any).lab.stage, c = st.shared.uCar.value, o = st.last.p.o, x = o.x - c.x, z = o.z - c.y; return (x * c.z + z * c.w) / Math.hypot(x, z); });
-test('the landing page shows the car from the front, and Start the lap goes round behind it', async ({ page }) => {
-  const begin = page.locator('#landing').getByRole('link', { name: 'Start the lap' });
+test('the landing page shows the car from the front, and Drive the lap goes round behind it', async ({ page }) => {
+  const begin = page.locator('#landing').getByRole('link', { name: 'Drive the lap' });
   await page.goto('/'); await live(page); await at(page, 'landing'); await expect(begin).toBeVisible({ timeout: 12_000 }); expect(await side(page)).toBeGreaterThan(.8); expect(await lit(page)).toBeGreaterThan(.05);
   await begin.click(); await at(page, 'start', 5000); await expect.poll(() => side(page), { timeout: 5000 }).toBeLessThan(-.8); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible();
   // it goes back the same way. A project is too far from here, so the picture fades across, both ways
   await page.locator('.name').click(); await at(page, 'landing', 5000); await expect.poll(() => side(page), { timeout: 6000 }).toBeGreaterThan(.8);
-  await page.locator('nav').getByRole('link', { name: 'Work' }).click(); await at(page, 'serving-labs', 3000); await page.locator('.name').click(); await at(page, 'landing', 3000); await expect(begin).toBeVisible(); expect(await side(page)).toBeGreaterThan(.8); expect(errors).toEqual([]); });
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await at(page, 'serving-labs', 5000); await page.locator('.name').click(); await at(page, 'landing', 3000); await expect(begin).toBeVisible(); expect(await side(page)).toBeGreaterThan(.8); expect(errors).toEqual([]); });
 test('the page opens on the track drawing itself, and the camera comes down to the car without a jump', async ({ page }) => {
   // the dust is there and moves while the car is still on its way
-  let send = () => {}; const held = new Promise<void>(ok => { send = ok; }); await page.route('**/lap/car.bin', async r => { await held; await r.continue(); }); await page.goto('/'); const words = page.getByText('Getting the track ready…'), begin = page.locator('#landing').getByRole('link', { name: 'Start the lap' });
+  let send = () => {}; const held = new Promise<void>(ok => { send = ok; }); await page.route('**/lap/car.bin', async r => { await held; await r.continue(); }); await page.goto('/'); const words = page.getByText('Getting the track ready…'), begin = page.locator('#landing').getByRole('link', { name: 'Drive the lap' });
   await expect.poll(() => lit(page), { timeout: 12_000 }).toBeGreaterThan(.02); await expect(words).toBeVisible(); await expect(begin).toBeHidden(); await expect(page.locator('html')).not.toHaveAttribute('data-lap', 'live');
   send(); await live(page); await expect(words).toBeHidden(); const path = await flight(page, 7500); await expect(begin).toBeVisible({ timeout: 8000 }); expect(path[0]![1]).toBeGreaterThan(150); expect(path.at(-1)![1]).toBeLessThan(2); expect(await side(page)).toBeGreaterThan(.8);
   // never faster than twice its usual pace, and it only ever comes down

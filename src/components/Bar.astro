@@ -9,7 +9,7 @@ const { home = false, music = false } = Astro.props as { home?: boolean; music?:
   {music && <div class="deck"><button class="disc" type="button" data-tune="list" aria-label="Music" aria-expanded="false" aria-controls="tunes" hidden><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" /><path d="M13 5.5a7.5 7.5 0 0 1 7.5 7.5M13 20.5a7.5 7.5 0 0 1-7.5-7.5" /><circle class="hub" cx="13" cy="13" r="3.2" /></svg><span class="song" hidden><b></b>{' '}<span></span></span></button>
     <div class="knobs" hidden><button type="button" data-tune="play"></button><button type="button" data-tune="next" aria-label="Next song"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5v13l9-6.5zM14 3.5h2.4v13H14z" /></svg></button></div></div>}
   <nav aria-label="Main">
-    <a href={home ? '#serving-labs' : url('#serving-labs')} data-go="serving-labs">Work</a>
+    <a href={url('work/')} data-read="work">Projects</a>
     <a href={home ? '#pit-lane' : url('#pit-lane')} data-go="pit-lane">Pit lane</a>
     <a href={url('pit-lane/#about')} data-read="pit-lane" data-part="about">About me</a>
     <a href={RESUME}>Resume</a>

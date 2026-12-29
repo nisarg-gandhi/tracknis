@@ -9,7 +9,7 @@ import { RULES } from '../../src/race/car';
 import { HOLD, LANDING, SCREENS } from '../../src/world/drive';
 import { quiet } from './youtube';
 
-const PAGES = ['/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/pit-lane/', '/404.html'];
+const PAGES = ['/', '/work/', '/work/serving-labs/', '/work/stylelens/', '/work/cifar-diffusion/', '/pit-lane/', '/404.html'];
 const OUT = 'node_modules/.site-test';
 const files = () => readdirSync(OUT, { recursive: true, encoding: 'utf8' });
 const lapMode = (page: Page) => page.addInitScript(() => localStorage.getItem('motion') ?? localStorage.setItem('motion', 'on'));
@@ -88,7 +88,7 @@ test.describe('the lap', () => {
 
   test('a write-up opens over the scene, and back, forward and refresh work', async ({ page }) => {
     await page.evaluate(() => { (window as never as { mark: number }).mark = 1; (window as never as { seen: boolean[] }).seen = []; addEventListener('ui:overlay', (e) => (window as never as { seen: boolean[] }).seen.push((e as CustomEvent).detail.open)); });
-    await page.locator('nav').getByRole('link', { name: 'Work' }).click();
+    await page.evaluate(() => { location.hash = '#serving-labs'; });
     const read = page.locator('#serving-labs').getByRole('link');
     await read.click();
     const panel = page.getByRole('dialog', { name: 'serving-labs' });
@@ -137,7 +137,7 @@ test.describe('the lap', () => {
   });
 
   test('About me opens from the top bar, and closing it leaves the visitor where they were', async ({ page }) => {
-    await page.locator('nav').getByRole('link', { name: 'Work' }).click();
+    await page.evaluate(() => { location.hash = '#serving-labs'; });
     const open = page.locator('nav').getByRole('link', { name: 'About me' }), pit = page.getByRole('dialog', { name: 'Pit lane' }), about = pit.getByRole('heading', { name: 'About me' });
     await open.click();
     await expect(about).toBeFocused(); await expect(about).toBeInViewport(); await expect(pit.getByText('a B.Tech CSE student at Nirma University')).toBeInViewport();
@@ -313,6 +313,33 @@ test.describe('at the wheel', () => {
   const calls = (page: Page) => page.evaluate(() => (window as never as Fake).calls), pressed = (page: Page) => page.evaluate(() => (window as never as Fake).pressed), tell = (page: Page, r: object | null) => page.evaluate((r) => (window as never as Fake).tell(r), r);
   test.beforeEach(async ({ page }) => { await lapMode(page); await fake(page); });
   const live = (page: Page) => expect(page.locator('html')).toHaveAttribute('data-lap', 'live');
+
+  test.describe('all projects on one page', () => {
+    const IDS = ['serving-labs', 'stylelens', 'cifar-diffusion'], list = (page: Page) => page.getByRole('dialog', { name: 'Projects' }), open = async (page: Page) => { await page.goto('/'); await live(page); };
+    test('it opens from the landing page, leads to a project, and closing leaves the visitor where they were', async ({ page }) => {
+      await open(page); const see = page.locator('#landing').getByRole('link', { name: 'See my projects' }); await see.click();
+      await expect(list(page).getByRole('heading', { name: 'Projects' })).toBeFocused(); await expect(page).toHaveURL('/work/'); await expect(page).toHaveTitle('Projects · Nisarg Gandhi');
+      for (const id of IDS) { await expect(list(page).getByRole('link', { name: id })).toBeInViewport({ ratio: .9 }); await expect.poll(() => list(page).locator(`.${id} img`).evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true); }
+      expect(await axe(page)).toEqual([]); await page.keyboard.press('Escape'); await expect(list(page)).toBeHidden(); await expect(page).toHaveURL('/'); expect(await page.evaluate(() => scrollY)).toBe(0); await expect(see).toBeFocused();
+      await see.click(); await list(page).getByRole('link', { name: 'stylelens' }).click(); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible(); await expect(page).toHaveURL('/work/stylelens/'); await page.goBack(); await expect(list(page)).toBeVisible(); await page.goForward(); await expect(page.getByRole('dialog', { name: 'stylelens' })).toBeVisible();
+      await page.keyboard.press('Escape'); await expect(page).toHaveURL('/#stylelens'); await expect.poll(async () => (await calls(page)).at(-1)).toBe('goTo stylelens');
+    });
+    test('Projects at the top and in the phone menu open it from anywhere, and About me from there comes back', async ({ page }) => {
+      await open(page); await page.evaluate(() => { location.hash = '#stylelens'; }); await page.locator('nav').getByRole('link', { name: 'Projects' }).click(); await expect(list(page)).toBeVisible();
+      await page.locator('nav').getByRole('link', { name: 'Projects' }).click(); await list(page).getByRole('link', { name: 'Back to the track' }).click(); await expect(list(page)).toBeHidden(); await expect(page).toHaveURL('/#stylelens'); expect(await top(page, 'stylelens')).toBe(0);
+      await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole('button', { name: 'Menu', exact: true }).click(); await page.locator('.map').getByRole('link', { name: 'Projects', exact: true }).click(); await expect(list(page)).toBeVisible(); await expect(page.locator('.map')).toBeHidden();
+    const [title, back] = await Promise.all([list(page).locator('h1').evaluate((h) => { const r = document.createRange(); r.selectNodeContents(h); return r.getBoundingClientRect().right; }), list(page).getByRole('link', { name: 'Back to the track' }).boundingBox()]); expect(back!.x).toBeGreaterThan(title + 8); await expect(list(page).getByRole('link', { name: 'cifar-diffusion' })).toBeInViewport({ ratio: .9 });
+    });
+    test('it is an ordinary page as well, and fits every window', async ({ page }) => {
+      for (const [width, height] of [[1440, 810], [1000, 700], [844, 390], [390, 844], [320, 568]] as const) { await page.setViewportSize({ width, height }); await page.goto('/work/'); await expect(page.locator('h1')).toHaveText('Projects'); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0); }
+      await page.getByRole('link', { name: 'cifar-diffusion' }).click(); await expect(page).toHaveURL('/work/cifar-diffusion/'); await page.goBack(); await page.getByRole('link', { name: 'Back to the track' }).click(); await expect(page).toHaveURL('/');
+    });
+    test('after a timed lap the projects are there, and closing one gives the result back', async ({ page }) => {
+      await page.route('**/api/laps/**', (r) => r.fulfill({ json: { laps: [] } })); await open(page); await page.keyboard.press('w'); const seen = page.locator('.seen'); await tell(page, { phase: 'timed', ms: 1000 }); await expect(seen).toBeHidden(); await tell(page, { phase: 'done', ms: 48209, sectors: [15000, 17000, 16209] });
+      for (const [width, height] of [[1440, 810], [1280, 720], [1366, 650], [412, 915], [390, 844], [390, 750]] as const) { await page.setViewportSize({ width, height }); for (const id of IDS) await expect(seen.getByRole('link', { name: id }), `${width}`).toBeInViewport({ ratio: .95 }); await expect(page.locator('.result').getByRole('button', { name: 'Go again' })).toBeInViewport({ ratio: 1 }); }
+      expect(await axe(page)).toEqual([]); const link = seen.getByRole('link', { name: 'serving-labs' }); await link.click(); await expect(page.getByRole('dialog', { name: 'serving-labs' })).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('.result')).toBeVisible(); await expect(link).toBeFocused();
+    });
+  });
 
   test('W A S D and the arrows drive, Escape leaves, and the page stays put', async ({ page }) => {
     await page.goto('/'); await live(page);
@@ -503,7 +530,9 @@ test.describe('at the wheel', () => {
     answer = [200, { ms: 38000, best: 38000, day: dayOf(Date.now()), place: 2, country: 'IN', laps: [30000, 38000, 41000, 52345, 99000].map((ms) => ({ code: ms === 38000 ? 'GAN' : 'WWW', ms, country: 'NP' })) }]; await lap(38000); await expect(page.locator('.result .you')).toBeVisible();
     for (const [width, height] of [[1440, 810], [1280, 720], [1366, 650], [412, 915], [390, 844], [360, 660], [320, 568]] as const) {
       await page.setViewportSize({ width, height }); const r = await page.locator('.result').evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, more: e.scrollHeight - e.clientHeight, rows: [...e.querySelectorAll('.rows li')].map((l) => l.getBoundingClientRect().height), out: [...e.querySelectorAll('.rows li')].map((l) => l.scrollWidth - l.clientWidth) }));
-      expect(r.over, `${width}`).toBeLessThanOrEqual(0); expect(Math.max(...r.rows), `${width}`).toBeLessThan(43); expect(Math.max(...r.out), `${width}`).toBeLessThanOrEqual(0); if (width > 320) expect(r.more, `${width}`).toBeLessThanOrEqual(0);
+      expect(r.over, `${width}`).toBeLessThanOrEqual(0); expect(Math.max(...r.rows), `${width}`).toBeLessThan(43); expect(Math.max(...r.out), `${width}`).toBeLessThanOrEqual(0); if (width > 360) expect(r.more, `${width}`).toBeLessThanOrEqual(0);
+      // on a small phone the projects are what is scrolled for, never the way on
+      if (width > 320) await expect(page.locator('.result').getByRole('button', { name: 'Go again' }), `${width}`).toBeInViewport({ ratio: 1 });
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.reload(); await live(page); await page.keyboard.press('w'); await page.keyboard.press('t'); answer = good(37000, 'GAN'); await lap(37000); await expect(said).toHaveText('You are 1st today.'); await expect(box).toBeHidden(); expect(sent.at(-1)!.code).toBe('GAN');
@@ -561,7 +590,7 @@ test.describe('at the wheel', () => {
     const cdp = await c.newCDPSession(page); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: go.x + 40, y: go.y + 40 }] }); await held(page, 40, 14); expect(await pressed(page)).toMatchObject({ gas: true, brake: false }); expect((await pressed(page)).steer).toBeGreaterThan(1); expect((await pressed(page)).steer).toBeLessThan(8); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     // the choice is remembered
     await steer.tap(); await expect(steer).toHaveText('Tilt to steer'); await expect(pad('left')).toBeVisible(); expect(await pressed(page)).toMatchObject({ steer: 0 }); await held(page, 40, 30); expect(await pressed(page)).toMatchObject({ steer: 0 });
-    await page.reload(); await live(page); await page.locator('.landing').getByRole('link', { name: 'Start the lap' }).or(begin).first().waitFor(); await page.evaluate(() => (document.querySelector('#start [data-race="take"]') as HTMLElement).click()); await held(page, 40, 30); await expect(steer).toHaveText('Tilt to steer'); await expect(pad('left')).toBeVisible(); await steer.tap(); await held(page, 40, 30); await expect(pad('left')).toBeHidden(); expect(await pressed(page)).toMatchObject({ steer: 8 });
+    await page.reload(); await live(page); await page.locator('.landing').getByRole('link', { name: 'Drive the lap' }).or(begin).first().waitFor(); await page.evaluate(() => (document.querySelector('#start [data-race="take"]') as HTMLElement).click()); await held(page, 40, 30); await expect(steer).toHaveText('Tilt to steer'); await expect(pad('left')).toBeVisible(); await steer.tap(); await held(page, 40, 30); await expect(pad('left')).toBeHidden(); expect(await pressed(page)).toMatchObject({ steer: 8 });
     // away from the wheel nobody listens any more
     await tell(page, null); await expect(page.locator('html')).not.toHaveAttribute('data-tilt'); await c.close();
     await desk.goto('/#start'); await live(desk); await desk.keyboard.press('w'); await held(desk, 40, 30); expect(await pressed(desk)).toMatchObject({ steer: 0 }); await expect(desk.locator('.steer')).toBeHidden();
@@ -581,7 +610,7 @@ test.describe('at the wheel', () => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...go, id: 1 }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...go, id: 1 }, { ...left, id: 2 }] }); expect(await pressed(page)).toEqual({ steer: -8, gas: true, brake: false });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); expect(await pressed(page)).toEqual({ steer: 0, gas: false, brake: false });
     await tell(page, { near: 'cifar-diffusion', limiter: true });
-    const inside = () => page.evaluate(() => [...document.querySelectorAll('.hud :is(button, a, p, h2, input)')].filter((e) => e.checkVisibility()).map((e) => [e.textContent, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)).map(([t]) => t));
+    const inside = () => page.evaluate(() => [...document.querySelectorAll('.hud :is(button, a, p, h2, input)')].filter((e) => e.checkVisibility() && !e.closest('.seen')).map((e) => [e.textContent, e.getBoundingClientRect()] as const).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight)).map(([t]) => t));
     await expect.poll(inside).toEqual([]); await tell(page, { phase: 'done', near: null, ms: 65432 }); await expect(page.locator('.result')).toBeVisible(); await expect.poll(inside).toEqual([]); await c.close();
   });
   test('on a phone the wheel can be taken anywhere on the lap', async ({ page, browser }) => {
@@ -628,12 +657,12 @@ test.describe('at the wheel', () => {
 test.describe('the landing page', () => {
   /** A stand-in for the 3D that is there at once. */
   const quick = (page: Page) => page.addInitScript(() => { (window as never as Record<string, unknown>).testLap = async () => ({ mountLap: async (o: { onHigh(v: object | null): void }) => { (window as never as Record<string, unknown>).high = o.onHigh; return { goTo: (id: string) => scrollTo(0, id === 'landing' ? 0 : document.getElementById(id)!.offsetTop), pause() {}, resume() {}, destroy() {} }; } }); });
-  const begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Start the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));
+  const begin = (page: Page) => page.locator('#landing').getByRole('link', { name: 'Drive the lap' }), y = (page: Page) => page.evaluate(() => Math.round(scrollY));
   const arrive = async (page: Page) => { await lapMode(page); await quick(page); await page.goto('/'); await expect(page.locator('html')).toHaveAttribute('data-lap', 'live'); };
-  test('it has one button and nothing of what is on the lap, and starts the lap', async ({ page }) => {
-    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .if-lap')).toHaveText(/^\s*Start the lap\s*$/);
+  test('it says who I am and that there are projects, not which, and starts the lap', async ({ page }) => {
+    await arrive(page); await expect(page.locator('h1')).toHaveText('Nisarg Gandhi'); await expect(page.locator('.card .line')).toHaveText(/^I like to build things\. I’m interested in AI\/ML\.\s*Three of my projects are along this track\.$/); await expect(page.locator('#landing').getByRole('link', { name: 'See my projects' })).toBeVisible();
     await expect(page.locator('.down .when-live')).toBeVisible(); await expect(page.locator('.mini')).toBeHidden();
-    expect(await page.locator('#landing').innerHTML()).not.toMatch(/serving-labs|stylelens|cifar|pit lane/i); await expect(page.locator('#landing .pin :is(a, button):visible')).toHaveCount(1);
+    expect(await page.locator('#landing').innerHTML()).not.toMatch(/serving-labs|stylelens|cifar|pit lane/i); await expect(page.locator('#landing .pin :is(a, button):visible')).toHaveCount(2);
     await begin(page).click(); await expect(page).toHaveURL('/#start'); expect(await top(page, 'start')).toBe(0); await expect(page.locator('#start').getByRole('button', { name: 'Drive yourself' })).toBeVisible(); await expect(page.locator('#start .when-live')).toBeVisible();
     await page.locator('.name').click(); expect(await y(page)).toBe(0); await expect(page).toHaveURL('/'); await begin(page).click(); await expect(page).toHaveURL('/#start'); await page.goBack(); await expect.poll(() => y(page)).toBe(0);
   });
@@ -680,7 +709,7 @@ test('the 3D gets what it needs, and a failure gives the still version at the sa
   });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-lap', 'live');
-  await page.locator('nav').getByRole('link', { name: 'Work' }).click();
+  await page.locator('.map a[data-go="serving-labs"]').evaluate((a: HTMLElement) => a.click());
   await page.evaluate(() => {
     const o = (window as never as { given: { stops: unknown[]; onStop(s: string): void; onProgress(p: number): void } }).given;
     if (o.stops.length !== 6) throw new Error('six stops expected');
@@ -707,7 +736,7 @@ for (const [name, width, height] of [['desktop', 1440, 810], ['phone', 390, 844]
   await lapMode(page);
   await page.goto('/');
   for (let i = 0; i < 6; i++) { expect(await axe(page)).toEqual([]); await page.keyboard.press('ArrowRight'); }
-  await page.locator(name === 'phone' ? '.menu-open' : '.bar nav a').first().click();
+  await page.locator(name === 'phone' ? '.menu-open' : '.bar nav [data-go="pit-lane"]').first().click();
   if (name === 'desktop') await page.locator('.mini').click();
   await page.waitForTimeout(400);
   expect(await axe(page)).toEqual([]);

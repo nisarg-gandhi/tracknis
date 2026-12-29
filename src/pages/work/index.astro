@@ -1,0 +1,20 @@
+---
+// All three projects at once, for a visitor who would rather read than drive.
+import Base from '../../layouts/Base.astro';
+import Bar from '../../components/Bar.astro';
+import Icon from '../../components/Icon.astro';
+import Projects from '../../components/Projects.astro';
+import { NAME, START_ALT, url } from '../../data/site';
+---
+<Base title="Projects" description={`Projects by ${NAME}.`} image="start" alt={START_ALT} page="project">
+  <Bar />
+  <main class="w">
+    <article class="list" data-article="work">
+      <div class="write-top"><a class="btn back" href={url()} data-back>Back to the track <Icon name="cross" /></a></div>
+      <h1 id="write-title" tabindex="-1">Projects</h1>
+      <p class="lead">Each one is also a place on the track.</p>
+      <Projects />
+    </article>
+  </main>
+  <script>import '../../ui/own-page';</script>
+</Base>
